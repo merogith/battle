@@ -69,7 +69,7 @@ test('EV Trainer recommended preset carries the role label + archetype spread', 
   );
 });
 
-test('the recommended EV card uses legal payment paths and previews early redistribution', async () => {
+test('the recommended EV preview fits earned points early and can still fit them after full training unlocks', async () => {
   installWritableStorage(w);
   const run = ST.sm;
   const document = w.document;
@@ -83,21 +83,39 @@ test('the recommended EV card uses legal payment paths and previews early redist
   run.badges = 2;
   run.eventIndex = eventAt(3);
   w.StoryMode.enterEVTrainer('partner');
-  const recommended = () => document.querySelector('#evpreset-0-rec-role');
-  const stats = () => [...recommended().querySelectorAll('.tx-stat-row-val')].map(el => Number(el.textContent));
-  assert.match(recommended().textContent, /Redistribute 24 EVs/);
-  assert.doesNotMatch(recommended().textContent, /Buy|Use EV Voucher/);
-  assert.equal(stats().reduce((sum, value) => sum + value, 0), 24);
+  const form = () => document.querySelector('[data-ev-manual="0"]');
+  const recommend = () => form().querySelector('[data-ev-recommended]').click();
+  const total = () => [...form().querySelectorAll('[data-ev-stat]')].reduce((sum, input) => sum + Number(input.value), 0);
+  const gold = () => form().querySelector('[data-ev-manual-gold]');
+  const voucher = () => form().querySelector('[data-ev-manual-voucher]');
+  recommend();
+  assert.equal(total(), 24);
+  assert.match(gold().textContent, /1,000G/);
+  assert.equal(voucher().hidden, true);
+  assert.deepEqual(run.team[0].build.evs, { hp: 24 }, 'a preview never changes the saved spread');
+
   run.team[0].build.evs = { atk: 12, spe: 12 };
   w.StoryMode.enterEVTrainer('partner');
-  assert.match(recommended().textContent, /Applied/);
-  assert.doesNotMatch(recommended().textContent, /Redistribute/);
+  recommend();
+  assert.equal(gold().disabled, true, 'the saved spread costs nothing to preview');
+
+  run.team[0].build.evs = { hp: 25 };
+  w.StoryMode.enterEVTrainer('partner');
+  recommend();
+  assert.equal(total(), 25, 'early recommendations spend every earned EV');
+  assert.equal(gold().disabled, false);
+
   run.badges = 6;
   run.eventIndex = eventAt(7);
   w.StoryMode.enterEVTrainer('partner');
-  assert.match(recommended().textContent, /Buy 508 EVs/);
-  assert.match(recommended().textContent, /Use EV Voucher/);
-  assert.equal(stats().reduce((sum, value) => sum + value, 0), 508);
+  recommend();
+  assert.equal(total(), 508);
+  assert.match(gold().textContent, /5,000G/);
+  assert.equal(voucher().hidden, false);
+  form().querySelector('[data-ev-fit]').click();
+  assert.equal(total(), 25);
+  assert.match(gold().textContent, /1,000G/);
+  assert.equal(voucher().hidden, true);
   w.showGameConfirm = async () => true;
   await w.StoryMode.evTrainerApplyPresetWithVitamin(0, 'rec-role');
   assert.equal(run.inventory.vitamin, undefined);

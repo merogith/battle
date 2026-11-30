@@ -908,8 +908,95 @@
 .tx-nature-cell-effect { display: none; }
 .tx-nature-hint { color: #bcc9d9; font: .875rem/1.35 system-ui, sans-serif; }
 .tx-nature-neutral { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-top: 6px; }
-.ev-preset-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.ev-preset-actions .ev-preset-action { min-height: 44px; font: 650 .8125rem/1.25 system-ui, sans-serif !important; white-space: normal; padding: 6px 10px; }
+.ev-team-bar {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 6px;
+  margin-bottom: 4px;
+}
+.ev-team-bar .tx-mon-switcher { position: static; flex: 1 1 auto; min-width: 0; margin: 0; }
+.ev-team-budget {
+  flex: 0 0 auto; max-width: 6.5rem; margin: 0; padding: 5px 6px;
+  border: 1px solid #51677e; border-radius: 5px; background: #172536;
+  color: #edf2f8; font: 650 .8125rem/1.3 system-ui, sans-serif; text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.ev-manual {
+  --ev-row-columns: minmax(5rem, 1fr) 3.625rem minmax(1.5rem, .55fr) 3.25rem;
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #34485b;
+  border-radius: 8px;
+  background: #121d2b;
+  font: .875rem/1.3 system-ui, sans-serif;
+}
+.ev-manual [hidden] { display: none; }
+.ev-workbench-head, .ev-workbench-tools, .ev-manual-actions, .ev-plan-note {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px;
+}
+.ev-workbench-head { justify-content: space-between; }
+.ev-workbench-head h4, .ev-workbench-head p { margin: 0; font: 650 .875rem/1.3 system-ui, sans-serif; }
+.ev-workbench-head h4 { color: #edf2f8; }
+.ev-workbench-head p, .ev-plan-note { color: #bfd0e1; }
+#screen-story-evtrainer .ev-manual :is(button, input, select) {
+  min-height: 46px !important;
+  color: #edf2f8;
+  font: 650 .875rem/1.2 system-ui, sans-serif !important;
+}
+#screen-story-evtrainer .ev-manual button { padding: 4px 8px !important; }
+#screen-story-evtrainer .ev-manual button:disabled { opacity: .52; }
+.ev-workbench-plans { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
+.ev-workbench-plans select:only-child { grid-column: 1 / -1; }
+#screen-story-evtrainer .ev-workbench-plans select {
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 1px solid #51677e;
+  border-radius: 5px;
+  background: #172536;
+}
+#screen-story-evtrainer .ev-workbench-plans button[aria-pressed="true"], #screen-story-evtrainer .ev-primary:not(:disabled) {
+  border-color: #ebc875;
+  color: #ffe3a5;
+}
+.ev-workbench-legend, .ev-manual-stat {
+  display: grid;
+  grid-template-columns: var(--ev-row-columns);
+  align-items: center;
+  gap: 6px;
+  padding-inline: 6px;
+}
+.ev-workbench-legend { color: #a9bdd2; font-size: .75rem; }
+.ev-workbench-legend span:nth-child(2), .ev-workbench-legend span:last-child { text-align: center; }
+.ev-workbench-legend span:last-child { grid-column: 4; }
+.ev-manual-grid { display: grid; gap: 4px; }
+.ev-manual-stat { min-width: 0; border: 1px solid #35475b; border-radius: 5px; background: #192638; }
+.ev-manual-stat[data-active] { border-color: #c09d56; }
+.ev-manual-stat label { font-size: .8125rem; font-weight: 650; cursor: pointer; }
+.ev-stat-value { display: inline-flex; justify-content: center; gap: 3px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ev-stat-value small { font-size: .72rem; }
+.ev-stat-value [data-direction="up"] { color: #a7e8a6; }
+.ev-stat-value [data-direction="down"] { color: #ffa6a6; }
+.ev-stat-meter { display: block; height: 6px; overflow: hidden; border-radius: 3px; background: #30445b; }
+.ev-stat-meter span { display: block; height: 100%; background: #d8b76b; }
+#screen-story-evtrainer .ev-manual-stat input {
+  width: 100%;
+  min-width: 0;
+  padding: 0 3px;
+  border: 1px solid #51677e;
+  border-radius: 4px;
+  background: #101a28;
+  font-size: 16px !important;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+}
+.ev-manual-stat input::-webkit-inner-spin-button { appearance: none; }
+.ev-manual-actions { padding-top: 6px; border-top: 1px solid #34485b; }
+
+@media (min-width: 840px), (min-width: 520px) and (orientation: landscape) and (max-height: 480px) {
+  .ev-manual-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(3, auto); grid-auto-flow: column; }
+  .ev-workbench-legend { width: 50%; }
+}
 
 @media (max-width: 620px), (orientation: landscape) and (max-height: 480px) {
   :is(#screen-story-tutor,#screen-story-colress,#screen-story-evtrainer) {

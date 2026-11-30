@@ -370,11 +370,24 @@ try {
     const partner = facility.locator('.story-tutor-mon-toggle').filter({ hasText: 'Charizard' });
     await ready(partner);
     await assertGoldIsClear('#story-evtrainer-gold');
-    await partner.tap();
-    await facility.getByText('Compare other training plans', { exact: true }).tap();
-    const buy = facility.locator('[id$="-equal"]').getByRole('button', { name: 'Buy 504 EVs · 5,000G', exact: true });
-    await ready(buy);
+    if (await partner.getAttribute('aria-expanded') !== 'true') await partner.tap();
+    const editor = facility.getByRole('form', { name: 'Manual EV allocation' });
+    const plans = editor.getByRole('combobox', { name: 'Choose an EV preset' });
+    const hp = editor.getByRole('spinbutton', { name: 'HP EVs', exact: true });
+    const speed = editor.getByRole('spinbutton', { name: 'Speed EVs', exact: true });
+    const fillHP = editor.getByRole('button', { name: 'Fill HP', exact: true });
+    assert.equal(await editor.getByRole('spinbutton').count(), 6);
+    assert.equal(await editor.getByRole('button', { name: 'Recommended' }).isVisible(), true);
+    for (const control of [hp, fillHP, plans]) {
+      assert.match(await control.evaluate(el => getComputedStyle(el).fontFamily), /system-ui/);
+      assert.ok((await control.boundingBox()).height >= 44, `${control} has a touch-sized target`);
+    }
+
     const before = await saved();
+    await plans.selectOption('equal');
+    assert.equal(await hp.inputValue(), '84');
+    assert.equal((await saved()).gold, before.gold, 'previewing a preset does not spend Gold');
+    const buy = editor.getByRole('button', { name: 'Review changes · 5,000G', exact: true });
     await buy.tap();
     await decide('OK');
     await page.waitForFunction(gold => JSON.parse(localStorage.getItem('pbs_story_save')).gold === gold, before.gold - 5000);
@@ -382,6 +395,40 @@ try {
     assert.deepEqual(after.team.find(slot => slot.name === 'Charizard').build.evs,
       { hp: 84, atk: 84, def: 84, spa: 84, spd: 84, spe: 84 });
     await mark('ev-trainer-equal-spread', { cost: before.gold - after.gold, totalEVs: 504 });
+
+    await fillHP.tap();
+    assert.equal(await hp.inputValue(), '90', 'Fill spends only the six EVs available');
+    await speed.fill('99');
+    assert.match(await editor.locator('[data-ev-manual-status]').innerText(), /Remove 15 EVs/);
+    assert.equal(await editor.locator('[data-ev-manual-gold]').isEnabled(), false);
+    await hp.fill('76');
+    await speed.fill('92');
+    assert.equal(await editor.getByRole('button', { name: 'Fill Speed', exact: true }).isVisible(), true);
+    assert.match(await editor.locator('[data-ev-row="spe"] [data-ev-delta]').innerText(), /^\+/);
+    await speed.scrollIntoViewIfNeeded();
+    assert.match(await facility.locator('[data-ev-budget]').innerText(), /504 \/ 510 EVs/);
+    assert.equal(await facility.locator('[data-ev-budget]').evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+    }), true, 'the budget stays visible while editing the last row');
+    await mark('ev-trainer-live-preview', { totalEVs: 504 });
+    const review = editor.getByRole('button', { name: 'Review changes · 1,000G', exact: true });
+    await review.tap();
+    await decide('Cancel');
+    assert.equal((await saved()).gold, after.gold);
+    assert.equal(await hp.inputValue(), '76');
+    await review.tap();
+    await decide('OK');
+    await page.waitForFunction(gold => JSON.parse(localStorage.getItem('pbs_story_save')).gold === gold, after.gold - 1000);
+    assert.deepEqual((await saved()).team.find(slot => slot.name === 'Charizard').build.evs,
+      { hp: 76, atk: 84, def: 84, spa: 84, spd: 84, spe: 92 });
+    assert.equal(await hp.inputValue(), '76');
+    await mark('ev-trainer-manual-distribution', { cost: 1000, totalEVs: 504 });
+    await editor.getByRole('button', { name: 'Clear', exact: true }).tap();
+    assert.equal(await hp.inputValue(), '0');
+    await editor.getByRole('button', { name: 'Undo', exact: true }).tap();
+    assert.equal(await hp.inputValue(), '76');
+    assert.equal((await saved()).team.find(slot => slot.name === 'Charizard').build.evs.hp, 76);
     await back('screen-story-evtrainer');
   });
 

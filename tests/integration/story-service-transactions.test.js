@@ -215,6 +215,89 @@ test('A paid lesson and voucher transactions update the build and payment togeth
   }
 });
 
+function manualEVEditor(run) {
+  story.enterEVTrainer(run.team[0].id);
+  return window.document.querySelector('#story-evtrainer-team [data-ev-manual="0"]');
+}
+
+function fillEVField(form, key, value) {
+  const input = form.elements.namedItem(key);
+  input.value = value;
+  input.dispatchEvent(new window.Event('input', { bubbles: true }));
+}
+
+async function submitEVEdit(button) {
+  button.click();
+  await new Promise(resolve => setImmediate(resolve));
+}
+
+test('Early manual training moves exactly the earned EVs for the redistribution price', async () => {
+  const run = start();
+  run.eventIndex = fixture.STORY_EVENTS_RAW.findIndex(row => row[1] === 'City' && row[2] === 'City3');
+  run.team[0].build.evs = { hp: 123 };
+  const form = manualEVEditor(run);
+  const review = form.querySelector('[data-ev-manual-gold]');
+  assert.equal(review.disabled, true, 'unchanged spread cannot be applied');
+  fillEVField(form, 'hp', 0);
+  fillEVField(form, 'atk', 253);
+  assert.equal(review.disabled, true);
+  assert.match(form.querySelector('[role="status"]').textContent, /0 to 252/);
+  fillEVField(form, 'atk', 122);
+  assert.equal(review.disabled, true, 'early training cannot discard a leftover EV');
+  assert.equal(review.textContent, 'Assign 1 more EV');
+  assert.equal(form.querySelector('[data-ev-manual-voucher]').hidden, true);
+  fillEVField(form, 'atk', 123);
+  assert.equal(review.disabled, false);
+  assert.match(form.querySelector('[data-ev-row="atk"] [data-ev-delta]').textContent, /^\+/);
+  assert.match(form.querySelector('[data-ev-row="hp"] [data-ev-delta]').textContent, /^−/);
+  await submitEVEdit(review);
+  const saved = JSON.parse(storage.get(saveKey));
+  assert.deepEqual(saved.team[0].build.evs, { hp: 0, atk: 123, def: 0, spa: 0, spd: 0, spe: 0 });
+  assert.equal(saved.gold, 14000);
+  assert.equal(saved.inventory.vitamin, 1);
+});
+
+test('EV drafts stay with their partner and Undo restores the saved spread', () => {
+  const run = start();
+  const editor = manualEVEditor(run);
+  fillEVField(editor, 'spe', 12);
+  const switchTo = index => window.document.querySelector(`[data-mon-switcher="${index}"][data-facility="evtrainer"]`).click();
+  switchTo(1);
+  assert.equal(window.document.querySelector('[data-ev-manual="1"]').elements.namedItem('spe').value, '0');
+  switchTo(0);
+  const restored = window.document.querySelector('[data-ev-manual="0"]');
+  assert.equal(restored.elements.namedItem('spe').value, '12');
+  restored.querySelector('[data-ev-revert]').click();
+  assert.equal(restored.elements.namedItem('spe').value, '0');
+  assert.equal(run.team[0].build.evs, undefined);
+  assert.equal(run.gold, 15000);
+});
+
+test('Late manual training accepts a partial total and rolls back a denied voucher purchase', async () => {
+  const run = start();
+  run.gold = 0;
+  const form = manualEVEditor(run);
+  const before = storage.get(saveKey);
+  fillEVField(form, 'hp', 4);
+  fillEVField(form, 'atk', 252);
+  fillEVField(form, 'spe', 252);
+  const voucher = form.querySelector('[data-ev-manual-voucher]');
+  assert.equal(voucher.hidden, false);
+  assert.equal(voucher.disabled, false);
+  assert.match(form.querySelector('[data-ev-manual-gold]').textContent, /5,000G/);
+  denySave = true;
+  await submitEVEdit(voucher);
+  assert.equal(run.team[0].build.evs, undefined);
+  assert.equal(run.inventory.vitamin, 1);
+  assert.equal(storage.get(saveKey), before);
+  denySave = false;
+  await submitEVEdit(voucher);
+  const saved = JSON.parse(storage.get(saveKey));
+  assert.deepEqual(saved.team[0].build.evs, { hp: 4, atk: 252, def: 0, spa: 0, spd: 0, spe: 252 });
+  assert.equal(saved.gold, 0);
+  assert.equal(saved.inventory.vitamin || 0, 0);
+});
+
 test('Cable Link preserves the partner, discount and RNG until a swap is saved', async () => {
   const run = start();
   const originalPartner = run.team[0];

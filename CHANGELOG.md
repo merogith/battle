@@ -3,6 +3,12 @@
 All notable user-visible changes land here. Sessions append entries under
 `## Unreleased` and a date/branch heading.
 
+## 2.0.8 — EV Trainer update
+
+- Edit all six EVs on one screen. See the resulting battle stats update live and keep the EV budget in view as you scroll.
+- Start with a recommendation or a preset, then adjust the spread before you confirm. Drafts stay with each Pokémon while you switch between partners.
+- Early recommendations and presets preserve every earned EV. The review button shows how many points you still need to assign. Gold or a voucher is used only when you confirm.
+
 ## 2.0.7 — Pokédex and release fixes
 
 - The first Pokédex result stays visible in short landscape layouts when a notification appears. Search, Filters, and totals share one row while the filters are collapsed.

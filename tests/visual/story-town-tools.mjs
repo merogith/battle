@@ -303,13 +303,18 @@ try {
       assert.equal(attack, expectedAttack);
 
       await page.evaluate(() => window.StoryMode.enterEVTrainer('garchomp'));
-      const preset = page.locator('#evpreset-0-rec-role');
-      await preset.waitFor();
-      assert.match(await preset.innerText(), /Recommended/);
+      const trainer = page.locator('#screen-story-evtrainer');
+      const recommended = trainer.getByRole('button', { name: 'Recommended', exact: true });
+      await recommended.waitFor();
+      for (let i = 0; i < 8 && await tutorial.count(); i++) await tutorial.click();
+      if (await alert.count()) await alert.getByRole('button', { name: 'OK', exact: true }).click();
+      await recommended.click();
       assert.deepEqual(await page.evaluate(() => window._evTrainerRecPreset('Garchomp').evs), evs.evs);
-      await preset.getByRole('button', { name: /^Buy 508 EVs/ }).waitFor();
-      const comparison = page.getByText('Compare other training plans', { exact: true });
-      assert.equal(await comparison.evaluate(el => el.parentElement.open), false);
+      await trainer.getByRole('button', { name: 'Review changes · 5,000G', exact: true }).waitFor();
+      assert.match(await trainer.locator('[data-ev-budget]').innerText(), /508 \/ 510 EVs/);
+      assert.equal(await trainer.getByRole('combobox', { name: 'Choose an EV preset' }).isVisible(), true);
+      const editedStat = trainer.getByRole('spinbutton', { name: 'Attack EVs', exact: true });
+      assert.ok((await editedStat.boundingBox()).height >= 44);
 
       await page.evaluate(() => window.StoryMode.enterMentor());
       const mentor = page.locator('#screen-story-mentor');

@@ -11,7 +11,7 @@
     <link rel="icon" href="icons/app-icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-180.png">
     <meta name="theme-color" content="#0a0a0a">
-    <meta name="battle-version" content="2.0.7">
+    <meta name="battle-version" content="2.0.8">
     <link rel="preload" href="fonts/press-start-2p.woff2" as="font" type="font/woff2" crossorigin>
     <title>Pokémon Arena</title>
     <style>
@@ -1060,22 +1060,6 @@
         }
         .tx-ev-explainer[open] > summary::after { transform: rotate(90deg); }
         .tx-ev-explainer > div { padding: 0 12px 10px; }
-        /* Sticky section headers in the EV Trainer — the preset list can be
-           30+ cards tall on common species; without sticky headers the
-           player loses track of which group they're scrolling through. */
-        .tx-ev-section-title {
-            position: sticky; top: 0; z-index: 3;
-            margin-bottom: 6px; padding: 6px 10px;
-            background: linear-gradient(180deg, rgba(20,28,20,0.96), rgba(14,20,14,0.96));
-            backdrop-filter: blur(4px);
-            border: 1px solid #3a5a3a; border-radius: var(--radius-md);
-            font-size: 11px; color: #9ccc65;
-            letter-spacing: 0.08em; text-transform: uppercase; font-weight: 700;
-        }
-        .tx-ev-section-hint {
-            font-weight: 500; text-transform: none; color: #7da854;
-            letter-spacing: 0; font-size: 10px;
-        }
         /* Sparse-data banner — shown when the species has < 10 Smogon builds. */
         .tx-sparse-banner {
             display: flex; align-items: center; gap: 6px;
@@ -8228,14 +8212,6 @@
             .tx-rec-row { padding: 8px !important; gap: 4px 8px !important; }
             .story-tutor-mon-body { padding: 8px 10px 10px !important; gap: 6px !important; }
             .story-tutor-mon-toggle { padding: 10px 12px !important; min-height: 56px !important; }
-            /* EV preset cards: tighter padding so the single-column phone layout
-               (set by `.tx-grid` @ <=480px) doesn't waste pixels. */
-            #story-evtrainer-team .tx-card { min-height: 0 !important; }
-            #story-evtrainer-team .tx-grid { gap: 6px !important; }
-            /* Compact help banner for EV Trainer on phone */
-            #story-evtrainer-team > div:first-child {
-                font-size: 11px !important; padding: 8px 10px !important; line-height: 1.45 !important;
-            }
             /* Phone restructure — un-stick the toolbar. With the chip rows folded
                behind the "Filters" toggle, the toolbar is just a compact search +
                sort + Filters band that does not need to stay pinned while scrolling
@@ -10423,7 +10399,7 @@
     <div id="screen-menu" class="screen active home-screen" role="region" aria-label="Main menu">
         <div class="home-menu">
             <h1>Pokémon <span>Arena</span></h1>
-            <p class="game-version">Version 2.0.7</p>
+            <p class="game-version">Version 2.0.8</p>
             <nav class="home-actions" aria-label="Story">
                 <div id="menu-continue-slot">
                     <button type="button" class="home-choice home-primary menu-btn-quickplay--continue" onclick="window.StoryMode.continueRun()" hidden>
@@ -19735,13 +19711,13 @@
 
         // Read-only battle stats for Story roster cards. Use the combat formula
         // on a detached build, with the same bond stamp battle entry applies.
-        function _storyLiveStats(slot) {
+        function _storyLiveStats(slot, draftEVs) {
             if (!slot?.name || slot.isEgg) return null;
             const name = slot.name.trim();
             const base = _storyCardBase(name);
             if (!base) return null;
             const rawBuild = slot.build || slot.buildData || {};
-            const evs = { ...rawBuild.evs };
+            const evs = { ...(draftEVs ?? rawBuild.evs) };
             _clampPokemonEVs(evs);
             const stats = { name, nature: rawBuild.n || 'Hardy' };
             _initializePokemonStats(stats, base, { ...rawBuild, evs, _relationshipStatMult: relationshipStatMult(slot) });
@@ -55237,8 +55213,8 @@
                 metaKey: 'tutorial-first-ev-trainer',
                 sprite: 'Battle_Girl', name: 'EV Trainer', nameplate: 'EV Training',
                 lines: [
-                    'Effort Values are points your partners earn in battle. I can move the points between stats.',
-                    'Take an EV Voucher. It’ll cover one training preset when those open up.'
+                    'Your partners earn EVs in battle. Pick a partner and move those points between stats, or try my recommendation.',
+                    'Take an EV Voucher. It’ll cover a full training session once that opens up.'
                 ],
                 onContinue: function () {
                     _storyGrantBundle({ vitamin: 1 });
@@ -75368,7 +75344,7 @@
             // or facility action (same effect as paying the gold cost).
             const _voucherItems = [
                 { id:'rareCandy',      name:'<img src="sprites/pokesprite/items/rare-candy.png" alt="" width="14" height="14" decoding="async" style="width:14px;height:14px;image-rendering:auto;vertical-align:-2px;margin-right:4px;">Rare Candy', desc:'Use at the Evolution Tutor to evolve any party Pokémon for free. Earned from Gym Leaders and big Casino wins.' },
-                { id:'vitamin',        name:'<img src="sprites/pokesprite/items/protein.png" alt="" width="14" height="14" decoding="async" style="width:14px;height:14px;image-rendering:auto;vertical-align:-2px;margin-right:4px;">EV Voucher', desc:'Waives the gold cost of one EV preset at the EV Trainer (+252 / +252 spread) — same effect as paying 5,000G. Earned from Gym Leaders and big Casino wins. Distinct from IV vitamins (Protein, Iron, …), which raise IVs at the Fan Club.' },
+                { id:'vitamin',        name:'<img src="sprites/pokesprite/items/protein.png" alt="" width="14" height="14" decoding="async" style="width:14px;height:14px;image-rendering:auto;vertical-align:-2px;margin-right:4px;">EV Voucher', desc:'Covers one 5,000G session at the EV Trainer once full training unlocks. Earned from Gym Leaders and big Casino wins.' },
                 { id:'heartScale',     name:'<img src="sprites/pokesprite/items/heart-scale.png" alt="" width="14" height="14" decoding="async" style="width:14px;height:14px;image-rendering:auto;vertical-align:-2px;margin-right:4px;">Heart Scale', desc:'Hand to the Move Tutor to waive the gold cost of one move it currently offers (1,000–5,000G depending on the move). Doesn\'t unlock moves the tutor hasn\'t staged yet. Earned from Tutor tier unlocks and major Game Corner wins.' },
                 { id:'mint',           name:'<img src="sprites/pokesprite/items/mint.png" alt="" width="14" height="14" decoding="async" style="width:14px;height:14px;image-rendering:auto;vertical-align:-2px;margin-right:4px;">Mint', desc:'Drop one at the Nature Rater to re-pick a Pokémon\'s nature for free — same effect as paying 2,000G. Earned from Gym Leaders and big Casino wins. The new nature sticks through PC, evolution, the works.' },
                 { id:'abilityCapsule', name:'<img src="sprites/pokesprite/items/ability-capsule.png" alt="" width="14" height="14" decoding="async" style="width:14px;height:14px;image-rendering:auto;vertical-align:-2px;margin-right:4px;">Ability Capsule', desc:'Pop one at the Battle Dojo to swap a Pokémon\'s ability for free — worth 2,000–5,000G depending on the ability tier. Earned from dojo belt-ups and big Casino wins. Hidden Abilities included, just like the dojo\'s gold path.' },
@@ -78151,7 +78127,7 @@
             abilities: { mode: 'threshold', threshold: 1, cap: 99, floor: 7 },
             natures:   { mode: 'all-star-top', starN: 3 },
         };
-        // EV spreads use their own resolver (_evTrainerTopSpreadInfo) but follow
+        // EV spreads use their own resolver (_evTrainerMetaSpreadsFor) but follow
         // the same shape: top 7, soft overshoot, evo fill.
         const _TX_EV_RULES = { cap: 7, ceiling: 11, fillFromEvo: true };
         // #47 curated tier-appropriate item fill. Many species' Smogon builds skew to
@@ -83379,7 +83355,8 @@
             { id:'fast_util',   label:'Fast Utility',     evs:{ hp:252, atk:0,   def:4,   spa:0,   spd:2,   spe:252 } },
         ];
         const _EV_KEYS = ['hp','atk','def','spa','spd','spe'];
-        const _evTrainerMetaCache = {}; // teamIdx → meta presets array (rebuilt every render)
+        const _evTrainerMetaCache = {}; // team index → current preset choices
+        let _evTrainerDrafts = new WeakMap();
 
         function _evsEqual(a, b) {
             if (!a || !b) return false;
@@ -83420,21 +83397,6 @@
             entry = entry || {};
             return [].concat(entry.regular||[], entry.weather||[], entry.mega||[], entry.tera||[], entry['z-attack']||[]);
         }
-        function _evTrainerTopSpreadInfo(name, n) {
-            n = n | 0 || _TX_EV_RULES.cap;
-            const allBuilds = _evTrainerSpeciesBuilds(name);
-            const sorted = _evTrainerCountSpreads(allBuilds);
-            const total = allBuilds.length || 1;
-            const sliced = sorted.slice(0, n);
-            const keys = new Set(sliced.map(r => r.key));
-            const pctOf = new Map(sliced.map(r => [r.key, (r.count / total) * 100]));
-            return { keys, pctOf };
-        }
-        // Back-compat: keep the old keys-only signature for any out-of-tree caller.
-        function _evTrainerTopSpreadKeys(name, n) {
-            return _evTrainerTopSpreadInfo(name, n).keys;
-        }
-
         function _evTrainerMetaSpreadsFor(name) {
             let entry;
             try { entry = (typeof resolveCsvBuildEntry === 'function') ? resolveCsvBuildEntry(name) : null; }
@@ -83579,8 +83541,10 @@
             showScreen('screen-story-evtrainer');
             // Whistle blast — Buck's "drop and give me twenty" vibe.
             try { window.StoryFx && window.StoryFx.playSfx('statUp', 0.4); } catch (e) {}
-            // A city recommendation can open a partner directly. Regular visits start collapsed.
-            _storyEVTrainerOpenIdx = partnerId ? sm.team.findIndex(slot => slot?.id === partnerId && !slot.isEgg && slot.build) : -1;
+            _evTrainerDrafts = new WeakMap();
+            const eligible = slot => slot?.build && !slot.isEgg;
+            const suggested = partnerId ? sm.team.findIndex(slot => eligible(slot) && slot.id === partnerId) : -1;
+            _storyEVTrainerOpenIdx = suggested >= 0 ? suggested : sm.team.findIndex(eligible);
             renderEVTrainerTeam();
             try { _storyShowFacilityQuote('screen-story-evtrainer', 'evTrainer'); } catch (e) {}
             // Story-embedded tutorial — Buck cameo (Battle_Girl sprite).
@@ -83744,117 +83708,70 @@
         }
 
         function _evTrainerHelpBannerHtml() {
-            const vN = (sm.inventory && sm.inventory.vitamin) | 0;
-            const price = _evTrainerIsFullMode()
-                ? `Preset <strong>${EVTRAINER_COST.toLocaleString()}G</strong>${vN ? `<span>EV Vouchers <strong>${vN}</strong></span>` : ''}`
-                : `Move earned EVs <strong>${EV_REDISTRIBUTE_COST.toLocaleString()}G</strong>`;
-            return `<div class="field-service-note">${price}</div><details class="tx-ev-explainer field-tool-help">
+            return `<details class="tx-ev-explainer field-tool-help">
                 <summary>How EVs work</summary>
-                <p>EVs are training points that raise stats. A Pokémon can have 252 in one stat and 510 total. Full presets unlock in City 7 and cost gold or one EV Voucher.</p>
+                <p>EVs are training points that raise battle stats. A Pokémon can have 252 in one stat and 510 total. Moving earned EVs costs ${EV_REDISTRIBUTE_COST.toLocaleString()}G. Full training unlocks in City 7 and costs ${EVTRAINER_COST.toLocaleString()}G or one EV Voucher.</p>
             </details>`;
         }
 
-        // EV Trainer: accordion toggle (open one mon at a time so the team list
-        // stays compact on phones) and smooth-scroll to recommended preset row.
         function _initEvTrainerDelegationOnce() {
             const el = document.getElementById('story-evtrainer-team');
-            if (!el || el._evtTrainerBound) return;
+            _initStoryMonAccordionDelegation({
+                facility: 'evtrainer',
+                containerId: 'story-evtrainer-team',
+                getOpenIdx: () => _storyEVTrainerOpenIdx,
+                setOpenIdx: idx => { _storyEVTrainerOpenIdx = idx; },
+                rerender: renderEVTrainerTeam,
+            });
+            if (el._evtTrainerBound) return;
             el._evtTrainerBound = true;
-            el.addEventListener('click', function(ev) {
-                const t = ev.target && ev.target.closest ? ev.target : null;
-                if (!t) return;
-                // "Collapse all" affordance — close the open preset card so
-                // the team list returns to the compact picker.
-                if (t.closest('.tx-collapse-all[data-collapse-all="evtrainer"]')) {
-                    if (_storyEVTrainerOpenIdx !== -1) {
-                        _storyEVTrainerOpenIdx = -1;
-                        try { renderEVTrainerTeam(); } catch (e) {}
-                    }
+            el.addEventListener('focusin', event => {
+                if (!event.target.matches('[data-ev-stat]')) return;
+                const form = event.target.form;
+                form.dataset.evActive = event.target.name;
+                _updateEVTrainerManual(form);
+            });
+            el.addEventListener('input', event => {
+                if (!event.target.matches('[data-ev-stat]')) return;
+                const form = event.target.form;
+                form.dataset.evActive = event.target.name;
+                delete form.dataset.evPreset;
+                _updateEVTrainerManual(form);
+            });
+            el.addEventListener('change', event => {
+                if (event.target.matches('[data-ev-presets]') && event.target.value) {
+                    _previewEVTrainerPreset(event.target.form, event.target.value);
+                }
+            });
+            el.addEventListener('submit', event => {
+                if (!event.target.matches('[data-ev-manual]')) return;
+                event.preventDefault();
+                void _applyEVTrainerManual(event.target, event.submitter?.hasAttribute('data-ev-manual-voucher'));
+            });
+            el.addEventListener('click', event => {
+                const action = event.target.closest('[data-ev-recommended], [data-ev-fit], [data-ev-fill], [data-ev-clear], [data-ev-revert]');
+                if (!action) return;
+                const form = action.form;
+                const preset = action.hasAttribute('data-ev-recommended') ? 'rec-role' : form.dataset.evPreset;
+                if (action.hasAttribute('data-ev-recommended') || action.hasAttribute('data-ev-fit')) {
+                    _previewEVTrainerPreset(form, preset, action.hasAttribute('data-ev-fit'));
                     return;
                 }
-                // Sticky mon-switcher pill — jump straight to a mon's editor.
-                // Tapping the active pill collapses everything so the player
-                // can reach the "all closed" overview.
-                const monPill = t.closest('.tx-mon-pill[data-mon-switcher][data-facility="evtrainer"]');
-                if (monPill) {
-                    const nextIdx = parseInt(monPill.dataset.monSwitcher, 10);
-                    if (Number.isFinite(nextIdx)) {
-                        if (_storyEVTrainerOpenIdx === nextIdx) {
-                            _storyEVTrainerOpenIdx = -1;
-                            try { renderEVTrainerTeam(); } catch (e) {}
-                        } else {
-                            _storyEVTrainerOpenIdx = nextIdx;
-                            try { renderEVTrainerTeam(); } catch (e) {}
-                            // Scroll the new mon's header just below the sticky
-                            // pill bar (~58px). Use getBoundingClientRect → scroller
-                            // because offsetTop walks to the nearest positioned
-                            // ancestor, which is the screen root (not the scroller).
-                            setTimeout(() => {
-                                try {
-                                    const open = el.querySelector(`.story-tutor-mon-toggle[data-team="${nextIdx}"][data-facility="evtrainer"]`);
-                                    const scroller = el.parentElement;
-                                    if (open && scroller) {
-                                        const sb = scroller.getBoundingClientRect();
-                                        const ob = open.getBoundingClientRect();
-                                        const targetTop = scroller.scrollTop + (ob.top - sb.top) - 64;
-                                        scroller.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
-                                    }
-                                    const activePill = el.querySelector(`.tx-mon-pill[data-mon-switcher="${nextIdx}"][data-facility="evtrainer"]`);
-                                    const switcher = el.querySelector('.tx-mon-switcher');
-                                    if (activePill && switcher) {
-                                        const sw = switcher.getBoundingClientRect();
-                                        const pr = activePill.getBoundingClientRect();
-                                        const targetLeft = switcher.scrollLeft + (pr.left - sw.left) - (sw.width - pr.width) / 2;
-                                        switcher.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
-                                    }
-                                } catch (e) {}
-                            }, 30);
-                        }
-                    }
-                    return;
+                const { current, spread, total, budget, valid } = _readEVTrainerManual(form);
+                if (action.hasAttribute('data-ev-fill')) {
+                    const key = form.dataset.evActive;
+                    if (!valid || total >= budget || spread[key] >= 252) return;
+                    form.elements.namedItem(key).value = Math.min(252, budget - total + spread[key]);
+                } else {
+                    const next = action.hasAttribute('data-ev-revert') ? current : {};
+                    for (const key of _EV_KEYS) form.elements.namedItem(key).value = next[key] || 0;
                 }
-                // Accordion toggle on the mon header (open/close round-trips)
-                const toggleBtn = t.closest('.story-tutor-mon-toggle[data-facility="evtrainer"]');
-                if (toggleBtn) {
-                    const nextIdx = parseInt(toggleBtn.dataset.team, 10);
-                    if (Number.isFinite(nextIdx)) {
-                        _storyEVTrainerOpenIdx = (_storyEVTrainerOpenIdx === nextIdx) ? -1 : nextIdx;
-                        try { renderEVTrainerTeam(); } catch (e) {}
-                        // After re-render, scroll the opened header into view.
-                        if (_storyEVTrainerOpenIdx === nextIdx) {
-                            setTimeout(() => {
-                                try {
-                                    const open = el.querySelector(`.story-tutor-mon-toggle[data-team="${nextIdx}"][data-facility="evtrainer"]`);
-                                    if (open) open.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                                } catch (e) {}
-                            }, 30);
-                        }
-                    }
-                    return;
-                }
-                // Recommendation row — smooth-scroll to the matching preset card.
-                const recRow = t.closest('.tx-rec-row[data-ev-rec]');
-                if (recRow) {
-                    ev.preventDefault();
-                    const presetId = recRow.dataset.evRec;
-                    const idx = _storyEVTrainerOpenIdx;
-                    if (presetId && idx >= 0) {
-                        const target = document.getElementById(`evpreset-${idx}-${presetId}`);
-                        if (target) {
-                            try { target.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
-                            target.classList.add('tx-card--flash');
-                            setTimeout(() => target.classList.remove('tx-card--flash'), 1100);
-                        }
-                    }
-                    return;
-                }
+                delete form.dataset.evPreset;
+                _updateEVTrainerManual(form);
             });
         }
 
-        // Generic per-mon accordion delegation — used by Colress / Evo Lab /
-        // Link Station / Fan Club. Mirrors _initEvTrainerDelegationOnce's three
-        // branches (collapse-all chip, mon-switcher pill, header toggle) but
-        // parameterized by facility key. Idempotent via el._<facility>Bound flag.
+        // Shared party picker for the training and trade facilities.
         function _initStoryMonAccordionDelegation(opts) {
             const facility = opts.facility;
             const el = document.getElementById(opts.containerId);
@@ -83936,8 +83853,8 @@
             if (goldEl) goldEl.innerHTML = storyGoldHtml(sm.gold.toLocaleString());
             if (!el) return;
             _initEvTrainerDelegationOnce();
-            if (!sm.team || !sm.team.length) {
-                el.innerHTML = _evTrainerHelpBannerHtml() + '<div style="color:var(--text-muted);font-size:12px;">No Pokémon in your party.</div>';
+            if (!sm.team?.some(slot => slot?.build && !slot.isEgg)) {
+                el.innerHTML = '<p class="field-service-note">No Pokémon in your party can train yet.</p>' + _evTrainerHelpBannerHtml();
                 return;
             }
             // Clamp open index to valid range (or collapse all)
@@ -83947,8 +83864,18 @@
             const _prevSwitcherScrollLeft = (() => {
                 try { const sw = el.querySelector('.tx-mon-switcher'); return sw ? sw.scrollLeft : 0; } catch (e) { return 0; }
             })();
+            const focused = document.activeElement;
+            const focusAttribute = el.contains(focused) && ['data-mon-switcher', 'data-collapse-all', 'data-team']
+                .find(name => focused.hasAttribute(name));
             const switcherHtml = _txMonSwitcherHtml(sm.team, _storyEVTrainerOpenIdx, 'evtrainer');
-            el.innerHTML = _evTrainerHelpBannerHtml() + switcherHtml + sm.team.map((t, idx) => _renderEVTrainerMonCard(t, idx)).join('');
+            const toolbar = `<div class="ev-team-bar">${switcherHtml}<p class="ev-team-budget" data-ev-budget role="status" hidden></p></div>`;
+            el.innerHTML = toolbar + sm.team.map((t, idx) => _renderEVTrainerMonCard(t, idx)).join('') + _evTrainerHelpBannerHtml();
+            const manual = el.querySelector('[data-ev-manual]');
+            if (manual) _updateEVTrainerManual(manual);
+            if (focusAttribute) {
+                const same = [...el.querySelectorAll(`[${focusAttribute}]`)].find(el => el.getAttribute(focusAttribute) === focused.getAttribute(focusAttribute));
+                same?.focus({ preventScroll: true });
+            }
             // Preserve pill-bar horizontal scroll across re-renders.
             try {
                 const sw = el.querySelector('.tx-mon-switcher');
@@ -83992,184 +83919,242 @@
             return Math.round(s);
         }
 
-        // EV stat-bar HTML (6 stats with relative widths to 252 cap)
-        function _evTrainerStatBarsHtml(evs, label) {
-            const e = evs || {};
-            const keys = ['hp','atk','def','spa','spd','spe'];
-            const rows = keys.map(k => {
-                const v = e[k] || 0;
-                const pct = Math.min(100, Math.round((v / 252) * 100));
-                const cls = v >= 252 ? 'tx-stat-fill--up' : (v >= 200 ? '' : 'tx-stat-fill--cur');
-                return `<div class="tx-stat-row">
-                    <span class="tx-stat-row-label">${_TX_STAT_LABEL[k]}</span>
-                    <div class="tx-stat-row-bar"><div class="tx-stat-row-fill ${cls}" style="width:${pct}%;"></div></div>
-                    <span class="tx-stat-row-val">${v}</span>
-                </div>`;
-            }).join('');
-            return `<div style="display:flex;flex-direction:column;gap:3px;${label?'margin-top:6px;':''}">${label ? `<div style="font-size:10px;color:#8b92a4;letter-spacing:0.05em;text-transform:uppercase;font-weight:600;">${_esc(label)}</div>` : ''}${rows}</div>`;
-        }
-
-        // Render a single EV preset card. ★ marks any spread whose exact
-        // 6-tuple appears in the species' top-5 Smogon-usage spreads, so
-        // Universal / Role / Meta cards all show the star consistently.
-        // `pct` (optional) renders the muted "%" badge next to the title so
-        // players can tell the meta-#1 spread from the meta-#5.
-        // Full mode (buy any preset outright, 5000G) unlocks at the EV Trainer's real
-        // debut (Colress, C7) and post-HoF / Frontier. Before that the facility is
-        // reshuffle-only: you can RE-POINT EVs you already trained (net-zero, 1000G) but
-        // not buy a maxed spread — so early access can't shortcut the training economy.
+        // Early training only moves earned EVs. Full training opens later in the story.
         function _evTrainerIsFullMode() {
             if (sm && sm.frontier && sm.frontier.active) return true;
             if (((sm && sm.badges) | 0) >= 8) return true;
             let c = -1; try { c = cityIndexFromEventIndex(sm.eventIndex) | 0; } catch (e) {}
             return c >= 7;
         }
-        function _evTrainerSpreadAtTotal(species, shape, total) {
-            if (total <= 0 || _evTotal(shape) <= 0) return null;
-            const spread = { evs: { ...shape } };
-            _distributeEVsToTotal(spread, baseStats[species] || {}, total);
-            return spread.evs;
-        }
-        function _evTrainerRenderPresetCard(idx, p, currentEvs, cantAfford, isRecommended, pct, fullMode) {
-            const earned = _evTotal(currentEvs);
-            const redistributed = _evTrainerSpreadAtTotal(sm.team[idx].name, p.evs, earned);
-            const changesShape = redistributed && !_evsEqual(currentEvs, redistributed);
-            const isCurrent = fullMode ? _evsEqual(currentEvs, p.evs) : !!redistributed && !changesShape;
-            const displayedEvs = fullMode ? p.evs : redistributed;
-            const safeId = String(p.id).replace(/'/g, "\\'");
-            const vitaCount = (sm.inventory && sm.inventory.vitamin) | 0;
-            const total = _evTotal(p.evs);
-            const pills = [
-                isCurrent ? `<span class="tx-pill tx-pill--cur">Applied</span>` : '',
-                displayedEvs ? `<span class="tx-pill">${fullMode ? total : earned} EVs</span>` : '',
-            ].filter(Boolean).join('');
-            const vitaBtn = (fullMode && vitaCount > 0 && !isCurrent)
-                ? `<button type="button" class="story-tutor-btn ev-preset-action" onclick="event.stopPropagation();window.StoryMode.evTrainerApplyPresetWithVitamin(${idx},'${safeId}')" title="Applies this spread for one EV Voucher" style="color:#f8bbd0;border-color:#f8bbd0;">
-                    Use EV Voucher (${vitaCount} left)
-                </button>`
-                : '';
-            const goldDisabled = cantAfford || isCurrent;
-            // Full "buy this spread" (overwrite) + voucher path only in full mode (C7+).
-            // Early cities are reshuffle-only (the rButton below).
-            const buyLabel = total ? `Buy ${total} EVs` : 'Reset EVs';
-            const gButton = !fullMode || isCurrent ? ''
-                : `<button type="button" class="story-tutor-btn ev-preset-action" ${goldDisabled?'disabled':''} onclick="event.stopPropagation();window.StoryMode.evTrainerApplyPreset(${idx},'${safeId}')" title="Overwrites the current spread">${buyLabel} · ${EVTRAINER_COST.toLocaleString()}G</button>`;
-            // Reshuffle (redistribute-only): re-point the mon's CURRENT total into this
-            // shape for a fraction of the cost — no new EVs, just re-tuning what's
-            // already trained. Hidden for the 'none' shape and when the mon has 0 EVs.
-            const rButton = changesShape
-                ? `<button type="button" class="story-tutor-btn ev-preset-action" ${(sm.gold < EV_REDISTRIBUTE_COST)?'disabled':''} onclick="event.stopPropagation();window.StoryMode.evTrainerRedistribute(${idx},'${safeId}')" style="color:#b3e1ff;border-color:#90caf9;" title="Redistributes your earned EVs without changing their total">Redistribute ${earned} EVs · ${EV_REDISTRIBUTE_COST.toLocaleString()}G</button>`
-                : '';
-            const star = (isRecommended && !isCurrent) ? '<span class="tx-card-star" aria-hidden="true">★</span>' : '';
-            const pctHtml = (pct != null && pct >= 1)
-                ? `<span class="tx-card-pct tx-tapinfo" title="${pct.toFixed(1)}% of Smogon builds use this spread">${Math.round(pct)}%</span>`
-                : '';
-            const actions = rButton + gButton + vitaBtn;
-            return `<div id="evpreset-${idx}-${_esc(p.id)}" class="tx-card" data-recommended="${isRecommended?1:0}" data-current="${isCurrent?1:0}" style="cursor:default;scroll-margin-top:80px;">
-                <div class="tx-card-head">
-                    ${star}<span class="tx-card-title">${_esc(p.label)}</span>${pctHtml}
-                </div>
-                ${p.reason ? `<p class="tx-rec-reason">${_esc(p.reason)}${!fullMode && earned === 0 ? ' Win battles to earn EVs first.' : ''}</p>` : ''}
-                ${displayedEvs ? _evTrainerStatBarsHtml(displayedEvs, null) : ''}
-                <div class="tx-card-foot">${pills}</div>
-                ${actions ? `<div class="ev-preset-actions">${actions}</div>` : ''}
-            </div>`;
+        function _evTrainerCanRedistribute() {
+            return _evTrainerIsFullMode() || cityIndexFromEventIndex(sm.eventIndex) >= FACILITY_DEBUT_CITY.evtrainer;
         }
 
+        function _evTrainerChoices(mon, idx) {
+            if (_evTrainerMetaCache[idx]?.mon === mon) return _evTrainerMetaCache[idx].choices;
+            const choices = {
+                recommended: _evTrainerRecPreset(mon.name),
+                groups: [
+                    ['Basic', EV_PRESETS_UNIVERSAL],
+                    ['Roles', EV_PRESETS_ROLE],
+                    ['Popular builds', _evTrainerMetaSpreadsFor(mon.name)],
+                ],
+            };
+            _evTrainerMetaCache[idx] = { mon, choices };
+            return choices;
+        }
+
+        function _evTrainerFindPreset(mon, idx, id) {
+            const { recommended, groups } = _evTrainerChoices(mon, idx);
+            if (id === recommended?.id) return recommended;
+            return groups.flatMap(([, presets]) => presets).find(preset => preset.id === id);
+        }
+
+        function _previewEVTrainerPreset(form, id, fitEarned = false) {
+            const { idx, mon, current } = _readEVTrainerManual(form);
+            const preset = _evTrainerFindPreset(mon, idx, id);
+            if (!preset) return;
+            const spread = fitEarned || !_evTrainerIsFullMode()
+                ? _evTrainerSpreadAtTotal(mon.name, preset.evs, _evTotal(current))
+                : preset.evs;
+            if (!spread) return;
+            for (const key of _EV_KEYS) form.elements.namedItem(key).value = spread[key] || 0;
+            form.dataset.evPreset = id;
+            _updateEVTrainerManual(form);
+        }
+
+        function _renderEVTrainerManual(idx, mon, current, fullMode) {
+            const locked = !fullMode && _evTotal(current) === 0;
+            const disabled = locked ? 'disabled' : '';
+            const draft = _evTrainerDrafts.get(mon);
+            const { recommended, groups } = _evTrainerChoices(mon, idx);
+            const seen = new Set(recommended ? [_evsKey(recommended.evs)] : []);
+            const options = groups.map(([label, presets]) => {
+                const rows = presets.filter(preset => {
+                    const key = _evsKey(preset.evs);
+                    if (seen.has(key) || (!fullMode && !_evTotal(preset.evs))) return false;
+                    seen.add(key);
+                    return true;
+                }).map(preset => `<option value="${_esc(preset.id)}">${_esc(preset.label)}</option>`).join('');
+                return rows ? `<optgroup label="${_esc(label)}">${rows}</optgroup>` : '';
+            }).join('');
+            const fields = _EV_KEYS.map(key => `<div class="ev-manual-stat" data-ev-row="${key}">
+                <label for="ev-manual-${idx}-${key}">${_TX_MENTOR_STAT_LABELS[key]}</label>
+                <span class="ev-stat-value" title="Projected battle stat"><span data-ev-preview></span><small data-ev-delta></small></span>
+                <span class="ev-stat-meter" aria-hidden="true"><span data-ev-meter></span></span>
+                <input id="ev-manual-${idx}-${key}" name="${key}" data-ev-stat type="number" inputmode="numeric" min="0" max="252" step="1" aria-label="${_TX_MENTOR_STAT_LABELS[key]} EVs" value="${_esc(draft?.values[key] ?? current[key] ?? 0)}" ${disabled}>
+            </div>`).join('');
+            return `<form class="ev-manual" data-ev-manual="${idx}" data-ev-active="${draft?.active || 'hp'}" data-ev-preset="${_esc(draft?.preset || '')}" data-ev-reason="${_esc(recommended?.reason || '')}" aria-label="Manual EV allocation" novalidate>
+                <div class="ev-workbench-head">
+                    <h4 id="ev-workbench-${idx}" tabindex="-1">EV spread</h4>
+                    <p data-ev-manual-status role="status" hidden></p>
+                </div>
+                <div class="ev-workbench-plans">
+                    ${recommended ? `<button type="button" class="story-tutor-btn" data-ev-recommended aria-pressed="false" ${disabled}>Recommended</button>` : ''}
+                    <select data-ev-presets aria-label="Choose an EV preset" ${disabled}><option value="" selected disabled>Presets…</option>${options}</select>
+                </div>
+                <div class="ev-plan-note" data-ev-plan-note hidden>
+                    <span data-ev-plan-reason></span>
+                    <button type="button" class="story-tutor-btn" data-ev-fit hidden>Fit to earned EVs</button>
+                </div>
+                <div class="ev-workbench-legend" aria-hidden="true"><span>Stat</span><span>In battle</span><span>EVs</span></div>
+                <div class="ev-manual-grid" role="group" aria-label="Projected battle stats and assigned EVs">${fields}</div>
+                <div class="ev-workbench-tools" ${locked ? 'hidden' : ''}>
+                    <button type="button" class="story-tutor-btn" data-ev-fill>Fill HP</button>
+                    <button type="button" class="story-tutor-btn" data-ev-clear>Clear</button>
+                    <button type="button" class="story-tutor-btn" data-ev-revert>Undo</button>
+                </div>
+                <div class="ev-manual-actions" ${locked ? 'hidden' : ''}>
+                    <button type="submit" class="story-tutor-btn ev-primary" data-ev-manual-gold>Review changes</button>
+                    <button type="submit" class="story-tutor-btn" data-ev-manual-voucher hidden>Use EV Voucher</button>
+                </div>
+            </form>`;
+        }
+
+        function _readEVTrainerManual(form) {
+            const idx = Number(form.dataset.evManual);
+            const mon = sm.team[idx];
+            const current = { ...mon?.build?.evs };
+            const earned = _evTotal(current);
+            const fullMode = _evTrainerIsFullMode();
+            const budget = fullMode ? 510 : Math.min(510, earned);
+            const spread = Object.fromEntries(_EV_KEYS.map(key => {
+                const input = form.elements.namedItem(key);
+                return [key, input.validity.valid ? input.valueAsNumber || 0 : NaN];
+            }));
+            const valid = _EV_KEYS.every(key => Number.isInteger(spread[key]));
+            const total = valid ? _evTotal(spread) : 0;
+            const price = !fullMode || total === earned ? EV_REDISTRIBUTE_COST : EVTRAINER_COST;
+            const ready = valid && total <= budget && (fullMode || total === earned) && !_evsEqual(current, spread);
+            return { idx, mon, current, spread, valid, total, budget, price, ready, fullMode };
+        }
+
+        function _updateEVTrainerManual(form) {
+            const { mon, current, spread, valid, total, budget, price, ready, fullMode } = _readEVTrainerManual(form);
+            const active = form.dataset.evActive;
+            const preset = form.dataset.evPreset || '';
+            const values = Object.fromEntries(_EV_KEYS.map(key => [key, form.elements.namedItem(key).value]));
+            _evTrainerDrafts.set(mon, { values, active, preset });
+
+            const before = _storyLiveStats(mon);
+            const after = valid && total <= 510 ? _storyLiveStats(mon, spread) : before;
+            for (const row of form.querySelectorAll('[data-ev-row]')) {
+                const key = row.dataset.evRow;
+                const projected = key === 'hp' ? after?.maxHp : after?.stats[key];
+                const saved = key === 'hp' ? before?.maxHp : before?.stats[key];
+                const delta = projected - saved;
+                row.toggleAttribute('data-active', active === key);
+                row.querySelector('[data-ev-preview]').textContent = projected ?? '—';
+                const change = row.querySelector('[data-ev-delta]');
+                change.textContent = delta ? `${delta > 0 ? '+' : '−'}${Math.abs(delta)}` : '';
+                change.dataset.direction = delta > 0 ? 'up' : 'down';
+                row.querySelector('[data-ev-meter]').style.width = `${100 * (Number.isFinite(spread[key]) ? spread[key] : current[key] || 0) / 252}%`;
+            }
+
+            const remaining = budget - total;
+            const tally = document.querySelector('#story-evtrainer-team [data-ev-budget]');
+            tally.hidden = !budget;
+            const count = `${valid ? total : '—'} / ${budget} EVs${valid && remaining > 0 ? ` · ${remaining} left` : ''}`;
+            if (tally.textContent !== count) tally.textContent = count;
+            const hasVoucher = price === EVTRAINER_COST && (sm.inventory?.vitamin | 0) > 0;
+            const status = form.querySelector('[data-ev-manual-status]');
+            let message = !budget ? 'Win battles to earn EVs.'
+                : !valid ? 'Use whole numbers from 0 to 252.'
+                : remaining < 0 ? `Remove ${-remaining} EVs to fit.`
+                : '';
+            if (ready && sm.gold < price && !hasVoucher) message = 'Not enough Gold.';
+            if (status.textContent !== message) status.textContent = message;
+            status.hidden = !message;
+            const gold = form.querySelector('[data-ev-manual-gold]');
+            gold.textContent = !fullMode && valid && remaining > 0
+                ? `Assign ${remaining} more ${remaining === 1 ? 'EV' : 'EVs'}`
+                : `Review changes · ${price.toLocaleString()}G`;
+            gold.disabled = !ready || sm.gold < price;
+            const voucher = form.querySelector('[data-ev-manual-voucher]');
+            voucher.hidden = !hasVoucher;
+            voucher.disabled = !ready;
+            const fill = form.querySelector('[data-ev-fill]');
+            fill.textContent = `Fill ${_TX_MENTOR_STAT_LABELS[active]}`;
+            fill.disabled = !valid || remaining <= 0 || spread[active] >= 252;
+            form.querySelector('[data-ev-clear]').disabled = valid && total === 0;
+            form.querySelector('[data-ev-revert]').disabled = valid && _evsEqual(current, spread) && !preset;
+
+            const recommended = preset === 'rec-role';
+            form.querySelector('[data-ev-recommended]')?.setAttribute('aria-pressed', String(recommended));
+            form.querySelector('[data-ev-presets]').value = recommended ? '' : preset;
+            const note = form.querySelector('[data-ev-plan-note]');
+            const reason = note.querySelector('[data-ev-plan-reason]');
+            reason.textContent = recommended ? form.dataset.evReason : '';
+            reason.hidden = !reason.textContent;
+            const fit = note.querySelector('[data-ev-fit]');
+            fit.hidden = !preset || !valid || !fullMode || !total || !_evTotal(current) || total === _evTotal(current);
+            note.hidden = reason.hidden && fit.hidden;
+        }
+
+        async function _applyEVTrainerManual(form, useVoucher) {
+            const run = sm;
+            const { idx, mon, current, spread, total, price, ready } = _readEVTrainerManual(form);
+            const canPay = () => useVoucher ? price === EVTRAINER_COST && (sm.inventory?.vitamin | 0) > 0 : sm.gold >= price;
+            if (!mon?.build || mon.isEgg || !ready || !_evTrainerCanRedistribute() || !canPay() || !_storyTryBeginInteraction()) return;
+            try {
+                const action = price === EV_REDISTRIBUTE_COST ? `Redistribute ${mon.name}’s ${total} EVs?`
+                    : `Replace ${mon.name}’s training with ${total} EVs?`;
+                const payment = useVoucher ? '\nUses 1 EV Voucher.' : '';
+                const ok = await _storyConfirmTutorChange(`${action}\n${_evSpreadShortLine(spread)}${payment}`, useVoucher ? 0 : price);
+                if (!ok || sm !== run || sm.team[idx] !== mon || !_evsEqual(mon.build?.evs || {}, current)
+                    || !_evTrainerCanRedistribute() || (price === EVTRAINER_COST && !_evTrainerIsFullMode()) || !canPay()) return;
+                if (!_commitStoryTraining(mon, useVoucher ? 0 : price, () => {
+                    if (useVoucher) _consumeVoucher('vitamin');
+                    mon.build.evs = spread;
+                })) return;
+                _evTrainerDrafts.delete(mon);
+                _evTrainerFinish();
+                document.getElementById(`ev-workbench-${idx}`)?.focus({ preventScroll: true });
+            } finally {
+                _storyEndInteraction();
+            }
+        }
+
+        function _evTrainerSpreadAtTotal(species, shape, total) {
+            const shapeTotal = _evTotal(shape);
+            if (total <= 0 || shapeTotal <= 0 || total > 510) return null;
+            const spread = { evs: { ...shape } };
+            _distributeEVsToTotal(spread, baseStats[species] || {}, total);
+            // Generated builds use four-point steps. Keep every earned point
+            // here and give the remainder to the stats furthest below the target shape.
+            let remaining = total - _evTotal(spread.evs);
+            if (!remaining) return spread.evs;
+            const gap = key => Math.min(252, (shape[key] || 0) * total / shapeTotal) - spread.evs[key];
+            const order = [..._EV_KEYS].sort((a, b) => gap(b) - gap(a));
+            for (const key of order) {
+                const added = Math.min(remaining, 252 - spread.evs[key]);
+                spread.evs[key] += added;
+                remaining -= added;
+                if (!remaining) break;
+            }
+            return spread.evs;
+        }
         function _renderEVTrainerMonCard(t, idx) {
-            if (t && t.isEgg) return ''; // an egg has no EVs to train
-            const b = (t && t.build) || {};
-            const cur = b.evs || {};
-            const cantAfford = sm.gold < EVTRAINER_COST;
-            const spriteUrl = (typeof getSprite === 'function') ? getSprite(spriteDisplayName(t)) : '';
+            if (!t?.build || t.isEgg) return '';
+            const b = t.build;
+            const current = b.evs || {};
+            const spriteUrl = getSprite(spriteDisplayName(t));
             const expanded = idx === _storyEVTrainerOpenIdx;
             const base = _storyCardBase(t.name);
             const typeHtml = getTypeHTML(base?.t1 || 'Normal', base?.t2 || '');
-
-            const meta = _evTrainerMetaSpreadsFor(t.name);
-            _evTrainerMetaCache[idx] = meta;
-
-            const evFull = _evTrainerIsFullMode();
             const header = `<div class="story-tutor-mon-header">
-            <button type="button" class="story-tutor-mon-toggle" data-team="${idx}" data-facility="evtrainer" aria-expanded="${expanded?'true':'false'}">
-                ${storyMonTileMain({
-                    imgHtml: `<img src="${spriteUrl}" style="width:40px;height:40px;image-rendering:pixelated;" onerror="handleSpriteError(this)">`,
-                    nameHtml: `${_esc(t.nickname || t.name)} ${typeHtml}`,
-                    metaHtml: `EVs: ${_esc(_evSpreadCompact(cur))}`,
-                })}
-                <span style="display:flex;align-items:center;gap:8px;">
-                    <span class="story-tutor-mon-chev" aria-hidden="true">${expanded?'▴':'▾'}</span>
-                </span>
-            </button>
-            ${_storyMonInfoBtnHtml(idx)}
+                <button type="button" class="story-tutor-mon-toggle" data-team="${idx}" data-facility="evtrainer" aria-expanded="${expanded}">
+                    ${storyMonTileMain({
+                        imgHtml: `<img src="${spriteUrl}" alt="" style="width:40px;height:40px;image-rendering:pixelated;" onerror="handleSpriteError(this)">`,
+                        nameHtml: `${_esc(t.nickname || t.name)} ${typeHtml}`,
+                        metaHtml: `${_evTotal(current)} EVs trained`,
+                    })}
+                    <span class="story-tutor-mon-chev" aria-hidden="true">${expanded ? '▴' : '▾'}</span>
+                </button>
+                ${_storyMonInfoBtnHtml(idx)}
             </div>`;
-
-            if (!expanded) return `<div class="story-tutor-mon">${header}</div>`;
-
-            // ★ pool — top-5 Smogon-usage EV spread keys + their usage %.
-            // Universal / Role / Meta cards all get ★ when their exact 6-tuple
-            // hits one of these top-5 picks, so the canonical card carries
-            // the star even when render-level dedup hides the Meta variant.
-            const spreadInfo = _evTrainerTopSpreadInfo(t.name, _TX_EV_RULES.cap);
-            const isStarredPreset = p => spreadInfo.keys.has(_evsKey(p.evs));
-            const pctForPreset = p => spreadInfo.pctOf.get(_evsKey(p.evs));
-
-            // Render-time dedup: Universal/Role win display position when their
-            // spread also appears in Meta — keeps the canonical card visible
-            // and avoids showing the same spread twice.
-            const _seenKeys = new Set();
-            const dedup = (presets) => presets.filter(p => {
-                const k = _evsKey(p.evs);
-                if (_seenKeys.has(k)) return false;
-                _seenKeys.add(k);
-                return true;
-            });
-            // Role-anchored recommendation wins display position over any duplicate in the
-            // Universal/Role/Meta lists (deduped first), and is always starred.
-            const _recPreset = _evTrainerRecPreset(t.name);
-            const dedupedRec = _recPreset ? dedup([_recPreset]) : [];
-            const dedupedUniversal = dedup(EV_PRESETS_UNIVERSAL);
-            const dedupedRole = dedup(EV_PRESETS_ROLE);
-            const dedupedMeta = dedup(meta);
-
-            const renderRow = (presets) => presets.map(p =>
-                _evTrainerRenderPresetCard(idx, p, cur, cantAfford, isStarredPreset(p), pctForPreset(p), evFull)
-            ).join('');
-            const renderRecRow = (presets) => presets.map(p =>
-                _evTrainerRenderPresetCard(idx, p, cur, cantAfford, true, pctForPreset(p), evFull)
-            ).join('');
-
-            // Sticky section headers — when the player scrolls through 30+
-            // preset cards the section context (Universal / Roles / Meta)
-            // would otherwise disappear. Stickying keeps the label visible
-            // until the next section's header replaces it.
-            const recommendedSection = dedupedRec.length ? `<div class="tx-ev-section" style="margin-top:10px;">
-                <div class="tx-grid" style="max-height:none;">${renderRecRow(dedupedRec)}</div>
-            </div>` : '';
-            const universalSection = dedupedUniversal.length ? `<div class="tx-ev-section" style="margin-top:10px;">
-                <div class="tx-ev-section-title">Universal</div>
-                <div class="tx-grid" style="max-height:none;">${renderRow(dedupedUniversal)}</div>
-            </div>` : '';
-            const roleSection = dedupedRole.length ? `<div class="tx-ev-section" style="margin-top:10px;">
-                <div class="tx-ev-section-title">Roles</div>
-                <div class="tx-grid" style="max-height:none;">${renderRow(dedupedRole)}</div>
-            </div>` : '';
-            const metaSection = dedupedMeta.length
-                ? `<div class="tx-ev-section" style="margin-top:10px;">
-                    <div class="tx-ev-section-title">Popular builds</div>
-                    <div class="tx-grid" style="max-height:none;">${renderRow(dedupedMeta)}</div>
-                </div>`
-                : '';
-
-            const otherPresets = universalSection + roleSection + metaSection;
-            return `<div class="story-tutor-mon">
-                ${header}
-                <div class="story-tutor-mon-body" style="padding-top:6px;">
-                    ${recommendedSection}
-                    <details class="tx-ev-explainer"><summary>Compare other training plans</summary><div>
-                        ${_evTrainerStatBarsHtml(cur, 'Current training')}${otherPresets}
-                    </div></details>
-                </div>
+            return `<div class="story-tutor-mon">${header}
+                ${expanded ? `<div class="story-tutor-mon-body">${_renderEVTrainerManual(idx, t, current, _evTrainerIsFullMode())}</div>` : ''}
             </div>`;
         }
 
@@ -84179,10 +84164,7 @@
             try {
                 const mon = sm.team[idx];
                 if (!mon || !mon.build) return;
-                const meta = _evTrainerMetaCache[idx] || [];
-                const _rec = _evTrainerRecPreset(mon.name);
-                const all = [].concat(_rec ? [_rec] : [], EV_PRESETS_UNIVERSAL, EV_PRESETS_ROLE, meta);
-                const preset = all.find(p => p.id === presetId);
+                const preset = _evTrainerFindPreset(mon, idx, presetId);
                 if (!preset) return;
                 // Overwrite: the EV Trainer commits the mon to exactly this
                 // spread, discarding any prior EVs (including battle training).
@@ -84202,13 +84184,11 @@
         }
 
         // Reshuffle (redistribute-only): re-point a mon's EXISTING EV total into the
-        // chosen preset's SHAPE without changing the total (net-zero). Reuses
-        // _distributeEVsToTotal to rescale the preset shape to the mon's current total
-        // (<=252/stat, /4-legal, reconciled to hit the exact total). Costs
+        // chosen preset's shape while preserving every earned EV. Costs
         // EV_REDISTRIBUTE_COST — the early, cheap "re-tune what you trained" option, vs
         // the full overwrite above. No-op (and no charge) when the mon has 0 EVs.
         async function evTrainerRedistribute(idx, presetId) {
-            if (cityIndexFromEventIndex(sm.eventIndex) < FACILITY_DEBUT_CITY.evtrainer && (sm.badges | 0) < 8 && !sm.frontier?.active) return;
+            if (!_evTrainerCanRedistribute()) return;
             if (!_storyTryBeginInteraction()) return;
             try {
                 const mon = sm.team[idx];
@@ -84218,10 +84198,7 @@
                     if (window.showGameAlert) window.showGameAlert(`${mon.name} has no EVs to reshuffle yet — win battles to train some first.`);
                     return;
                 }
-                const meta = _evTrainerMetaCache[idx] || [];
-                const recommended = _evTrainerRecPreset(mon.name);
-                const all = [].concat(recommended ? [recommended] : [], EV_PRESETS_UNIVERSAL, EV_PRESETS_ROLE, meta);
-                const preset = all.find(p => p.id === presetId);
+                const preset = _evTrainerFindPreset(mon, idx, presetId);
                 if (!preset) return;
                 const spread = _evTrainerSpreadAtTotal(mon.name, preset.evs, curTotal);
                 if (!spread || _evsEqual(mon.build.evs || {}, spread)) return;
@@ -84252,10 +84229,7 @@
                     window.showGameAlert('No EV Vouchers in your bag.');
                     return;
                 }
-                const meta = _evTrainerMetaCache[idx] || [];
-                const _rec = _evTrainerRecPreset(mon.name);
-                const all = [].concat(_rec ? [_rec] : [], EV_PRESETS_UNIVERSAL, EV_PRESETS_ROLE, meta);
-                const preset = all.find(p => p.id === presetId);
+                const preset = _evTrainerFindPreset(mon, idx, presetId);
                 if (!preset) return;
                 if (_evsEqual(mon.build.evs || {}, preset.evs)) return;
                 const spreadLabel = (typeof _evSpreadCompact === 'function') ? _evSpreadCompact(preset.evs) : 'new spread';

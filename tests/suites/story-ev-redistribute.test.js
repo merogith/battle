@@ -54,10 +54,14 @@ test('reshuffle is a no-op (no charge) when gold is insufficient', async () => {
   assert.equal(ST.sm.gold, 500, 'no gold charged');
 });
 
-test('reshuffle keeps the total even for an odd (non-4-multiple) EV total', async () => {
-  setupTeam({ hp: 122, atk: 4 }, 5000); // total 126
-  const before = tot(ST.sm.team[0].build.evs);
-  await SM.evTrainerRedistribute(0, 'spec_sweep');
-  const after = tot(ST.sm.team[0].build.evs);
-  assert.ok(Math.abs(after - before) <= 4, `total ${after} within 4 of ${before} (rounding)`);
+test('reshuffling keeps every earned EV, including small and capped totals', async () => {
+  for (const earned of [1, 123, 126, 509, 510]) {
+    setupTeam({ hp: Math.min(252, earned), def: Math.min(252, Math.max(0, earned - 252)), spd: Math.max(0, earned - 504) }, 5000);
+    await SM.evTrainerRedistribute(0, 'spec_sweep');
+    const after = ST.sm.team[0].build.evs;
+    assert.equal(tot(after), earned);
+    for (const key of KEYS) assert.ok(after[key] >= 0 && after[key] <= 252);
+    assert.ok(after.spa > 0 || after.spe > 0, 'the reshuffle moves points toward the selected role');
+    assert.equal(ST.sm.gold, 4000);
+  }
 });
