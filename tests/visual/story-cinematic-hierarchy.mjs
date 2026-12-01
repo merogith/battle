@@ -174,7 +174,7 @@ async function verifyFinaleRecovery(page, capture, { partner, decision, failOnce
   const remember = narration.getByRole('button', { name: 'Remember. Carry it forward.' });
   const forget = narration.getByRole('button', { name: 'Try not to remember. Walk through clean.' });
   await readUntil(remember, 'the finale choice');
-  assert.match(await narration.evaluate(node => getComputedStyle(node).backgroundImage), /recovery-league\.webp/);
+  assert.match(await narration.evaluate(node => getComputedStyle(node).backgroundImage), /bg_raid\.webp/);
   await capture('run-one-choice');
   assert.ok(await inReach(remember) && await inReach(forget), 'Both finale choices are in reach');
   const portrait = narration.locator('.story-finale-portrait');
@@ -245,7 +245,7 @@ try {
       const scene = await reachChampion(page, champion);
       const face = scene.getByRole('button', { name: 'Face the Champion' });
       if (largeText) assert.ok(await page.locator('body').evaluate(node => node.classList.contains('upgrade-large-text')));
-      assert.match(await scene.evaluate(node => getComputedStyle(node).backgroundImage), /recovery-league\.webp/);
+      assert.match(await scene.evaluate(node => getComputedStyle(node).backgroundImage), /bg_electric\.webp/);
       assert.ok(await inReach(face), `Champion action fits ${prefix}`);
       await capture('champion');
       if (!touch) await page.evaluate(() => {
@@ -260,6 +260,7 @@ try {
       await page.waitForTimeout(450);
       await face.click();
       await page.locator('#command-menu [data-cmd="fight"]:visible').waitFor();
+      assert.match(await page.locator('#battle-field').evaluate(node => node.style.backgroundImage), /(?:portrait|landscape)\/bg_electric\.webp/);
       if (!touch) await verifyChampionVictory(page, capture);
 
       const hall = new URL(base);

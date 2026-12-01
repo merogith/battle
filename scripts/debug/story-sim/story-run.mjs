@@ -94,10 +94,8 @@ export function initRun(E, opts) {
 
   try { S.applyMechanicsToSettings(); } catch (e) {}
   try { S.assignTrainers(sm.settings.enabledGens); } catch (e) {}
-  // Seed Math.random at run start so the agent's catching (rollWildEncounter uses bare
-  // Math.random by design) is reproducible per seed AND order-independent across runs in a
-  // shared engine process. Per-battle reseeds happen inside resolveBattle; between-battle
-  // catches inherit the deterministic post-battle state.
+  // Give the harness's native fallback its own repeatable stream. The Story
+  // world, encounter and battle rolls have separate seeded entry points.
   try { E.seedRng(uint32(seed) ^ 0x5eed1234); } catch (e) {}
   return sm;
 }

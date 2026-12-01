@@ -187,7 +187,7 @@ try {
   current = 'Accessibility options';
   await openUpgrade('Reading & accessibility');
   await panel().getByRole('checkbox', { name: 'Use a readable interface font' }).check();
-  await panel().getByRole('checkbox', { name: 'Larger Notebook and story text' }).check();
+  await panel().getByRole('checkbox', { name: 'Larger story and field tool text' }).check();
   assert.equal(await page.locator('body').evaluate(body => body.classList.contains('upgrade-readable')), true);
   await capture('Reading and accessibility');
   await button('Close', panel()).click();

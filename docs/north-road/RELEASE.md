@@ -135,7 +135,7 @@ for viewport in 320x568 568x260; do
 done
 ~~~
 
-Allow for both optional pack profiles, storage and repeat runtime. A fresh profile defaults to Compact. The campaign driver selects and checks the downloaded profile when `--offline-profile` is present. Run both using independent browser contexts. Pass a retained artifact with `--baseline-dist`, or select the actually published Git tree with `--baseline`. In Git mode the installed upgrade driver uses `git show` to read the previous manifest and differing files.
+Allow for both optional pack profiles, storage and repeat runtime. A fresh profile defaults to Compact. The campaign driver selects and checks the downloaded profile when `--offline-profile` is present. Run both using independent browser contexts. Pass a retained artifact with `--baseline-dist`, or select the actually published Git tree with `--baseline`. In Git mode the installed upgrade driver uses `git show` to read the previous manifest and differing files. The rollback check activates the earlier shell and restores its matching pack while the origin is reachable. It then disconnects and compares the saved adventure. On Firefox and WebKit the driver disconnects at the test server so page navigation can still reach the installed worker.
 
 ~~~bash
 for profile in compact full; do
@@ -143,11 +143,13 @@ for profile in compact full; do
     --seed=253 --road-choice=scout --chapters --real-battles=1 \
     --offline-pack --offline-profile="$profile" --out-dir="$QA_RUN/$profile-offline"
 done
-node tests/visual/offline-pack-update.mjs \
+BATTLE_TEST_SWITCH_PACK=1 node tests/visual/offline-pack-update.mjs \
   "${NORTH_ROAD_PREVIOUS_ARTIFACT:?Set the path of the retained artifact}" dist
-node scripts/debug/installed-upgrade-playtest.mjs --dist=dist \
-  --baseline-dist="${NORTH_ROAD_PREVIOUS_ARTIFACT:?Set the path of the retained artifact}" \
-  --rollback --out="$QA_RUN/installed-upgrade"
+for engine in chromium firefox webkit; do
+  BATTLE_TEST_ENGINE="$engine" node scripts/debug/installed-upgrade-playtest.mjs --dist=dist \
+    --baseline-dist="${NORTH_ROAD_PREVIOUS_ARTIFACT:?Set the path of the retained artifact}" \
+    --rollback --out="$QA_RUN/installed-upgrade-$engine"
+done
 ~~~
 
 Pages depends on both reusable Quality and Player playtest. Player playtest runs the packaged browser checks, including the mixed route and a fresh offline campaign, then uploads the tested `dist/`. Pages deploys that artifact. The workflow records the commit, release manifest identity and checksums of the game and simulator files. Run the browser gate locally with `BATTLE_CANDIDATE_MIXED=true BATTLE_CANDIDATE_STATEFUL=true OFFLINE_PACK=true bash scripts/debug/release-candidate-playtest.sh` after building the candidate. Run `node tests/visual/battle-long-session.mjs` against the candidate and measure repeated Town → tool → Camp → Battle → Town visits to check cross-screen resource cleanup as well as sustained battle input. Rehearse on staging and bind the physical and manual evidence to the same revision and digest before updating a deployment-triggering ref. [Quality](../../.github/workflows/quality.yml) · [Player workflow](../../.github/workflows/player-playtest.yml) · [Pages workflow](../../.github/workflows/static.yml)

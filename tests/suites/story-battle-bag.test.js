@@ -35,7 +35,7 @@ function selectItem(name) {
   item.click();
 }
 
-test('healthy Full Heal targets and the city-only EV Reset Charm cannot spend a battle turn', async () => {
+test('healthy Full Heal targets and the field-only EV Reset Charm cannot spend a battle turn', async () => {
   const { window } = harness;
   const { inventory, state, bench } = setup();
   selectItem('Full Heal');

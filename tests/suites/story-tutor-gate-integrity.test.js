@@ -6,8 +6,7 @@
 //      _tutorGetStagedMovePoolAsync). Damaging Learnt moves still wait for Guru.
 // Q3:  Evolution backfill obeys the current city's stage gate (kept moves never
 //      stripped) — evolving pre-Guru must not mint Learnt/Awakened Smogon moves.
-// Q4:  Post-game Crucible re-entries (sm.crucibleBattleSource) skip the historical
-//      city move gate — a T4 GL1 rematch no longer fights with 40-BP Inner moves.
+// Q4:  Postgame Gym rematches in the Crucible use the final city move tier.
 // Gift parity: the professor swap / send-to-PC paths call the same city filter as
 //      the append path (defense-in-depth; the C8 legendary gate is Guru anyway).
 import { test } from 'node:test';
@@ -99,17 +98,20 @@ test('Pallet withholds Toxic for both sides and gives the starter only one extra
   assert.ok(!(await ST.tutorGetStagedMovePool('Garchomp', [])).includes('Toxic'));
 });
 
-test('Q4 crucible: an off-timeline Crucible battle skips the historical city gate', async () => {
+test('Q4 crucible: a Gym rematch uses the final move tier', async () => {
   primeStory(9);
-  ST.sm.crucibleBattleSource = 'rematch';
-  const team = [{ name: 'Garchomp', build: { m: ['Outrage', 'Earthquake', 'Stone Edge', 'Fire Blast'] } }];
-  await ST.storyGateFoeMovesByCity(team, cityRowIdx(1)); // GL1-era row
-  assert.deepEqual(team[0].build.m, ['Outrage', 'Earthquake', 'Stone Edge', 'Fire Blast'],
-    'full post-game moveset survives a GL1 rematch re-entry');
-  ST.sm.crucibleBattleSource = null;
-  const team2 = [{ name: 'Garchomp', build: { m: ['Outrage', 'Earthquake', 'Stone Edge', 'Fire Blast'] } }];
-  await ST.storyGateFoeMovesByCity(team2, cityRowIdx(1));
-  assert.notDeepEqual(team2[0].build.m, ['Outrage', 'Earthquake', 'Stone Edge', 'Fire Blast'],
+  const moves = ['Outrage', 'Earthquake', 'Stone Edge', 'Fire Blast'];
+  ST.sm.crucibleBattleSource = 'gym';
+  try {
+    const team = [{ name: 'Garchomp', build: { m: moves.slice() } }];
+    await ST.storyGateFoeMovesByCity(team, cityRowIdx(1));
+    assert.deepEqual(Array.from(team[0].build.m), moves, 'full postgame moveset survives a GL1 rematch');
+  } finally {
+    ST.sm.crucibleBattleSource = null;
+  }
+  const earlyTeam = [{ name: 'Garchomp', build: { m: moves.slice() } }];
+  await ST.storyGateFoeMovesByCity(earlyTeam, cityRowIdx(1));
+  assert.notDeepEqual(Array.from(earlyTeam[0].build.m), moves,
     'control: the same row IS gated on the normal timeline');
 });
 

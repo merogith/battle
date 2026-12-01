@@ -139,6 +139,7 @@ try {
 
     const objective = page.locator('#story-city-tips .story-city-objective');
     await objective.waitFor();
+    assert.doesNotMatch(await page.locator('#story-action-buttons [data-action-key="mart"]').innerText(), /Required/i);
     const savedOverlap = await objective.evaluate(el => {
       const toast = document.querySelector('.story-save-toast');
       if (!toast || !toast.getClientRects().length) return false;
@@ -175,7 +176,7 @@ try {
       await closeSummary.tap();
       await summary.waitFor({ state: 'hidden' });
     };
-    if (journeySeed) assert.equal(await choose.first().getAttribute('aria-label'), 'Choose Voltorb-Hisui');
+    if (journeySeed) assert.equal(await choose.first().getAttribute('aria-label'), 'Choose Hisuian Voltorb');
     await inspectFirst('first starter detail');
     if (journeySeed) {
       const nameSize = () => choose.first().locator('.prof-pick-title strong').evaluate(el => parseFloat(getComputedStyle(el).fontSize));
@@ -210,6 +211,7 @@ try {
     const bondScene = page.getByRole('dialog').filter({ hasText: 'Your first partner' });
     await bondScene.waitFor();
     assert.match(await bondScene.innerText(), /one tier ahead/);
+    assert.ok((await bondScene.innerText()).includes(`See how ${species} watches`));
     const closeBond = bondScene.getByRole('button', { name: 'Back to the lab', exact: true });
     await capture('starter-bond');
     await tapInView(page, closeBond, `${profile} Starter bond scene`);

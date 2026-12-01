@@ -45,6 +45,15 @@ try {
           .observe(quote, { childList: true, subtree: true, characterData: true });
       });
       const city = page.locator('#screen-story-city');
+      const field = city.getByRole('group', { name: 'Field tools' });
+      for (const label of ['Party', 'Bag', 'Trainer’s Notebook']) {
+        const control = field.getByRole('button', { name: label, exact: true });
+        await control.click({ trial: true });
+        assert.ok(await control.evaluate(el => {
+          const rect = el.getBoundingClientRect();
+          return rect.width >= 44 && rect.height >= 44 && rect.left >= 0 && rect.right <= innerWidth + 1;
+        }), `${label} is in reach from the town objective`);
+      }
       const quote = city.locator('#story-city-quote');
       const notebook = page.getByRole('dialog', { name: 'Trainer’s Notebook' });
       const storyFlags = () => page.evaluate(() => JSON.parse(localStorage.getItem('pbs_story_save')).flags);
@@ -60,6 +69,8 @@ try {
       assert.equal((await storyFlags())['heard:relic'], true);
       await openNotebook();
       assert.match(await notebook.innerText(), /rel(?:ic|ics)/i);
+      const objective = await city.locator('.story-city-objective .obj-label').innerText();
+      await notebook.getByRole('button', { name: objective, exact: true }).waitFor();
       assert.deepEqual(await notebook.locator('.upgrade-tabs button').allTextContents(), ['What next?', 'My team', 'Journal']);
       await notebook.getByRole('button', { name: 'My team', exact: true }).click();
       const teamCards = await notebook.locator('.upgrade-grid .upgrade-card > p').evaluateAll(cards => cards.map(card => card.textContent));
@@ -102,6 +113,31 @@ try {
         window.showScreen('screen-story-city');
         window.__renderCityActionsForTest(index);
       }, { cityNumber, badges, extra });
+      await town(1, 0, { facilityIntros: { center: true, mart: true } });
+      const mentorShortcut = city.getByRole('button', { name: 'Ask the Battle Mentor · Free advice', exact: true });
+      await mentorShortcut.click();
+      const mentorIntro = page.locator('#screen-story-mentor');
+      await mentorIntro.waitFor();
+      for (let i = 0; i < 8 && await tutorial.count(); i++) await tutorial.click();
+      await town(1, 0);
+      assert.equal(await mentorShortcut.count(), 0, 'the town introduces the Mentor once');
+      await city.locator('#story-city-milestone button').waitFor();
+
+      await page.evaluate(() => {
+        const run = window.StoryMode.state;
+        run.team.push({ id: 'fern', name: 'Bulbasaur', build: { m: ['Vine Whip'], n: 'Hardy', a: 'Overgrow' } });
+        run.inventory.rareCandy = 1;
+      });
+      await town(2, 1);
+      await city.getByRole('button', { name: 'Evolve Bulbasaur · 1 Rare Candy', exact: true }).click();
+      await page.locator('#screen-story-evolab').waitFor();
+      assert.equal(await page.evaluate(() => window.StoryMode.state.inventory.rareCandy), 1, 'opening the evolution preview spends nothing');
+      for (let i = 0; i < 8 && await tutorial.count(); i++) await tutorial.click();
+      await page.evaluate(() => {
+        const run = window.StoryMode.state;
+        run.team.pop();
+        delete run.inventory.rareCandy;
+      });
       await town(2, 1, { daycare: { unlocked: true } });
       await town(2, 1);
       assert.equal((await storyFlags())['heard:underground'], true);
@@ -249,6 +285,7 @@ try {
       const suggestedLesson = tutor.locator('[data-tutor-suggestion]');
       assert.equal(await suggestedLesson.getAttribute('data-card-value'), plan.moveSteps[0].move);
       assert.equal(Number(await suggestedLesson.getAttribute('data-rec-slot')), plan.moveSteps[0].slot);
+      assert.match(await suggestedLesson.innerText(), plan.moveSteps[0].replaces ? /Replaces/ : /Open slot/);
       const suggestions = await tutor.locator('.tx-suggest [data-rec-slot]').evaluateAll(rows =>
         rows.map(row => ({ move: row.dataset.cardValue, slot: Number(row.dataset.recSlot) })));
       assert.deepEqual(suggestions, plan.moveSteps.map(step => ({ move: step.move, slot: step.slot })));
@@ -330,6 +367,26 @@ try {
       await mentor.getByRole('button', { name: 'Cancel', exact: true }).click();
       assert.equal(await preview.evaluate(el => el === document.activeElement), true);
 
+      if (width === 320) {
+        await page.evaluate(() => {
+          const run = window.StoryMode.state;
+          run.inventory.heartScale = 4;
+          run.gold = 0;
+          return window.StoryMode.enterTutor('moves', { partnerId: 'garchomp' });
+        });
+        await tutor.locator('.tx-suggest-summary').click();
+        const bulk = tutor.getByRole('button', { name: /Teach \d+ moves · \d+ Heart Scales/ });
+        await bulk.waitFor();
+        const steps = await page.evaluate(() => window._txBuildFastBuildPlan(0).moveSteps);
+        await bulk.click();
+        const confirm = page.locator('#modal-game-confirm');
+        await confirm.getByRole('button', { name: 'OK', exact: true }).click();
+        const trained = await page.evaluate(() => JSON.parse(localStorage.getItem('pbs_story_save')));
+        assert.equal(trained.gold, 0);
+        assert.equal(trained.inventory.heartScale || 0, 4 - steps.length);
+        for (const step of steps) assert.ok(trained.team[0].build.m.includes(step.move));
+      }
+
       await town(1, 0);
       await page.evaluate(() => {
         const run = window.StoryMode.state;
@@ -357,6 +414,22 @@ try {
       assert.ok(await arrival.evaluate(el => el.contains(document.activeElement)), 'focus stays in arrival');
       await enter.click();
       await arrival.waitFor({ state: 'hidden' });
+
+      const gymRow = await page.evaluate(() => window.STORY_EVENTS_RAW.find(row => row[2] === 'Gym Trainer 1')?.[0]
+        ?? window.STORY_EVENTS_RAW.find(row => row[2] === 'Gym Trainer')[0]);
+      await town(1, 0, {
+        team: [{ id: 'ply', name: 'Nickit', build: { m: ['Quick Attack'], n: 'Hardy' } }],
+        pcBox: [{ id: 'pc-answer', name: 'Gastly', build: { m: ['Lick'], n: 'Timid' } }],
+        storyRetreatBattleRowId: gymRow,
+        storyDefeatObservation: { rowId: gymRow, observation: { kind: 'setup', subject: 'Crabrawler', move: 'Power-Up Punch', effect: 'atk' } },
+      });
+      const gold = () => page.evaluate(() => window.StoryMode.state.gold);
+      const before = await gold();
+      await city.getByRole('button', { name: 'Check Gastly in the PC · Free', exact: true }).click();
+      const reserve = page.locator('#story-pc-body [data-pc-id="pc-answer"]');
+      await reserve.locator('.pc-card-btn--withdraw').click();
+      assert.equal(await gold(), before, 'the recommended preparation is free');
+      assert.deepEqual(await page.evaluate(() => window.StoryMode.state.team.map(slot => slot.name)), ['Nickit', 'Gastly']);
       assert.deepEqual(errors, []);
       console.log(`${width}×${height} · guide, Notebook, saved clues, visible filters, and matching Mentor advice verified`);
     } finally {

@@ -6,7 +6,8 @@ import { chromium } from 'playwright';
 const url = new URL(process.env.BATTLE_TEST_URL || 'http://localhost:5173/battle.html');
 const screenshotDirectory = process.env.BATTLE_TEST_SCREENSHOTS;
 const continuePrompt = [
-  '[data-narr-continue]', '.story-tutorial-continue', '#modal-game-alert button', '.story-city-arrival button',
+  '[data-narr-continue]', '.story-road-discovery [data-narr-choice-idx="2"]',
+  '.story-tutorial-continue', '#modal-game-alert button', '.story-city-arrival button',
 ].map(selector => selector + ':visible').join(', ');
 if (screenshotDirectory) await mkdir(screenshotDirectory, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.BATTLE_TEST_CHROMIUM });
@@ -34,10 +35,15 @@ async function setupCheckpoint(page, { fullParty, withBalls } = {}) {
       team: party.map((name, index) => slot(name, `partner-${index}`)),
       pcBox: [],
       roamingLegendary: { pending: { slot: 'gym8', name: 'Suicune' }, encountered: {} },
-      scenesShown: {}, tracks: { main: 'classic_v2', villain: '', extra: '' },
+      scenesShown: {},
+      // Start after reading the optional campaign scenes. The fixture isolates the
+      // pending roamer and its return route from unrelated story choices.
+      storyEventsFired: Object.fromEntries(Object.keys(story.STORY_SCENES)
+        .filter(key => !/^main\.(?:mf|ending)/.test(key)).map(key => [key, true])),
+      tracks: { main: 'classic_v2', villain: '', extra: '' },
     };
     window.StoryMode.upgrades.save();
-    window.StoryMode.continueRun();
+    return window.StoryMode.continueRun();
   }, { fullParty, withBalls });
 }
 
@@ -113,6 +119,20 @@ async function play(viewport, reducedMotion, scenario) {
 }
 
 try {
+  await play({ width: 568, height: 320 }, 'no-preference', async page => {
+    await page.evaluate(() => window.__storyTest.showRoamingLegendarySighting('Articuno', () => {}));
+    const cinematic = await waitForSighting(page);
+    const plate = cinematic.locator('.world-scene-plate');
+    const assertHighland = async () => {
+      assert.match(await plate.getAttribute('src'), /recovery-highlands\.webp$/);
+      assert.ok(await plate.evaluate(async image => { await image.decode(); return image.naturalWidth > 0; }));
+    };
+    await assertHighland();
+    await cinematic.getByRole('button', { name: /Step closer/ }).click();
+    await cinematic.getByRole('heading', { name: 'Articuno' }).waitFor();
+    await assertHighland();
+  });
+
   await play({ width: 390, height: 844 }, 'no-preference', async page => {
     await setupCheckpoint(page, { withBalls: true });
     await waitForSighting(page);

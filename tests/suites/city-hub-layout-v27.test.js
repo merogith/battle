@@ -1,8 +1,8 @@
 // CITY HUB V2 layout guard (P1) — the desktop hub redesign is presentation-
 // only: CSS re-layout (grid via display:contents) + a static identity band.
 // The golden captures city actions, their labels and their handlers:
-//   • per-city button parity: every City row's rendered (text, onclick, class)
-//     triples match the committed golden (regenerate with CITY_HUB_GOLDEN_REGEN=1
+//   • per-city service button parity: every City row's rendered (text, onclick,
+//     class) triples match the committed golden (regenerate with CITY_HUB_GOLDEN_REGEN=1
 //     for an intentional change),
 //   • identity band renders the town name + 8 badge pips (earned = sm.badges),
 //   • casino canary: the shared .story-action-btn base block is intact and the
@@ -57,11 +57,14 @@ function renderButtons(i) {
 }
 
 // ── Per-city button parity vs the golden ─────────────────────────────────────
-test('every City row renders the same buttons/onclicks as the golden snapshot', () => {
+test('every City row keeps field tools at the objective and service buttons in their groups', () => {
   const snapshot = {};
   for (const { r, i } of cityRows()) {
     setSm(i);
     snapshot[i] = { city: String(r[2]), buttons: renderButtons(i) };
+    assert.deepEqual([...W.document.querySelectorAll('#story-city-field-tools button')].map(button => button.getAttribute('onclick')), [
+      'window.StoryMode.openPartyModal()', 'window.StoryMode.openCityBag()', 'window.StoryMode.enterJournal()',
+    ], `field tools at City row ${i}`);
   }
   if (REGEN) {
     fs.writeFileSync(GOLD_PATH, JSON.stringify(snapshot, null, 1));

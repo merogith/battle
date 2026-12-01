@@ -24,6 +24,10 @@ const fight = battle.locator('#command-menu [data-cmd="fight"]');
 const move = battle.locator('#move-menu .battle-btn-move:enabled').first();
 const run = (...fields) => page.evaluate(keys => Object.fromEntries(keys.map(key => [key, window.StoryMode.state[key]])), fields);
 const record = () => page.evaluate(() => JSON.parse(localStorage.getItem('pbs_story_meta')).frontierChallengeRecords || {});
+const ladderCredit = () => page.evaluate(() => {
+    const meta = JSON.parse(localStorage.getItem('pbs_story_meta'));
+    return [meta.frontierRoundsTotal, meta.achievements.frontier_rounds?.progress];
+});
 let blockDex = false;
 
 async function closeAlert() {
@@ -101,6 +105,7 @@ try {
     await reopen();
     assert.equal(await frontier.getByRole('heading', { name: 'Seed challenges' }).count(), 1);
     assert.equal(await frontier.getByRole('button', { name: 'Begin Battle Frontier' }).count(), 1);
+    assert.ok(await frontier.getByText('1 vs. 6 · One loss ends your streak.', { exact: true }).isVisible());
     const safeguards = ['gold', 'inventory', 'badges', 'pokedex', 'artifacts', '_strngState'];
     const baseline = await run(...safeguards);
     const quarry = await choose('Quarry Trials', 'frontier-quarry');
@@ -225,6 +230,7 @@ try {
     assert.ok((await run('frontier')).frontier.active);
     assert.equal((await record())['frontier-quarry/v1'].bestRound, 3);
     await begin('Begin Round 1');
+    assert.deepEqual(await page.evaluate(() => [state.playerParty.length, state.foeParty.length]), [1, 6]);
     await page.evaluate(() => {
         const write = Storage.prototype.setItem;
         window.restoreFrontierTestStorage = () => { Storage.prototype.setItem = write; };
@@ -243,17 +249,36 @@ try {
     await frontier.getByRole('heading', { name: 'Round 1 cleared', exact: true }).waitFor();
     assert.equal((await run('frontier')).frontier.currentStreak, 1);
     assert.ok(await frontier.getByRole('button', { name: 'Begin Round 2', exact: true }).isVisible());
+    assert.deepEqual(await ladderCredit(), [1, 1]);
     await capture('ladder-round-cleared');
-    await frontier.getByText('Round 2 rules', { exact: true }).click();
+    await begin('Begin Round 2');
+    await page.evaluate(() => {
+        const write = Storage.prototype.setItem;
+        Storage.prototype.setItem = function(key, value) {
+            if (key === 'pbs_story_meta') throw new DOMException('Fixture storage limit', 'QuotaExceededError');
+            return write.call(this, key, value);
+        };
+    });
+    assert.equal(await page.evaluate(() => window.__devAutoWinBattle()), true);
+    await frontier.getByRole('heading', { name: 'Round saved', exact: true }).waitFor();
+    assert.deepEqual(await ladderCredit(), [1, 1]);
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('pbs_story_save')).frontier.currentStreak), 2);
+    assert.equal(await frontier.getByRole('button', { name: 'Begin Round 3', exact: true }).count(), 0);
+    await reopen();
+    await frontier.getByRole('heading', { name: 'Round 2 cleared', exact: true }).waitFor();
+    assert.deepEqual(await ladderCredit(), [2, 2]);
+    await reopen();
+    assert.deepEqual(await ladderCredit(), [2, 2]);
+    await frontier.getByText('Round 3 rules', { exact: true }).click();
     const endLadder = frontier.getByRole('button', { name: 'End run and record streak' });
     await endLadder.click();
     await confirm.getByRole('button', { name: 'Cancel', exact: true }).click();
-    assert.equal((await run('frontier')).frontier.currentStreak, 1);
+    assert.equal((await run('frontier')).frontier.currentStreak, 2);
     await endLadder.click();
     await confirm.getByRole('button', { name: 'OK', exact: true }).click();
     await frontier.getByRole('heading', { name: 'Streak banked' }).waitFor();
     assert.match(await frontier.getByRole('status').filter({ hasText: 'Streak banked' }).innerText(), /New personal best/);
-    assert.equal((await run('frontier')).frontier.highscores[0].streak, 1);
+    assert.equal((await run('frontier')).frontier.highscores[0].streak, 2);
     await page.evaluate(() => {
         const backup = window.GameUpgrades.makeBackup();
         backup.entries.pbs_story_meta.frontierChallengeRecords = {
@@ -297,6 +322,38 @@ try {
     assert.equal(await page.evaluate(() => window.__devLoseBattle()), true);
     await crucible.getByRole('heading', { name: 'League Run ended' }).waitFor();
     assert.equal((await run('crucibleLeagueRun')).crucibleLeagueRun, null);
+
+    await page.evaluate(() => {
+        const story = window.StoryMode;
+        const run = story.state;
+        const roster = ['Pikachu', 'Eevee', 'Snorlax', 'Dragonite', 'Venusaur'];
+        run.team = roster.map(name => ({ name, build: window.makeBuild(name) }));
+        run.team.push(story._makeEggSlot('Pidgey', 8));
+        run.frontier = { ...run.frontier, active: true, currentRound: 9, currentStreak: 8, lastLadderResult: null };
+        story.enterFrontierHub();
+    });
+    assert.ok(await frontier.getByText('5 vs. 6', { exact: true }).isVisible(), 'the matchup excludes Eggs');
+    await page.evaluate(() => {
+        const story = window.StoryMode;
+        story.state.team[5] = { name: 'Arcanine', build: window.makeBuild('Arcanine') };
+        story.enterFrontierHub();
+        story.state.runSeed = 84;
+        story.state._strngState = null;
+    });
+    assert.ok(await frontier.getByText('6 vs. 6', { exact: true }).isVisible());
+    await begin('Begin Round 9');
+    const lateLegends = await page.evaluate(() => state.foeParty.map(mon => mon.name).sort());
+    assert.deepEqual(lateLegends, ['Articuno', 'Dragonite', 'Mew', 'Mewtwo', 'Moltres', 'Zapdos']);
+    const lateKits = await page.evaluate(() => state.foeParty.map(mon => ({
+        form: mon.gimmick === 'GMAXDYNAMAX' ? 'DYNAMAX' : mon.gimmick,
+        moves: mon.moves.map(move => move.name),
+    })));
+    const lateForms = lateKits.map(kit => kit.form).filter(form => form && form !== 'STANDARD');
+    assert.equal(new Set(lateForms).size, lateForms.length);
+    for (const { moves } of lateKits) {
+        assert.equal(new Set(moves).size, moves.length);
+        assert.ok(!moves.some(move => ['Helping Hand', 'Follow Me', 'Rage Powder'].includes(move)));
+    }
     assert.deepEqual(errors, []);
     const summary = 'All seed cards, single-generation rules, native turn replay with a missing Dex resource, safe new-entry rejection, final-save retry, duplicate result guard, career repair, forfeit, backup merge, the ordinary ladder and League intermission recovery passed.';
     if (output) await writeFile(join(output, 'report.json'), JSON.stringify({

@@ -26,7 +26,7 @@ before(async () => {
   W.eval(fs.readFileSync(path.join(ROOT, 'game-upgrades.js'), 'utf8'));
 });
 
-const INTROS_ALL = { mart: 1, tutor: 1, nature: 1, evolab: 1, stoneShop: 1, link: 1, fanclub: 1, dept: 1, casino: 1, dojo: 1, evtrainer: 1, colress: 1, artifacts: 1, safari: 1, center: 1, relic: 1, bag: 1, party: 1, daycare: 1, pits: 1 };
+const INTROS_ALL = { mart: 1, tutor: 1, mentor: 1, nature: 1, evolab: 1, stoneShop: 1, link: 1, fanclub: 1, dept: 1, casino: 1, dojo: 1, evtrainer: 1, colress: 1, artifacts: 1, safari: 1, center: 1, relic: 1, bag: 1, party: 1, daycare: 1, pits: 1 };
 const PROF_ALL = { 0: true, 1: true, 2: true, 3: true, 4: true, 5: true, 6: true, 7: true, 8: true, 9: true };
 
 // A fully-polished mon — triggers NO gap chip (item + ability + 4 moves +
@@ -51,7 +51,7 @@ function setSm(extra = {}) {
 function render(eventIndex) {
   const grid = W.__renderCityActionsForTest(eventIndex);
   assert.ok(!String(grid).startsWith('ERR:'), `render failed: ${grid}`);
-  const rail = (W.document.getElementById('story-city-tips') || {}).innerHTML || '';
+  const rail = W.document.getElementById('story-city-secondary')?.innerHTML || '';
   const quote = (W.document.getElementById('story-city-quote') || {}).textContent || '';
   const action = W.document.querySelector('button.story-city-objective');
   const obj = action ? { click: action.getAttribute('onclick'), label: action.querySelector('.obj-label').textContent } : null;
@@ -240,15 +240,16 @@ test('empty move slot → tutor chip with Heart Scale suffix', () => {
   const mon = polishedMon('m0'); mon.build.m = ['Waterfall'];
   setSm({ eventIndex: c, team: [mon], inventory: { heartScale: 2 } });
   const { rail } = render(c);
-  assert.match(rail, /Teach Gyarados a move — free with a Heart Scale/);
+  assert.match(rail, /Teach Gyarados a move · 1 Heart Scale/);
 });
 
-test('evolvable teammate → need-gated evolve chip (Rare Candy as suffix only)', () => {
+test('evolution advice names the partner and the required Rare Candy', () => {
   const c = EVO_CITY();
   const mon = polishedMon('m0'); mon.name = 'Charmander';
+  mon.build.m = ['Ember'];
   setSm({ eventIndex: c, team: [mon], inventory: { rareCandy: 1 } });
   const { rail } = render(c);
-  assert.match(rail, /Evolve Charmander — free with a Rare Candy/, 'evolve chip with suffix');
+  assert.match(rail, /Evolve Charmander · 1 Rare Candy/, 'an available evolution takes priority over another lesson');
 });
 
 test('evolution guidance checks city, affordability, and the available payment path', () => {
@@ -262,12 +263,12 @@ test('evolution guidance checks city, affordability, and the available payment p
   assert.doesNotMatch(render(c).rail, /Evolve Charmander/);
 
   setSm({ eventIndex: c, team: [second], gold: 0, inventory: { rareCandy: 1 } });
-  assert.match(render(c).rail, /Evolve Charmander — free with a Rare Candy/);
+  assert.match(render(c).rail, /Evolve Charmander · 1 Rare Candy/);
 
   const third = { ...polishedMon('m2'), name: 'Machop' };
   setSm({ eventIndex: c, team: [first, second, third], gold: 3000, inventory: {} });
-  assert.match(render(c).rail, /Evolve Charmander/);
-  assert.doesNotMatch(render(c).rail, /Evolve Machop/);
+  assert.match(render(c).rail, /Review evolution for Charmander/);
+  assert.doesNotMatch(render(c).rail, /Review evolution for Machop/);
 });
 
 test('evolved-since-tutor breadcrumb renders and clears on the move screen', () => {

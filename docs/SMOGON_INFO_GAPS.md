@@ -1,5 +1,7 @@
 # Smogon Info Gaps — Investigation & Optimization Paths (single-battle viability)
 
+> See the [Story singles review](STORY_SINGLES_BUILD_REVIEW.md) for the current Story reference filter, sparse-set fallback and generation policy. This document records the earlier investigation and implementation.
+
 > Scope: where the Smogon-sourced build data (`data/builds/gen{4..9}.json` → `data/builds.csv`
 > → runtime `csvBuilds`) is thin or absent, what the game does about it today, and how to make
 > **every** Pokémon surface a **single-battle-viable** recommendation — for both the foe roller

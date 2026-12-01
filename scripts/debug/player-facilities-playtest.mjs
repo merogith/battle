@@ -162,12 +162,17 @@ async function decide(label, evidence) {
   return message;
 }
 
-async function back(screen) {
+async function back(screen, origin) {
   const control = page.locator(`#${screen} .story-shop-back-btn`);
   await ready(control);
   await assertHeaderFits(page.locator(`#${screen}`));
-  await control.click();
+  if (origin) await control.press('Enter');
+  else await control.click();
   await ready(city);
+  if (origin) {
+    const entry = city.locator(`[data-action-key="${origin}"]`);
+    assert.equal(await entry.evaluate(node => node === document.activeElement), true, `Back from ${screen} restores focus to ${origin}`);
+  }
 }
 
 async function resumeCity() {
@@ -243,7 +248,7 @@ try {
     assert.equal(after.gold, before.gold - price);
     assert.equal(after.balls.poke, ballCount + 1);
     await mark('pokemart-purchase', { item: 'Poké Ball', price, before: ballCount, after: after.balls.poke });
-    await back('screen-story-shop');
+    await back('screen-story-shop', 'mart');
   });
 
   await step('pokemon-center', async () => {
@@ -275,7 +280,7 @@ try {
     assert.ok(run.team.some(slot => slot.name === 'Lucario'));
     assert.ok(!run.pcBox.some(slot => slot.name === 'Lucario'));
     await mark('pc-lucario-withdrawn');
-    await back('screen-story-pokemoncenter');
+    await back('screen-story-pokemoncenter', 'center');
   });
 
   /**
@@ -352,7 +357,7 @@ try {
     const after = await saved();
     assert.ok(after.gold < before.gold);
     await mark(`${key}-committed`, { selection, cost: before.gold - after.gold, confirmation: text });
-    await back('screen-story-tutor');
+    await back('screen-story-tutor', key);
   }
 
   await step('move-tutor', () => train('tutor', 'move',
@@ -429,7 +434,7 @@ try {
     await editor.getByRole('button', { name: 'Undo', exact: true }).tap();
     assert.equal(await hp.inputValue(), '76');
     assert.equal((await saved()).team.find(slot => slot.name === 'Charizard').build.evs.hp, 76);
-    await back('screen-story-evtrainer');
+    await back('screen-story-evtrainer', 'evtrainer');
   });
 
   await step('colress', async () => {
@@ -565,11 +570,26 @@ try {
     const after = await saved();
     assert.equal(after.inventory.fireStone, (before.inventory.fireStone || 0) + 1);
     await mark('fire-stone-purchase', { cost: 500 });
-    await back('screen-story-stone-shop');
+    const coating = page.locator('#story-stone-shop-grid .story-shop-card').filter({ has: page.getByRole('heading', { name: 'Metal Coat', exact: true }) });
+    await coating.getByRole('button', { name: /Buy/ }).click();
+    await decide('OK');
+    assert.equal((await saved()).inventory.metalCoat, (after.inventory.metalCoat || 0) + 1);
+    await back('screen-story-stone-shop', 'stoneShop');
+    await visit('bag');
+    const bag = page.locator('#modal-story-bag');
+    await bag.getByRole('button', { name: 'Key items', exact: true }).click();
+    const metalCoat = bag.locator('[data-bag-item="metalCoat"]');
+    assert.match(await metalCoat.innerText(), /Cable Link first/);
+    await metalCoat.locator('[data-bag-sell]').click();
+    assert.equal((await saved()).gold, after.gold - 250);
+    assert.equal((await saved()).inventory.metalCoat || 0, after.inventory.metalCoat || 0);
+    await bag.getByRole('button', { name: 'Close', exact: true }).click();
   });
 
   await step('evolution-tutor', async () => {
-    await visit('evolab');
+    await visit('bag');
+    const bag = page.locator('#modal-story-bag');
+    await bag.locator('[data-bag-item="fireStone"]').getByRole('button', { name: 'Visit Evolution Tutor with this item' }).click();
     const facility = page.locator('#screen-story-evolab');
     const partner = facility.locator('.story-tutor-mon-toggle').filter({ hasText: 'Vulpix' });
     await ready(partner);
@@ -588,7 +608,12 @@ try {
     const owned = await page.evaluate(() => JSON.parse(localStorage.getItem('pbs_story_meta')).pokedex.Ninetales.caught);
     assert.equal(owned, true);
     await mark('vulpix-evolved', { cost: before.gold - after.gold, id, fireStoneConsumed: true });
-    await back('screen-story-evolab');
+    const returnToBag = facility.getByRole('button', { name: 'Back to Bag', exact: true }).first();
+    await ready(returnToBag);
+    await returnToBag.click();
+    await bag.waitFor();
+    assert.equal(await bag.locator('[data-bag-item="fireStone"]').count(), (after.inventory.fireStone || 0) > 0 ? 1 : 0);
+    await bag.getByRole('button', { name: 'Close', exact: true }).click();
   });
 
   await step('cable-link', async () => {
@@ -707,7 +732,7 @@ try {
     assert.equal(after.deptShopPurchasedByCity['6'][id], true);
     assert.equal(await card.getByRole('button', { name: /Claimed/ }).isDisabled(), true);
     await mark('department-featured-purchase', { id, price, secondPurchaseLocked: true });
-    await back('screen-story-shop');
+    await back('screen-story-shop', 'dept');
   });
 
   await step('interrupted-mart-welcome', async () => {

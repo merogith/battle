@@ -65,9 +65,10 @@ function preLeagueBeats(villain, extra) {
 
 // Walk the timeline exactly as the live dispatcher does.
 function simulate(villain, extra) {
-    ST.sm = Object.assign({}, ST.sm, { tracks: { main: 'classic_v2', villain, extra }, storyEventsFired: {} });
+    ST.sm = Object.assign({}, ST.sm, { tracks: { main: 'classic_v2', villain, extra }, storyEventsFired: {}, storyEventHostRows: {} });
     const fired = ST.sm.storyEventsFired;
     const evFired = new Set(), injFired = new Set();
+    const victoryRoadScenes = [];
     let cityInject = false, cityEvent = false;
     for (let i = 0; i < RAW.length; i++) {
         if (!RAW[i] || RAW[i][1] !== 'Battle') continue;
@@ -77,10 +78,12 @@ function simulate(villain, extra) {
         const isRoute = ST.isRouteBattleRow(i);
         // events (mirror _tryFireRoadStoryBeats)
         if (isRoute) {
-            const q = ST.resolveActiveRoadBeats(road);
-            if (q.length) {
-                const toFire = ST.isLastPreLeagueRouteRow(i) ? q : [q[0]];
-                for (const b of toFire) { evFired.add(b.sceneKey); fired[b.sceneKey] = true; }
+            const beats = ST.roadBeatsForCurrentRow();
+            if (road === 'road8') victoryRoadScenes.push(beats.length);
+            for (const beat of beats) {
+                evFired.add(beat.sceneKey);
+                fired[beat.sceneKey] = true;
+                ST.sm.storyEventHostRows[beat.sceneKey] = RAW[i][0];
             }
         }
         // injected fight (mirror _activeBattleBeatForCurrentRow)
@@ -90,7 +93,7 @@ function simulate(villain, extra) {
             injFired.add(ib.sceneKey); fired[ib.sceneKey] = true;
         }
     }
-    return { evFired, injFired, cityInject, cityEvent };
+    return { evFired, injFired, cityInject, cityEvent, victoryRoadScenes };
 }
 
 test('the in-city detector classifies gym vs route battle rows correctly', () => {
@@ -130,6 +133,15 @@ test('every pre-League event + inject beat still fires exactly once — nothing 
     }
 });
 
+test('Victory Road divides late scenes across its fights in every track pairing', () => {
+    for (const villain of VILLAINS) for (const extra of EXTRAS) {
+        const { victoryRoadScenes } = simulate(villain, extra);
+        assert.equal(victoryRoadScenes.length, 3);
+        assert.ok(Math.max(...victoryRoadScenes) - Math.min(...victoryRoadScenes) <= 1,
+            `${villain}+${extra}: clustered Victory Road scenes ${victoryRoadScenes.join(', ')}`);
+    }
+});
+
 test('the villain boss and extra raid climaxes always fire (reward beats are never stranded)', () => {
     for (const v of VILLAINS) for (const x of EXTRAS) {
         const got = simulate(v, x);
@@ -145,15 +157,16 @@ test('climax-priority: boss + raid always fire on their OWN road, never spilled 
     // over capacity, but the arc-ending boss and raid stay pinned to their
     // designed road — the climax never lands a road late.
     for (const v of VILLAINS) for (const x of EXTRAS) {
-        ST.sm = Object.assign({}, ST.sm, { tracks: { main: 'classic_v2', villain: v, extra: x }, storyEventsFired: {} });
+        ST.sm = Object.assign({}, ST.sm, { tracks: { main: 'classic_v2', villain: v, extra: x }, storyEventsFired: {}, storyEventHostRows: {} });
         const fired = ST.sm.storyEventsFired;
         for (let i = 0; i < RAW.length; i++) {
             if (!RAW[i] || RAW[i][1] !== 'Battle') continue;
             ST.sm.eventIndex = i;
             if (ST.isRouteBattleRow(i)) {
-                const road = ST.roadForArrayIdx(i);
-                const q = ST.resolveActiveRoadBeats(road);
-                if (q.length) { const f = ST.isLastPreLeagueRouteRow(i) ? q : [q[0]]; for (const b of f) fired[b.sceneKey] = true; }
+                for (const beat of ST.roadBeatsForCurrentRow()) {
+                    fired[beat.sceneKey] = true;
+                    ST.sm.storyEventHostRows[beat.sceneKey] = RAW[i][0];
+                }
             }
             const ib = ST.injectedBattleBeatForRow(i);
             if (ib) {

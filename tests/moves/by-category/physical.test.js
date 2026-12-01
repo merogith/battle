@@ -4,7 +4,7 @@
 // Category: Physical
 // Total moves: 347
 // Auto-asserted: 280
-// TODO (manual fill-in required): 67
+// Covered by manual tests: 67
 
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -110,7 +110,6 @@ describe('Physical moves', () => {
   });
 
   it('Aura Wheel' + ' [110 BP Electric Physical]', async () => {
-    // Species-locked per Showdown: Aura Wheel fails for non-Morpeko users.
     const attacker = mkMon({ species: 'Morpeko', ability: 'None', moves: ['Aura Wheel', 'Splash', 'Splash', 'Splash'] });
     const defender = mkMon({ species: 'Sceptile', ability: 'None', moves: ['Splash', 'Splash', 'Splash', 'Splash'] });
     const beforeHp = defender.currentHp;
@@ -1033,7 +1032,6 @@ describe('Physical moves', () => {
   });
 
   it('Hyperspace Fury' + ' [100 BP Dark Physical]', async () => {
-    // Species-locked per Showdown: Hyperspace Fury is Hoopa-Unbound only.
     const attacker = mkMon({ species: 'Hoopa-Unbound', ability: 'None', moves: ['Hyperspace Fury', 'Splash', 'Splash', 'Splash'] });
     const defender = mkMon({ species: 'Sceptile', ability: 'None', moves: ['Splash', 'Splash', 'Splash', 'Splash'] });
     const beforeHp = defender.currentHp;
@@ -1495,7 +1493,6 @@ describe('Physical moves', () => {
 
   it('Poltergeist' + ' [110 BP Ghost Physical]', async () => {
     const attacker = mkMon({ species: 'Mew', ability: 'None', moves: ['Poltergeist', 'Splash', 'Splash', 'Splash'] });
-    // Poltergeist fails unless the target is holding an item — give the defender one.
     const defender = mkMon({ species: 'Sceptile', ability: 'None', item: 'Leftovers', moves: ['Splash', 'Splash', 'Splash', 'Splash'] });
     const beforeHp = defender.currentHp;
     await runTurn({ playerMon: attacker, foeMon: defender });

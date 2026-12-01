@@ -8,7 +8,7 @@ const source=fs.readFileSync(new URL('../../sw.js',import.meta.url),'utf8');
 function worker(options={}) {
   const handlers={},cacheContents=options.cacheContents || new Map(),responses=new Map(),fetches=[];
   const scope='https://example.test/battle/';
-  const requestKey=request=>typeof request==='string'?request:request.url.slice(scope.length);
+  const requestKey=request=>typeof request==='string'?request:request.url.startsWith(scope)?request.url.slice(scope.length):request.url;
   let activated=0,updates=0;
   const context=vm.createContext({crypto:crypto.webcrypto,Response,Headers,Uint8Array,URL,AbortController,TransformStream,MessageChannel,setTimeout,clearTimeout,setInterval,clearInterval,console,
     caches:{
@@ -23,7 +23,7 @@ function worker(options={}) {
             entries.set(key,response.clone());
           },
           match:async request=>entries.get(requestKey(request))?.clone(),
-          keys:async()=>[...entries.keys()].map(key=>({url:scope+key})),
+          keys:async()=>[...entries.keys()].map(key=>({url:key.startsWith('https://')?key:scope+key})),
           delete:async request=>entries.delete(requestKey(request)),
         };
       },
@@ -49,6 +49,7 @@ function worker(options={}) {
   });
   vm.runInContext(options.version ? source.replace(/const CACHE_VERSION = '[^']+';/, `const CACHE_VERSION = '${options.version}';`) : source,context);
   const shell=vm.runInContext('SHELL.slice()',context),version=vm.runInContext('CACHE_VERSION',context);
+  const shellName=vm.runInContext('SHELL_CACHE',context),namespace=vm.runInContext('CACHE_NAMESPACE',context);
   const files=[...shell.filter(k=>k!=='./'),'data/moves.json'].map(u=>{
     const body='content:'+u;responses.set(u,body);return{u,h:crypto.createHash('sha1').update(body).digest('hex').slice(0,16),b:Buffer.byteLength(body)};
   });
@@ -59,8 +60,8 @@ function worker(options={}) {
   responses.set('offline-assets.json',JSON.stringify({version,files}));
   const dispatch=kind=>new Promise((resolve,reject)=>handlers[kind]({waitUntil:p=>p.then(resolve,reject)}));
   return {
-    context,responses,cacheContents,fetches,
-    get stored(){return cacheContents.get(`${version}-shell`);},
+    context,responses,cacheContents,fetches,namespace,
+    get stored(){return cacheContents.get(shellName);},
     get activated(){return activated;},get updates(){return updates;},
     install:()=>dispatch('install'),
     activate:()=>dispatch('activate'),
@@ -102,6 +103,20 @@ test('a complete core installs with game data and a failed update cannot activat
     assert.equal(await bad.cacheContents.get('battle-v4-shell').get('battle.html').text(),'previous release');
   }
 });
+test('a core-only offline Arena keeps its stage and optional media fails cleanly', async () => {
+  let disconnected = false;
+  const w = worker({ beforeFetch: () => {
+    if (disconnected) throw new Error('Connection lost');
+  } });
+  await w.install();
+  disconnected = true;
+  for (const asset of ['fonts/press-start-2p.woff2', 'sprites/placeholder.svg',
+    'sprites/backgrounds/battle/portrait/bg_neutral.webp', 'sprites/backgrounds/battle/landscape/bg_neutral.webp']) {
+    assert.equal(await (await w.fetch(asset)).text(), 'content:' + asset);
+  }
+  assert.equal((await w.fetch('sprites/gen5ani/greattusk.gif')).status, 503);
+  assert.equal(await (await w.fetch('competitive/index.html', 'navigate')).text(), 'content:competitive/index.html');
+});
 test('a verified update waits for a busy game tab and prepares every tab before activating', async () => {
   let busy = true;
   const prepared = [];
@@ -112,7 +127,7 @@ test('a verified update waits for a busy game tab and prepares every tab before 
     port.close();
   } });
   const w = worker({ clients: [client('title', 'index.html'), client('other', 'battle.html')] });
-  const previous = 'battle-v4-shell';
+  const previous = `${w.namespace}battle-v4-shell`;
   w.cacheContents.set(previous, new Map());
   await w.install();
   const apply = async () => {
@@ -153,16 +168,58 @@ test('repair of an evicted core file reuses the installed pack and verifies the 
 test('removing a pack preserves the core shell and refreshes other tabs',async()=>{
   const notifications=[];
   const client=id=>({id,postMessage:data=>notifications.push({id,data:structuredClone(data)})});
-  const w=worker({clients:[client('first'),client('second')]});
+  const w=worker({clients:[client('first'),client('second')],lazyAssets:{'music/optional.mp3':'track'}});
   await w.install();
-  w.cacheContents.set('battle-assets',new Map([['music/optional.mp3',new Response('track')]]));
+  const otherTrack='https://example.test/other/music/optional.mp3';
+  w.cacheContents.set('battle-assets',new Map([['music/optional.mp3',new Response('track')], [otherTrack,new Response('other track')]]));
   const runtime=vm.runInContext('RUNTIME_CACHE',w.context);
   w.cacheContents.set(runtime,new Map([['music/recent.mp3',new Response('recent track')]]));
   assert.equal((await w.message({type:'CLEAR_CACHE'},null,'first')).type,'CACHE_CLEARED');
   assert.deepEqual(notifications,[{id:'second',data:{type:'OFFLINE_PACK_REMOVED'}}]);
-  assert.equal(w.cacheContents.has('battle-assets'),false);
+  assert.deepEqual([...w.cacheContents.get('battle-assets').keys()],[otherTrack]);
   assert.equal(w.cacheContents.has(runtime),false);
   assert.equal(await (await w.fetch('battle.html','navigate')).text(),'content:battle.html');
+});
+test('temporary cache clearing preserves the pack and skips a response already in flight', async () => {
+  const file = 'sprites/recent.webp';
+  let fetchStarted, finishFetch;
+  const started = new Promise(resolve => { fetchStarted = resolve; });
+  const blocked = new Promise(resolve => { finishFetch = resolve; });
+  const w = worker({ lazyAssets: { [file]: 'sprite' }, beforeFetch: path => {
+    if (path === file) { fetchStarted(); return blocked; }
+  }});
+  await w.install();
+  const track = new Response('installed track');
+  w.cacheContents.set('battle-assets',new Map([['music/installed.mp3',track]]));
+  const pending = w.fetch(file);
+  await started;
+  assert.equal((await w.message({type:'CLEAR_RUNTIME_CACHE'})).type,'RUNTIME_CACHE_CLEARED');
+  finishFetch();
+  assert.equal(await (await pending).text(),'sprite');
+  const runtime=vm.runInContext('RUNTIME_CACHE',w.context);
+  assert.equal(w.cacheContents.has(runtime),false,'an older request cannot repopulate a cleared cache');
+  assert.equal(w.cacheContents.get('battle-assets').get('music/installed.mp3'),track);
+  assert.equal(await (await w.fetch(file+'?v=2')).status,404);
+  await w.fetch(file);
+  assert.equal(await w.cacheContents.get(runtime).get(file).clone().text(),'sprite');
+  assert.equal(await (await w.fetch(file+'?v=3')).text(),'sprite','version tokens share the verified cache entry');
+});
+
+test('temporary files obey a byte budget and skip unknown or oversized assets',async()=>{
+  const picture = 'a'.repeat(2 * 1024 * 1024);
+  const artwork = Object.fromEntries(Array.from({length:13},(_, i)=>[`sprites/scene-${i}.webp`,picture]));
+  const large = 'music/oversized.mp3';
+  const w=worker({lazyAssets:{...artwork,[large]:picture+'x'}});
+  await w.install();
+  for(const path of Object.keys(artwork)) await w.fetch(path);
+  await w.fetch(large);
+  w.responses.set('other-download','uncatalogued');
+  assert.equal(await (await w.fetch('other-download')).text(),'uncatalogued');
+  const runtime=w.cacheContents.get(vm.runInContext('RUNTIME_CACHE',w.context));
+  assert.equal(runtime.size,12);
+  assert.equal(runtime.has('sprites/scene-0.webp'),false);
+  assert.equal(runtime.has(large),false);
+  assert.equal(runtime.has('other-download'),false);
 });
 test('navigation update checks cannot mutate the active core cache',async()=>{
   const w=worker();await w.install();const before=[...w.stored.keys()];
@@ -296,15 +353,22 @@ test('a new shell downloads only changed or missing core files',async()=>{
 test('activation preserves the offline download and unrelated origin caches',async()=>{
   const w=worker();
   await w.install();
-  for(const name of ['battle-v4-shell','battle-v4-runtime','battle-assets','another-game-shell']){
+  const otherName='battle:%2Fother%2F:battle-v4-shell';
+  const oldShell=`${w.namespace}battle-v4-shell`;
+  const oldRuntime=`${w.namespace}battle-v4-runtime`;
+  for(const name of [oldShell,oldRuntime,otherName,'battle-assets','another-game-shell']){
     w.cacheContents.set(name,new Map());
   }
+  const sibling='https://example.test/other/battle.html';
+  w.cacheContents.set('battle-v4-shell',new Map([['battle.html',new Response('old copy')], [sibling,new Response('other game')]]));
   await w.activate();
   assert.ok(w.stored);
   assert.ok(w.cacheContents.has('battle-assets'));
   assert.ok(w.cacheContents.has('another-game-shell'));
-  assert.ok(!w.cacheContents.has('battle-v4-shell'));
-  assert.ok(!w.cacheContents.has('battle-v4-runtime'));
+  assert.ok(w.cacheContents.has(otherName));
+  assert.ok(!w.cacheContents.has(oldShell));
+  assert.ok(!w.cacheContents.has(oldRuntime));
+  assert.deepEqual([...w.cacheContents.get('battle-v4-shell').keys()],[sibling]);
 });
 test('successful network responses survive cache quota and availability failures',async()=>{
   for(const options of [{failWrite:'sprites/new.webp'},{failOpen:true}]){
@@ -380,7 +444,9 @@ test('retry reuses partial downloads and applies removals only after the new ass
   const w=worker();
   const first=mediaFile('sprites/first.webp','first');
   const second=mediaFile('sprites/second.webp','second');
-  const existing=new Map([['sprites/retired.webp',new Response('retired')]]);
+  const retired=mediaFile('sprites/retired.webp','retired');
+  const existing=new Map([[retired.u,new Response('retired')],
+    ['__OFFLINE_MANIFEST__',new Response(JSON.stringify({ files:[retired], digest:'retired' }))]]);
   w.cacheContents.set('battle-assets',existing);
   w.responses.set(first.u,'first');
   const sync={type:'SYNC_ASSETS',manifest:{files:[first,second]}};
@@ -390,7 +456,7 @@ test('retry reuses partial downloads and applies removals only after the new ass
   assert.equal(incomplete.failed,1);
   assert.equal(incomplete.applied,false);
   assert.ok(existing.has('sprites/retired.webp'));
-  assert.equal((await w.message({type:'CACHE_STATE'})).complete,false);
+  assert.equal((await w.message({type:'CACHE_STATE'})).digest,'retired','the previous pack stays applied during a failed replacement');
 
   const plan=await w.message({...sync,dryRun:true});
   assert.equal(plan.fetchCount,1);
@@ -625,7 +691,9 @@ test('a reopened tab can track, pause and resume an offline job after the initia
     w.responses.set(file.u,body);
     return file;
   });
-  const existing=new Map([['sprites/retired.webp',new Response('retired')]]);
+  const retired=mediaFile('sprites/retired.webp','retired');
+  const existing=new Map([[retired.u,new Response('retired')],
+    ['__OFFLINE_MANIFEST__',new Response(JSON.stringify({ files:[retired], digest:'retired' }))]]);
   w.cacheContents.set('battle-assets',existing);
   const digest='release-digest';
   const payload={type:'SYNC_ASSETS',manifest:{digest,files}};
@@ -647,7 +715,7 @@ test('a reopened tab can track, pause and resume an offline job after the initia
   assert.equal(paused.status,'paused');
   assert.equal(paused.done,12);
   assert.equal(paused.remainingBytes,outstanding.reduce((sum,file)=>sum+file.b,0));
-  assert.equal((await w.message({type:'CACHE_STATE'})).complete,false);
+  assert.equal((await w.message({type:'CACHE_STATE'})).digest,'retired');
   assert.equal(notifications.length,0);
   const checkpoint=await existing.get('__OFFLINE_PROGRESS__').clone().json();
   assert.equal(checkpoint.paused,true);

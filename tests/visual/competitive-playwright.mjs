@@ -494,15 +494,15 @@ try {
     const workerUrl = new URL('showdown-worker.js', pageUrl).href;
     const classicUrl = new URL('classic-simulation.js', pageUrl).href;
     await context.route('**/*', route => new URL(route.request().url()).origin === base.origin ? route.continue() : route.abort());
-    await page.goto(base.href, { waitUntil: 'domcontentloaded' });
-    await page.locator('#menu-offline-entry').click();
+    await page.goto(new URL('./', base).href, { waitUntil: 'domcontentloaded' });
+    await page.locator('#title-update').click();
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 120000 });
-    await page.locator('#modal-settings').getByRole('button', { name: 'Close settings' }).click();
     assert.equal(await page.evaluate(async url => Boolean(await caches.match(url)), workerUrl), true,
       'the small Arena worker entry is part of the installed shell');
     await context.setOffline(true);
     const classicExports = await page.evaluate(async url => Object.keys(await import(url)), classicUrl);
     assert.ok(classicExports.length > 0, 'fresh offline shell can import the battle adapter');
+    await page.goto(base.href, { waitUntil: 'domcontentloaded' });
     await page.evaluate(() => { settings.animations = false; });
     await page.locator('#menu-more-play-summary').click();
     await page.getByRole('button', { name: 'Quick Battle' }).click();

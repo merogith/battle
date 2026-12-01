@@ -20,15 +20,14 @@ test('StoryMode.enterJournal is exposed and callable', () => {
   assert.ok(doc.querySelector('.story-journal-overlay'), 'journal overlay appended to DOM');
 });
 
-test('every city-action button onclick that targets StoryMode.* resolves to a function', () => {
-  // Render a city action strip (city row 1) and walk every button's onclick.
-  win.__renderCityActionsForTest(1);
-  const btns = [...doc.querySelectorAll('#story-action-buttons button')];
+test('every field tool or city service that targets StoryMode resolves to a function', () => {
+  win.__renderCityActionsForTest(0);
+  const btns = [...doc.querySelectorAll('#story-city-field-tools button, #story-action-buttons button')];
   assert.ok(btns.length > 0, 'city action strip rendered some buttons');
 
   // The Journal button must be present and wired to enterJournal.
   const journalBtn = btns.find(b => /Notebook/.test(b.textContent || ''));
-  assert.ok(journalBtn, 'Notebook button present in the city action strip');
+  assert.ok(journalBtn?.closest('#story-city-field-tools'), 'Notebook is available beside the city objective');
   assert.match(journalBtn.getAttribute('onclick') || '', /window\.StoryMode\.enterJournal\(\)/);
 
   // No enabled button may call window.StoryMode.<method>() where <method> is missing.

@@ -45,7 +45,7 @@ test('the stale "🎯 Next" chip guidance is replaced by the objective bar', () 
     'the welcome tip must not reference the removed "🎯 Next chip"');
   assert.ok(HTML.includes('follow the objective at the top of the screen'),
     'Help should point to the town objective');
-  const welcome = /_storyShowOneTimeTip\('welcome',\s*'([^']*)'/.exec(HTML)?.[1] || '';
+  const welcome = /_storyShowOneTimeTip\('welcome',\s*(['\x60])([^\r\n]*)\1/.exec(HTML)?.[2] || '';
   assert.match(welcome, /gold (?:button|objective) at the top of town/i,
     'the welcome tip should point at the gold objective bar');
 });

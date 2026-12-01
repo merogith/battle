@@ -23,6 +23,9 @@ try {
                 run.badges = 8;
                 run.postHofMysteryClimaxDone = true;
                 (run.inventory ??= {}).heartScale = 1;
+                run.inventory.evResetCharm = 1;
+                run.team[0].build.evs = { atk: 48 };
+                run.team[1].build.evs = {};
                 (run.facilityIntros ??= {}).bag = true;
                 run.facilityIntros.party = true;
                 run.facilityIntros.tutor = true;
@@ -58,6 +61,11 @@ try {
             await lesson.locator('.story-tutorial-continue').click();
             await tutor.getByRole('button', { name: 'Back to The Crucible' }).first().click();
 
+            const tutorEntry = hub.locator('[data-action-key="tutor"]');
+            await tutorEntry.press('Enter');
+            await tutor.getByRole('button', { name: 'Back to The Crucible' }).first().press('Enter');
+            assert.equal(await tutorEntry.evaluate(node => node === document.activeElement), true);
+
             await tool('Bag').click();
             const countHeartScales = () => page.evaluate(() => window.StoryMode.state.inventory.heartScale);
             const before = await countHeartScales();
@@ -70,6 +78,39 @@ try {
             await voucher.waitFor();
             assert.equal(await voucher.evaluate(node => node === document.activeElement), true);
             assert.equal(await countHeartScales(), before);
+
+            await bag.getByRole('button', { name: 'Training', exact: true }).click();
+            const resetUse = bag.locator('[data-bag-item="evResetCharm"] [data-bag-use]');
+            await resetUse.click();
+            const resetTarget = bag.getByRole('button', { name: /48\/510 EV/ });
+            assert.equal(await bag.getByRole('button', { name: /No EV training/ }).first().isDisabled(), true);
+            const confirm = page.locator('#modal-game-confirm');
+            await resetTarget.press('Enter');
+            await confirm.getByRole('button', { name: 'Cancel' }).click();
+            assert.equal(await resetTarget.evaluate(node => node === document.activeElement), true);
+            const resetState = () => page.evaluate(() => {
+                const live = window.StoryMode.state;
+                const saved = JSON.parse(localStorage.getItem('pbs_story_save'));
+                return [live.inventory.evResetCharm, live.team[0].build.evs.atk, saved.inventory.evResetCharm, saved.team[0].build.evs.atk];
+            });
+            assert.deepEqual(await resetState(), [1, 48, 1, 48]);
+            await page.evaluate(() => {
+                const original = Storage.prototype.setItem;
+                Storage.prototype.setItem = function (key, value) {
+                    if (key === 'pbs_story_save') {
+                        Storage.prototype.setItem = original;
+                        throw new DOMException('One write denied', 'QuotaExceededError');
+                    }
+                    return original.call(this, key, value);
+                };
+            });
+            await resetTarget.press('Enter');
+            await confirm.getByRole('button', { name: 'OK' }).click();
+            assert.deepEqual(await resetState(), [1, 48, 1, 48]);
+            await bag.locator('#upgrade-save-alert').waitFor();
+            await resetTarget.press('Enter');
+            await confirm.getByRole('button', { name: 'OK' }).click();
+            assert.deepEqual(await resetState(), [undefined, 0, undefined, 0]);
             await bag.getByRole('button', { name: 'Close', exact: true }).click();
 
             await tool('Pokédex').click();
@@ -80,8 +121,14 @@ try {
 
             await tool('Journey Atlas').click();
             await page.getByRole('dialog', { name: 'Journey Atlas' }).waitFor();
+            const resumeUrl = new URL(url);
+            resumeUrl.searchParams.delete('testmega');
+            resumeUrl.searchParams.set('entry', 'continue');
+            await page.goto(resumeUrl.href, { waitUntil: 'domcontentloaded' });
+            await hub.waitFor();
+            assert.deepEqual(await resetState(), [undefined, 0, undefined, 0]);
             assert.deepEqual(errors, []);
-            console.log(`Crucible field tools, local services and voucher return passed at ${viewport.width}×${viewport.height}`);
+            console.log(`Crucible field tools, local service focus, voucher return and EV Reset passed at ${viewport.width}×${viewport.height}`);
         } finally {
             await context.close();
         }

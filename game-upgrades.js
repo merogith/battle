@@ -143,13 +143,14 @@
     append(p,nav);
     if (focusTab) nav.querySelector('[aria-current="page"]').focus();
     if (tab === 'next') {
-      const objective = card(s.active ? s.goal : 'Begin your adventure');
-      objective.classList.add('upgrade-objective');
       const nextAction = document.querySelector('#screen-story-city:not(.hidden) #story-city-primary .story-city-objective');
-      if (nextAction) append(objective,button('Go to my next action',()=>{
-        close();
-        nextAction.click();
-      },true));
+      const objective = nextAction
+        ? append(element('div',null,'upgrade-card'),button(s.goal,()=>{
+            close();
+            nextAction.click();
+          },true))
+        : card(s.active ? s.goal : 'Begin your adventure');
+      objective.classList.add('upgrade-objective');
       append(p,objective);
       if (s.errand) append(p,card('Current errand',s.errand));
       else if (s.discoveryHints?.length) append(p,card('Heard in town',s.discoveryHints.at(-1)));
@@ -301,7 +302,10 @@
       } else if (native.tag === '-status' && native.side === 'p1') {
         current = normalizeBattleObservation({ kind: 'status', subject: native.subject, effect: native.detail });
       } else if (native.tag === '-boost' && native.side === 'p2') {
-        current = normalizeBattleObservation({ kind: 'setup', subject: native.subject, effect: native.detail });
+        current = normalizeBattleObservation({
+          kind: 'setup', subject: native.subject, effect: native.detail,
+          move: move?.side === 'p2' && move.subject === native.subject ? move.detail : '',
+        });
       } else if (native.tag === '-sidestart' && native.side === 'p2') {
         current = normalizeBattleObservation({
           kind: 'setup', subject: 'The opposing team', effect: native.detail?.replace(/^move: /, ''),
@@ -732,7 +736,7 @@
     feedback.hidden = true;
     for(const [key,labelText,hint] of [
       ['readable','Use a readable interface font'],
-      ['largeText','Larger Notebook and story text'],
+      ['largeText','Larger story and field tool text'],
       ['reducedMotion','Reduce interface motion'],
       ['camp','Use untimed camp activities','The rewards stay the same.'],
     ]) {
@@ -779,8 +783,9 @@
       }
       return;
     }
-    const summary = document.querySelector('#modal-summary:not(.hidden):not([inert]) #summary-pages-scroll');
-    const host = summary || document.body;
+    const inlineHost = document.querySelector('#modal-summary:not(.hidden):not([inert]) #summary-pages-scroll, '
+      + '#modal-story-bag:not(.hidden):not([inert]) .story-bag-modal-content');
+    const host = inlineHost || document.body;
     const alert = existing || element('aside', null, 'upgrade-save-alert');
     if (!existing) {
       alert.id = 'upgrade-save-alert';
@@ -789,7 +794,7 @@
     }
     alert.querySelector('p').textContent = global.__storySaveError
       || 'Progress could not be saved. Keep this page open and back up your current progress.';
-    alert.classList.toggle('upgrade-save-alert--inline', Boolean(summary));
+    alert.classList.toggle('upgrade-save-alert--inline', Boolean(inlineHost));
     if (alert.parentElement !== host) host.prepend(alert);
   }
   function runPassport() {
@@ -813,10 +818,9 @@
       }
       append(p, append(partner, element('strong',game.partnerName)));
     }
-    append(p,element('p','Take your time. Spend a quiet moment with your partner for the same bond progress as a successful timed activity.'));
     let settled=false;
     const finish=(won)=>{if(settled)return;settled=true;close();onResult(won);};
-    append(p,button('Spend time together',()=>finish(true),true),button('Cancel activity',()=>finish(null)));
+    append(p,button('Finish activity',()=>finish(true),true));
     // Every dismissal settles the pending camp action.
     dismiss=()=>finish(null);
     p.querySelector('.upgrade-header button').textContent='Cancel';

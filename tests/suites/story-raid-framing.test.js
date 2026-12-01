@@ -82,6 +82,7 @@ test('rollExtraRaidBossTeam fields a 1-mon solo boss for all 24 beats', () => {
             assert.ok(b._bossHpScale >= 1, 'party-scaled HP applied');
             // Curated held item — survivability allowlist only (no Life Orb / Choice).
             assert.ok(ST.RAID_ITEM_ALLOWLIST.includes(b.i), `curated item (${b.i}) is allowlisted`);
+            assert.ok(!b._format || ST.storyReferenceSetWeight(b) > 0, `${key(arc, suffix)} uses a compatible singles reference`);
         }
     }
 });

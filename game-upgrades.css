@@ -92,6 +92,7 @@
 .upgrade-save-alert { position:fixed; inset:auto 12px max(12px,env(safe-area-inset-bottom)); z-index:17000; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:12px; padding:12px; border:2px solid #ffc277; border-radius:10px; background:#332012; color:#fff4e8; font-size:14px; }
 .upgrade-save-alert p { margin:0; max-width:620px; }
 .upgrade-save-alert--inline { position:static; margin:0 0 12px; justify-content:flex-start; }
+body:has(#modal-game-confirm:not(.hidden)) > .upgrade-save-alert { visibility:hidden; }
 .upgrade-service-notice { max-width:440px; padding:16px; color:var(--text-color); line-height:1.7; }
 .upgrade-readable { --ui-font:var(--upgrade-font); --battle-font:var(--upgrade-font); }
 .upgrade-large-text { --upgrade-body:1.05rem; }
@@ -249,7 +250,7 @@
   justify-content: center;
   overflow: hidden;
   background: linear-gradient(180deg, rgb(6 15 22 / 18%), rgb(6 15 22 / 78%)),
-    #15252e url("sprites/backgrounds/story/recovery-league.webp") center / cover no-repeat;
+    #15252e var(--story-venue-image, url("sprites/backgrounds/battle/landscape/bg_electric.webp")) center / cover no-repeat;
 }
 
 .story-champion-frame {
@@ -301,6 +302,10 @@
   background-image: linear-gradient(180deg, rgb(6 15 22 / 21%), rgb(6 15 22 / 79%)),
     url("sprites/backgrounds/story/recovery-league.webp") !important;
   image-rendering: auto !important;
+}
+.story-league-narration.story-league-finale {
+  background-image: linear-gradient(180deg, rgb(6 15 22 / 21%), rgb(6 15 22 / 79%)),
+    url("sprites/backgrounds/battle/landscape/bg_raid.webp") !important;
 }
 .story-league-finale [data-narr-choice-idx] {
   min-height: 44px;
@@ -2577,12 +2582,97 @@ body:has(#screen-story-tutor:not(.hidden) .tx-confirm-bar:not(.tx-confirm-bar--i
 .fanclub-stat-actions button:disabled { opacity: .55; }
 .tx-tera-reasons:not([open]) { margin-block-end: 0; }
 
-:is(#modal-story-bag, #modal-story-party) .modal-content,
+.story-field-panel,
 .upgrade-dialog--notebook {
-  border-color: var(--game-line);
+  border: 1px solid var(--game-line);
   border-radius: var(--game-radius);
   background: var(--game-panel);
   color: var(--game-text);
+}
+.modal .story-field-panel {
+  --field-panel-text: .875rem;
+  --field-panel-detail: .8125rem;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  min-width: 0;
+  max-height: min(92dvh, 44rem);
+  overflow: hidden;
+  padding: 12px;
+  color: var(--game-text);
+  font: 400 var(--field-panel-text)/1.4 var(--game-font);
+  box-shadow: 0 16px 56px #0009;
+}
+.upgrade-large-text .modal .story-field-panel {
+  --field-panel-text: 1rem;
+  --field-panel-detail: .9375rem;
+}
+.story-field-panel > :is(h3, button, .story-party-tools, #story-bag-hint) { flex: 0 0 auto; }
+.story-field-panel > :is(#story-bag-grid, #story-bag-target, .story-party-modal-scroll) { min-height: 0; overflow: auto; }
+.story-field-panel > :is(.story-bag-modal-title, .story-party-modal-title) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 1.125rem;
+}
+.story-field-panel :is(button, .prr-line1, .prr-info, .story-bag-hint) {
+  font-family: var(--game-font) !important;
+  letter-spacing: normal;
+  text-shadow: none;
+}
+.story-field-panel button:not(.type-badge) {
+  min-height: 44px;
+  border: 1px solid var(--game-control-line);
+  border-radius: 7px;
+  background: var(--game-control);
+  color: var(--game-text);
+  font-size: var(--field-panel-text);
+}
+.story-field-panel :is(button, .story-party-card-hit):focus-visible {
+  outline: 2px solid var(--game-gold);
+  outline-offset: -2px;
+}
+#modal-story-party .prr-species { color: var(--text-muted); font-size: .8em; font-weight: 500; }
+#modal-story-party .prr-line1 { font-size: var(--field-panel-text); }
+#modal-story-party .prr-info.story-role-cue { font-size: var(--field-panel-detail); }
+#modal-story-party .story-party-modal-scroll { margin-bottom: 0; }
+#story-bag-grid > [data-bag-item] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 8px;
+  border: 1px solid var(--game-line);
+  border-radius: var(--game-radius);
+  background: var(--game-control);
+  box-shadow: none;
+}
+#story-bag-grid > [data-bag-item]:has(> :is(img, .story-shop-item-icon)) {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+#story-bag-grid > [data-bag-item] :is(.name, .qty, .eff) { font-size: var(--field-panel-detail); }
+.story-bag-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.story-bag-actions > button { flex: 1 1 auto; max-width: 100%; overflow-wrap: anywhere; }
+.story-field-panel .story-bag-actions > [data-bag-use] { border-color: #7398a4; }
+.story-field-panel .story-bag-actions > [data-bag-sell] { color: #bdc8d2; }
+.story-bag-actions [data-bag-sell] .story-gold-inline { color: var(--game-gold); }
+.upgrade-dialog--notebook .upgrade-objective > button { width: 100%; text-align: start; }
+#story-bag-grid.story-bag-grid .story-bag-pockets {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0 0 4px;
+  background: var(--game-panel);
+}
+@media (orientation: landscape) and (max-height: 420px) {
+  .story-field-panel { --field-tool-size: 30px; }
+  .story-field-panel .story-bag-modal-title { --field-tool-size: 30px; }
+  #story-bag-grid.story-bag-grid .story-bag-pockets { position: static; }
 }
 .upgrade-dialog--notebook .upgrade-header { background: var(--game-panel); }
 .upgrade-dialog--notebook .upgrade-header h2 { color: var(--game-text); }

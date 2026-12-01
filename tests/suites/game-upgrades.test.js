@@ -168,6 +168,48 @@ test('opening Gym coaching ranks public obstacles and offers only a legal status
   assert.doesNotMatch(coach.textContent, /use a Full Heal/);
 });
 
+test('defeat advice distinguishes a damaging boost from a setup turn', () => {
+  const run = W.StoryMode.state;
+  const prior = { team: run.team, pcBox: run.pcBox, badges: run.badges };
+  const partner = (name, id) => ({ ...slot(id), name });
+  const native = (tag, side, subject, detail) => ({ turn: 1, native: { tag, side, subject, detail } });
+  const priority = native('move', 'p1', 'Nickit', 'Quick Attack');
+  const boost = native('-boost', 'p2', 'Crabrawler', 'atk');
+  const damaging = G.observeBattle([priority, native('move', 'p2', 'Crabrawler', 'Power-Up Punch'), boost]);
+  assert.equal(damaging.move, 'Power-Up Punch');
+  const preparatory = G.observeBattle([native('move', 'p2', 'Crabrawler', 'Bulk Up'), boost]);
+  try {
+    Object.assign(run, { team: [partner('Nickit', 'lead')], pcBox: [], badges: 0 });
+    assert.match(W.StoryMode.upgrades.defeatPreparation(damaging), /lead can take the hit/);
+    assert.match(W.StoryMode.upgrades.defeatPreparation(preparatory), /spends a turn preparing/);
+    run.pcBox = [partner('Gastly', 'reserve')];
+    assert.match(W.StoryMode.upgrades.defeatPreparation(damaging), /withdraw Gastly for free/);
+    run.pcBox[0].build.i = 'Ring Target';
+    assert.doesNotMatch(W.StoryMode.upgrades.defeatPreparation(damaging), /withdraw/, 'Ring Target removes the suggested immunity');
+    delete run.pcBox[0].build.i;
+    run.team.push(partner('Eevee', 'second'));
+    assert.match(W.StoryMode.upgrades.defeatPreparation(damaging), /deposit one partner, then withdraw Gastly for free/);
+    const reserve = run.pcBox[0];
+    run.pcBox = Array.from({ length: 30 }, (_, i) => partner('Eevee', `box-${i}`));
+    run.pcBox[0] = reserve;
+    assert.doesNotMatch(W.StoryMode.upgrades.defeatPreparation(damaging), /withdraw/);
+    run.pcBox = [reserve];
+    run.team[1] = partner('Bulbasaur', 'second');
+    assert.match(W.StoryMode.upgrades.defeatPreparation(damaging), /Bulbasaur ready to switch in against Crabrawler’s Power-Up Punch/);
+    run.team = [partner('Oddish', 'lead'), partner('Squirtle', 'second')];
+    const iceHit = { kind: 'super-effective', subject: 'Oddish', opponent: 'Vanillite', move: 'Ice Beam' };
+    assert.match(W.StoryMode.upgrades.defeatPreparation(iceHit), /Squirtle ready to switch in against Vanillite’s Ice Beam/);
+    assert.doesNotMatch(W.StoryMode.upgrades.defeatPreparation({ ...iceHit, move: 'Freeze-Dry' }), /Squirtle ready to switch in/);
+    run.team = [partner('Nidoking', 'lead'), partner('Bulbasaur', 'second'), partner('Starmie', 'third')];
+    const electricHit = { kind: 'super-effective', subject: 'Starmie', opponent: 'Raichu', move: 'Thunderbolt' };
+    assert.match(W.StoryMode.upgrades.defeatPreparation(electricHit), /Nidoking ready to switch in against Raichu’s Thunderbolt/);
+    run.team.push(run.team.shift());
+    assert.match(W.StoryMode.upgrades.defeatPreparation(electricHit), /Nidoking ready to switch in against Raichu’s Thunderbolt/);
+  } finally {
+    Object.assign(run, prior);
+  }
+});
+
 test('save failures retain the success timestamp and expose recoverable in-memory progress',()=>{
   assert.equal(W.StoryMode.upgrades.save(),true);
   const saved=store.get('pbs_story_save'), timestamp=W.StoryMode.state._lastSave;
@@ -635,8 +677,13 @@ test('early EV purchase and vitamin entry points do not bypass facility gates',a
 });
 
 test('untimed camp activities complete or cancel exactly once',()=>{
-  const outcomes=[];G.campActivity({name:'Camp'},v=>outcomes.push(v));
-  const button=[...W.document.querySelectorAll('.upgrade-dialog button')].find(b=>b.textContent==='Spend time together');
+  const outcomes=[];G.campActivity({name:'Feed & Groom',partnerName:'Rin'},v=>outcomes.push(v));
+  const dialog=W.document.querySelector('.upgrade-dialog');
+  assert.equal(dialog.querySelector('h2').textContent,'Feed & Groom');
+  assert.match(dialog.textContent,/Rin/);
+  const buttons=[...dialog.querySelectorAll('button')];
+  assert.deepEqual(buttons.map(b=>b.textContent),['Cancel','Finish activity']);
+  const button=buttons[1];
   button.click();button.click();assert.deepEqual(outcomes,[true]);
   G.campActivity({name:'Camp'},v=>outcomes.push(v));
   W.document.querySelector('.upgrade-overlay').dispatchEvent(new W.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));

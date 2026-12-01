@@ -71,3 +71,29 @@ test('post-scene auto-extractor keeps the bundled fallback after narrative revis
         assert.ok(sourceBody.slice(marker).includes(body), `${key} fallback differs from the bundled aftermath`);
     }
 });
+
+test('intermediate factions and raids have a concise authored consequence', () => {
+    for (const tables of [ST.VILLAIN_STORY_BEATS, ST.EXTRA_STORY_BEATS]) {
+        const intermediate = Object.values(tables).flatMap(track => Object.values(track))
+            .filter(beat => beat.kind === 'miniBoss' || beat.kind === 'miniRaid');
+        for (const beat of intermediate) {
+            const scene = ST.STORY_SCENES[beat.sceneKey];
+            assert.ok(scene.outro?.win?.length || (scene.winDetail && scene.winDetail.length < 160),
+                `${beat.sceneKey} needs an outcome that fits the existing result screen`);
+        }
+    }
+});
+
+test('an intermediate raid renders its consequence inside the victory card', () => {
+    const sceneKey = 'extra.cubone.miniRaid';
+    ST.sm.gold = 950;
+    W.__victoryInputArmMs = 0;
+    ST.showVictoryOverlay('Victory', 450, false, () => {}, 'Basic Trainer', null, [], { result: { id: 'receipt-test', sceneKey } });
+    const card = W.document.querySelector('[data-story-result-id="receipt-test"]');
+    try {
+        assert.equal(card.querySelector('.story-victory-scene').textContent, ST.STORY_SCENES[sceneKey].winDetail);
+    } finally {
+        card.querySelector('.story-victory-v2-continue').click();
+        delete W.__victoryInputArmMs;
+    }
+});

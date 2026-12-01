@@ -1,5 +1,7 @@
 # Story Mode — Progression Curve Master
 
+> The current move tiers, singles reference policy and finished-build checks are described in the [Story singles review](STORY_SINGLES_BUILD_REVIEW.md) and [battle reference](game-reference/BATTLES.md). They supersede this document’s earlier base-power-only ceilings and metagame-tier weighting.
+
 > **⚠️ 1.6.0 balance update (move-cap / dojo / grade-skew pass) — supersedes the
 > older per-stage move-cap and 3-tier dojo notes throughout this doc:**
 > 1. **Per-city move BP cap** (was per tutor-stage `[75/0/0]`). Player & foe cap by

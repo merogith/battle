@@ -116,8 +116,8 @@ test('sw.js implements the differential-sync message protocol + stable assets ca
                      'computeSyncPlan', "ASSETS_CACHE = 'battle-assets'", '__OFFLINE_MANIFEST__']) {
     assert.ok(sw.includes(tok), `sw.js has ${tok}`);
   }
-  // The stable assets cache must NOT be deleted on activate (so a version bump never wipes the download).
-  assert.ok(/k !== ASSETS_CACHE/.test(sw), 'activate preserves ASSETS_CACHE');
+  assert.match(sw, /name !== SHELL_CACHE && name !== RUNTIME_CACHE && isVersionedForScope\(name\)/,
+    'activation reclaims only older versioned caches for this scope');
 });
 
 test('the download "remembers" its state — restore fn + reconciliation exist', () => {
@@ -179,10 +179,10 @@ test('offline/SW hardening: request watchdog + full-shell refresh + reload retry
   assert.ok(/async function precacheShell/.test(sw), 'precacheShell helper exists');
   assert.ok(/verifyResponse/.test(sw), 'core content hashes are verified before activation');
   // App-side request watchdog (idle timeout that resets on progress) — no more hang-forever.
-  assert.ok(/function _swRequest\(sw, message, doneType, onProgress, idleMs\)/.test(HTML), '_swRequest takes an idle timeout');
+  assert.match(read('data/app/offline-worker.js'), /function request\(worker, message, doneType, onProgress, idleMs = \d+\)/);
   assert.ok(/\}, 45000\);/.test(HTML), 'bulk download passes a 45s idle watchdog to _swRequest');
   assert.ok(/'SYNC_PLAN', null, 12000/.test(HTML), 'dry-run plan has a 12s timeout');
-  assert.ok(/'CACHE_CLEARED', null, 5000/.test(HTML), 'clear-cache is awaited (no fire-and-forget race)');
+  assert.ok(/'CACHE_CLEARED', null, 15000/.test(HTML), 'clear-cache is awaited (no fire-and-forget race)');
   // Mid-battle controllerchange no longer strands the player on old code.
   assert.ok(/window\.__maybeSwReload/.test(HTML), 'controllerchange reload retries via __maybeSwReload');
   assert.ok(/window\.__swReloadPending/.test(HTML), 'reload is deferred (pending) mid-battle');

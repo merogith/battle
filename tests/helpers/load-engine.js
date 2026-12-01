@@ -75,6 +75,8 @@ export async function loadEngine() {
     beforeParse(window) {
       // jsdom skips external scripts. The Classic shell's shared storage contract is required.
       window.eval(readFileSync(join(ROOT, 'data/game-storage.js'), 'utf8'));
+      window.eval(readFileSync(join(ROOT, 'data/app/offline-worker.js'), 'utf8'));
+      window.eval(readFileSync(join(ROOT, 'data/story/random.js'), 'utf8'));
       // Mark the test harness so the bottom-of-script hook exposes window.__engine.
       window.__testHarness = true;
 

@@ -26,9 +26,9 @@ async function engine() {
   return E;
 }
 
-test('full run satisfies structural invariants', async () => {
+test('a multi-badge run satisfies structural invariants', async () => {
   const e = await engine();
-  const rec = await runStory(e, { seed: 3, difficulty: 'normal', policy: 'recommended', itemMode: 'off' });
+  const rec = await runStory(e, { seed: 42, difficulty: 'normal', policy: 'recommended', itemMode: 'off' });
   const violations = checkRun(rec);
   assert.deepEqual(violations, [], 'invariant violations: ' + JSON.stringify(violations, null, 2));
   assert.ok(rec.battles > 5, `expected a multi-battle run, got ${rec.battles}`);

@@ -48,6 +48,16 @@
         catch (_) { return { status: 'unavailable' }; }
     }
 
+    function removeStory(reviewed) {
+        try {
+            const current = global.localStorage.getItem(storyKey);
+            if (reviewed !== undefined && current !== reviewed) return 'changed';
+            if (inspectStory(current).status === 'newer') return 'newer';
+            global.localStorage.removeItem(storyKey);
+            return 'removed';
+        } catch (_) { return 'unavailable'; }
+    }
+
     function storyProblem(status) {
         return {
             newer: 'This Story save needs a newer game version. Check for updates or review backups.',
@@ -57,6 +67,6 @@
     }
 
     global.GameStorage = Object.freeze({
-        storyKey, storyVersion, settingsKey, accessibilityKey, parseRecord, readRecord, updateRecord, inspectStory, readStory, storyProblem,
+        storyKey, storyVersion, settingsKey, accessibilityKey, parseRecord, readRecord, updateRecord, inspectStory, readStory, removeStory, storyProblem,
     });
 })(globalThis);

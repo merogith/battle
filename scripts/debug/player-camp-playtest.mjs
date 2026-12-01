@@ -457,11 +457,14 @@ try {
         }
         await page.evaluate(() => { window.__accessibleCamp = true; });
         await chooseActivity(page, /Feed & Groom/, 0);
-        await page.getByRole('button', { name: 'Spend time together' }).click();
+        const untimed = page.getByRole('dialog', { name: /Feed & Groom/ });
+        await untimed.getByRole('button', { name: 'Finish activity' }).click();
         await named(page, /^Continue/).waitFor();
         await named(page, /^Continue/).click();
         await chooseActivity(page, /Feed & Groom/, 0);
-        await page.getByRole('button', { name: 'Cancel activity' }).click();
+        await untimed.waitFor();
+        assert.equal(await untimed.getByRole('button', { name: 'Cancel' }).count(), 1);
+        await untimed.getByRole('button', { name: 'Cancel' }).click();
         await named(page, /Feed & Groom/).waitFor();
         results.navigation.push('Untimed activity reward and neutral cancel');
       }

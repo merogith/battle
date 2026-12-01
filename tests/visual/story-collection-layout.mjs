@@ -152,6 +152,52 @@ try {
         screens.push({ width, height, touch, ...layout });
         console.log(`Collection ${size} · ${layout.tabRows} tab rows · first Dex row visible`);
       }
+
+      await page.evaluate(() => {
+        window.StoryMode._markDexCaught('Gyarados', false);
+        window.StoryMode._markDexCaught('Gyarados', true);
+        window.StoryMode._markDexCaught('Meowth-Galar', true);
+        window.StoryMode._markDexCaught('Honedge', true);
+      });
+      await activate(dex);
+      if (!await filters.evaluate(details => details.open)) await activate(filtersToggle);
+      await generation.selectOption('0');
+      const search = panel.getByRole('searchbox', { name: 'Search Pokédex by name or number' });
+      const back = panel.getByRole('button', { name: '← Back to Pokédex', exact: true });
+      const gridCard = panel.locator('.pdex-grid button');
+      const entryArt = panel.locator('.pdex-entry-hero img');
+      await search.fill('Gyarados');
+      assert.match(await gridCard.locator('img').getAttribute('src'), /\/gen5ani\/gyarados\.gif$/);
+      await activate(gridCard);
+      assert.match(await entryArt.getAttribute('src'), /\/gen5ani\/gyarados\.gif$/);
+      await activate(back);
+      await activate(panel.getByRole('button', { name: 'Shiny', exact: true }));
+      assert.match(await gridCard.locator('img').getAttribute('src'), /\/gen5ani-shiny\/gyarados\.gif$/);
+      await search.fill('Galarian Meowth');
+      await gridCard.getByText('Galarian Meowth', { exact: true }).waitFor();
+      assert.match(await gridCard.locator('img').getAttribute('src'), /\/gen5ani-shiny\/meowth-galar\.gif$/);
+      await activate(gridCard);
+      await panel.getByRole('heading', { name: 'Galarian Meowth', exact: true }).waitFor();
+      assert.match(await entryArt.getAttribute('src'), /\/gen5ani-shiny\/meowth-galar\.gif$/);
+      await activate(back);
+      await page.route('**/sprites/gen5ani-shiny/articuno-galar.gif', route => route.abort());
+      await page.evaluate(() => window.StoryMode._markDexCaught('Articuno-Galar', true));
+      await search.fill('Galarian Articuno');
+      await activate(gridCard);
+      await page.waitForFunction(() => document.querySelector('.pdex-entry-hero img')?.getAttribute('src') === 'sprites/gen5ani/articuno-galar.gif');
+      await panel.getByText('Regular-color artwork', { exact: true }).waitFor();
+      await activate(back);
+      await search.fill('Honedge');
+      await activate(gridCard);
+      await panel.getByRole('heading', { name: 'Honedge', exact: true }).waitFor();
+      assert.match(await entryArt.getAttribute('src'), /\/gen5ani-shiny\/honedge\.gif$/);
+      assert.equal(await panel.getByText('Regular-color artwork', { exact: true }).isVisible(), false);
+      await page.evaluate(() => window.showDraftPokemonSummary({
+        name: 'Honedge', build: { m: ['Tackle'], _isShiny: true },
+      }));
+      const summary = page.locator('#modal-summary');
+      await summary.waitFor();
+      assert.equal(await summary.getByText('Regular-color artwork', { exact: true }).isVisible(), false);
       assert.deepEqual(errors, []);
     } finally {
       await context.close();

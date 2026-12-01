@@ -14,6 +14,7 @@
 //           stronger attacking stat.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { Dex } from '@pkmn/dex';
 import { loadEngine, openTutorMon } from '../helpers/load-engine.js';
 
 const eng = await loadEngine();
@@ -83,6 +84,30 @@ test('R1/R2 regression: physical mon coverage stays physical when both categorie
   assert.ok(picks.includes('Wild Charge') && !picks.includes('Thunderbolt'), 'Electric → Wild Charge over Thunderbolt');
 });
 
+test('singles suggestions favor repeatable attacks and accept only supported utility or forms', () => {
+  const mon = synthMon('Fire', null, 60, 150);
+  const options = ['Flamethrower', 'Blast Burn', 'Fire Blast', 'Helping Hand', 'Follow Me', 'Sleep Talk', 'Tera Blast', 'Recover'];
+  const recs = movesOf(ST.txMoveRecsByPurpose(options, mon, { m: [] }, NO_DATA));
+  assert.equal(recs[0], 'Flamethrower');
+  assert.ok(!recs.some(move => ['Helping Hand', 'Follow Me', 'Sleep Talk', 'Tera Blast'].includes(move)));
+});
+
+test('setup advice boosts stats the current partner can use', () => {
+  const physical = synthMon('Normal', null, 160, 55);
+  const special = synthMon('Normal', null, 55, 160);
+  const score = (mon, move, m) => w._txMoveHeuristic(move, mon, { m }, NO_DATA);
+  const previous = w.pkmn.dex.Dex;
+  w.pkmn.dex.Dex = Dex;
+  try {
+    assert.ok(score(physical, 'Swords Dance', ['Body Slam']) > score(physical, 'Nasty Plot', ['Body Slam']) + 25);
+    assert.ok(score(special, 'Nasty Plot', ['Hyper Voice']) > score(special, 'Swords Dance', ['Hyper Voice']) + 25);
+    assert.ok(score(physical, 'Iron Defense', ['Body Press']) > score(physical, 'Iron Defense', ['Body Slam']) + 30);
+    assert.ok(score(physical, 'Rest', ['Body Slam', 'Sleep Talk']) > score(physical, 'Rest', ['Body Slam']));
+  } finally {
+    w.pkmn.dex.Dex = previous;
+  }
+});
+
 test('R4: sparse species still get the ✨ Suggest panel (heuristic fallback, honest caption)', async () => {
   const sparsePool = ST.txStarredPool('Kricketot');
   assert.equal(sparsePool.sparse, true, 'fixture: Kricketot is below the sparse threshold');
@@ -98,5 +123,5 @@ test('R4: sparse species still get the ✨ Suggest panel (heuristic fallback, ho
   for (let i = 0; i < 30; i++) { await wait(40); if (doc.querySelector('.tx-grid')) break; }
   const sug = doc.querySelector('details.tx-suggest');
   assert.ok(sug, 'suggest panel renders for a sparse species (was silently suppressed)');
-  assert.match(sug.textContent, sparsePool.totalBuilds ? /Few recorded sets/ : /no competitive usage data/);
+  assert.match(sug.textContent, sparsePool.totalBuilds ? /Few recorded sets/ : /No comparable singles builds/);
 });

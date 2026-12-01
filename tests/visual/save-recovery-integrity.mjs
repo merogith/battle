@@ -114,9 +114,34 @@ try {
     return latest?.battleSpeed === 'instant' && latest.weatherAnimation === false && latest.soundVol === 0.37;
   }, store.settings);
   await arena.locator('#match[data-motion="false"]').waitFor({ state: 'attached' });
+
+  const openDelete = async () => {
+    await classic.goto(new URL('battle.html?entry=story', game).href);
+    const menu = classic.locator('#screen-story-menu');
+    await menu.getByText('Manage run', { exact: true }).click();
+    await menu.getByRole('button', { name: 'Delete Run', exact: true }).click();
+    const dialog = classic.getByRole('dialog', { name: 'Delete this run?' });
+    await dialog.waitFor();
+    return dialog;
+  };
+  let deletion = await openDelete();
+  await deletion.getByRole('button', { name: 'Keep this run' }).click();
+  assert.deepEqual(await get(classic, store.save), incoming);
+  deletion = await openDelete();
+  await put(publicTitle, store.save, external);
+  await deletion.getByRole('button', { name: 'Delete Run', exact: true }).click();
+  await classic.getByText(/This run could not be deleted/).waitFor();
+  assert.deepEqual(await get(classic, store.save), external);
+  await put(publicTitle, 'pbs_slot_1', { marker: 'separate backup in this disposable profile' });
+  deletion = await openDelete();
+  await deletion.getByRole('button', { name: 'Delete Run', exact: true }).click();
+  await publicTitle.locator('#title-continue').waitFor({ state: 'hidden' });
+  assert.equal(await get(classic, store.save), null);
+  assert.deepEqual(await get(classic, 'pbs_slot_1'), { marker: 'separate backup in this disposable profile' });
+  assert.deepEqual(await get(classic, store.settings), prefs);
   assert.deepEqual(errors, []);
   await context.close();
-  console.log('Save recovery passed forward saves, stale two-tab restore, import scope and focus, denied preferences, two-tab settings and live Arena motion.');
+  console.log('Verified newer saves, stale two-tab restore and deletion, cancel and confirmed run deletion, backup preservation, denied preferences and live Arena settings.');
 } finally {
   await browser.close();
 }

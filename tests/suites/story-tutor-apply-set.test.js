@@ -104,6 +104,31 @@ test('declined confirm: nothing changes', async () => {
   assert.equal(curMoves().join('|'), before, 'moves untouched on decline');
 });
 
+test('bulk voucher payment covers the priciest lesson and aborts if stock changes', async () => {
+  await prime(7, { m: ['Tackle'], n: 'Jolly', a: 'Rough Skin' }, 99999);
+  ST.sm.inventory.heartScale = 1;
+  const plan = ST.txBuildApplySetPlan(0);
+  const original = curMoves().join('|');
+  const gold = ST.sm.gold;
+  const waived = Math.max(...plan.steps.map(step => step.cost));
+  const confirm = w.showGameConfirm;
+  try {
+    w.showGameConfirm = async () => { delete ST.sm.inventory.heartScale; return true; };
+    await ST.tutorApplyRecommendedSet(0, 1);
+    assert.equal(curMoves().join('|'), original);
+    assert.equal(ST.sm.gold, gold);
+    ST.sm.inventory.heartScale = 1;
+    w.showGameConfirm = async message => {
+      assert.match(message, /Spend 1 Heart Scale/);
+      return true;
+    };
+    await ST.tutorApplyRecommendedSet(0, 1);
+    assert.equal(ST.sm.gold, gold - plan.total + waived);
+    assert.equal(ST.sm.inventory.heartScale || 0, 0);
+    for (const step of plan.steps) assert.ok(curMoves().includes(step.move));
+  } finally { w.showGameConfirm = confirm; }
+});
+
 test('P-4: a single teach auto-advances the edit slot (no accidental overwrite of the purchase)', async () => {
   await prime(7, { m: ['Tackle'], n: 'Jolly', a: 'Rough Skin' }, 99999);
   const origConfirm = w.showGameConfirm;

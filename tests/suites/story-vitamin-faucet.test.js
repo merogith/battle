@@ -56,6 +56,12 @@ test('EV Voucher gate matches the EV Trainer facility debut (C7) (Q1)', () => {
   assert.equal(ST.VOUCHER_DEBUT_CITY.vitamin, 7);
 });
 
+test('reward receipts use the exact Bag name for fixed and drawn vouchers', () => {
+  assert.equal(ST.storyRewardItemSummary({ vitamin: 1 }), '+1 EV Voucher');
+  assert.equal(ST.storyRewardItemSummary({}, ['vitamin']), '+1 EV Voucher');
+  assert.equal(ST.storyRewardItemSummary({ vitamin: 1 }, ['vitamin', 'heartScale']), '+2 EV Voucher, +1 Heart Scale');
+});
+
 test('unrecognized event name yields 0 (no accidental faucet)', () => {
   assert.equal(ST.storyTrainerLootVitamins('Sailor'), 0);
   assert.equal(ST.storyTrainerLootVitamins(''), 0);

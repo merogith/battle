@@ -101,7 +101,7 @@ async function verifyPreferencesAndHistory(page) {
   await page.keyboard.press('Space');
   const family = await page.locator('body').evaluate(el => getComputedStyle(el).fontFamily);
   assert.match(family, /system-ui/);
-  const larger = prefs.getByRole('checkbox', { name: 'Larger Notebook and story text' });
+  const larger = prefs.getByRole('checkbox', { name: 'Larger story and field tool text' });
   await tabTo(page, larger);
   await page.keyboard.press('Space');
   assert.equal(await larger.isChecked(), true);
@@ -176,8 +176,9 @@ async function verifyNotebookAndRecovery(page) {
   const cityNotebook = page.locator('#screen-story-city').getByRole('button', { name: /Trainer’s Notebook/ });
   await activate(page, cityNotebook);
   const notebook = page.getByRole('dialog', { name: 'Trainer’s Notebook' });
-  const primaryObjective = notebook.locator('.upgrade-objective > h3 + button');
-  assert.equal(await primaryObjective.innerText(), 'Go to my next action');
+  const primaryObjective = notebook.locator('.upgrade-objective').getByRole('button');
+  const townObjective = page.locator('#story-city-primary .obj-label');
+  assert.equal(await primaryObjective.innerText(), await townObjective.innerText());
   if (page.viewportSize().width < 600) {
     assert.equal(await notebook.locator('.upgrade-tabs').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length), 3);
   }

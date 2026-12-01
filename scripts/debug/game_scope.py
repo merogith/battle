@@ -139,6 +139,14 @@ def named_catalogs(root, classic, documents, existing):
         re.findall(r'\b(\w+):\s*(\d+)', '\n'.join(line.split('//', 1)[0] for line in debuts.splitlines()))
     })
     catalog('city-action-labels', 'battle.html', {name: {'authoredRows': rows} for name, rows in city_actions.items()})
+    for name, source_list in [('relic-effects', 'ALL_ARTIFACTS'), ('camp-titles', 'CAMP_TITLES')]:
+        catalog(name, 'battle.html', matches(r"^\s*\{\s*id:\s*'([^']+)'",
+                block(classic, f'const {source_list} = [', '\n        ];')))
+    for name, registry in [('tutorial-scenes', 'STORY_TUTORIAL_SCENES'), ('discovery-hints', 'CITY_DISCOVERY_HINTS')]:
+        catalog(name, 'battle.html', matches(r'^ {12}(\w+):',
+                block(classic, f'const {registry} = {{', '\n        };')))
+    catalog('rival-cameo-cities', 'battle.html', matches(r'\d+',
+            block(classic, 'const RIVAL_CAMEO_CITIES = [', '];')))
     city_render = block(classic, 'function renderCityActions(ev) {', '\n        function storyFacilityIconHtml(')
     city_buttons = defaultdict(set)
     tile_calls = re.findall(
@@ -261,7 +269,17 @@ def named_catalogs(root, classic, documents, existing):
     catalog('rules-archetypes', archetypes, entries(item['id'] for item in data(archetypes)['archetypes']))
     utility = 'data/competitive-moves.json'
     catalog('rules-utility', utility, entries(data(utility)['moves']))
-    catalog('release-packs', 'sw.js', matches(r"\b(?:profile ===|PACK_PROFILES\.has\()\s*'(compact|full)'", read('sw.js')))
+    pack_select = next(control for control in documents['battle.html'].controls['battle.html#modal-settings']
+                       if control.get('id') == 'offline-dl-profile')
+    pack_sizes = defaultdict(int)
+    for asset in data('offline-assets.json')['files']:
+        pack_sizes[asset.get('p')] += asset['b']
+    packs = {option['value']: {'label': option['text'],
+                              'totalBytes': pack_sizes[None] + pack_sizes.get(option['value'], 0)}
+             for option in pack_select['options']}
+    if set(packs) != {profile for profile in pack_sizes if profile is not None}:
+        raise ValueError('Offline pack choices must match the profiles in the release manifest')
+    catalog('release-packs', 'battle.html', packs)
     documentation = [*root.glob('*.md'), root / 'tests/README.md']
     documentation.extend(
         path for directory in ('docs', 'design') for path in (root / directory).rglob('*')
@@ -315,10 +333,13 @@ def build_scope(root, source, surfaces, defaults, register, scope):
         problems.append('Runtime scenes differ from the narrative revision catalog')
 
     workstreams = defaultdict(list)
+    cases_by_entry = defaultdict(set)
     for row in register:
         if row['status'] != 'retired':
             workstreams[row['workstream']].append(row['case_id'])
+            cases_by_entry[row['entry_key']].add(row['case_id'])
     active_case_ids = {case_id for case_ids in workstreams.values() for case_id in case_ids}
+    owned_cases = set()
 
     def view_details(view):
         file, identity = view.split('#', 1)
@@ -371,14 +392,23 @@ def build_scope(root, source, surfaces, defaults, register, scope):
         case_ids = set(feature.get('cases', []))
         if stale := sorted(case_ids - active_case_ids):
             problems.append(f'{key} refers to unknown playtest cases {", ".join(stale)}')
+        for view in views:
+            case_ids.update(cases_by_entry.get(view['id'], ()))
+        for entry in feature.get('registerEntries', []):
+            if entry not in cases_by_entry:
+                problems.append(f'{key} refers to an unknown playtest entry {entry}')
+            case_ids.update(cases_by_entry.get(entry, ()))
         for stream in feature['register']:
             if stream not in workstreams:
                 problems.append(f'{key} has no active cases in {stream}')
             case_ids.update(workstreams[stream])
+        owned_cases.update(case_ids)
         if scope == 'all' or scope == key or scope in feature['scopes']:
             selected.append({**feature, 'views': views, 'relatedViews': related, 'controlGroups': groups,
                              'catalogs': covered, 'caseIds': sorted(case_ids)})
 
+    for case_id in sorted(active_case_ids - owned_cases):
+        problems.append(f'Unassigned playtest case {case_id}')
     for view in sorted(known_views):
         if len(owners[view]) != 1:
             problems.append(f'{view} requires one inventory owner, found {len(owners[view])}')

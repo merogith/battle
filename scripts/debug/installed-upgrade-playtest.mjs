@@ -8,9 +8,17 @@ import { extname, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { chromium } from 'playwright';
+import { chromium, firefox, webkit } from 'playwright';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
+const engine = process.env.BATTLE_TEST_ENGINE || 'chromium';
+const browserType = { chromium, firefox, webkit }[engine];
+assert.ok(browserType, `Unsupported browser engine ${engine}`);
+const executablePath = {
+  chromium: process.env.BATTLE_TEST_CHROMIUM,
+  firefox: process.env.BATTLE_TEST_FIREFOX,
+  webkit: process.env.BATTLE_TEST_WEBKIT,
+}[engine];
 const { values } = parseArgs({ options: {
   baseline: { type: 'string' },
   'baseline-dist': { type: 'string' },
@@ -56,7 +64,7 @@ const types = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml',
   '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.gif': 'image/gif',
-  '.webp': 'image/webp', '.wav': 'audio/wav', '.mp3': 'audio/mpeg',
+  '.webp': 'image/webp', '.woff2': 'font/woff2', '.wav': 'audio/wav', '.mp3': 'audio/mpeg',
 };
 let isBaseline = true;
 let phase = 'baseline-install';
@@ -67,7 +75,7 @@ const server = createServer((request, response) => {
   if (phase === 'offline-continue' || phase === 'offline-rollback' || phase === 'offline-cold-arena') {
     // Chromium may still check for service worker updates outside the emulated
     // page connection. Drop every connection here to simulate a real outage.
-    offlineNetworkAttempts.push(name);
+    offlineNetworkAttempts.push({ phase, path: name });
     request.socket.destroy();
     return;
   }
@@ -102,7 +110,7 @@ await new Promise((resolveListen, reject) => server.once('error', reject).listen
 const origin = 'http://127.0.0.1:' + server.address().port;
 const report = {
   status: 'started', baseline: older.version, candidate: newer.version,
-  baselineSource: baselineDist ? 'packaged artifact' : 'git tree', snapshots: [], errors: [],
+  baselineSource: baselineDist ? 'packaged artifact' : 'git tree', engine, snapshots: [], errors: [],
 };
 
 async function snapshot(page, name) {
@@ -118,9 +126,15 @@ async function install(page, version, { replaces } = {}) {
     try {
       const installed = await page.evaluate(async ({ version, replaces }) => {
         const { serviceWorker } = navigator;
-        const names = await caches.keys();
-        if (!names.includes(version + '-shell') || (replaces && names.includes(replaces + '-shell'))) return false;
         const registration = await serviceWorker.getRegistration();
+        if (!registration || registration.waiting || registration.installing) return false;
+        const prefix = `battle:${encodeURIComponent(new URL(registration.scope).pathname)}:`;
+        const scoped = await caches.match('battle.html', { cacheName: `${prefix}${version}-shell` });
+        const legacy = await caches.match('battle.html', { cacheName: `${version}-shell` });
+        if (!scoped && !legacy) return false;
+        // The historical worker has no knowledge of the newer cache namespace.
+        if (replaces && scoped && (await caches.match('battle.html', { cacheName: `${prefix}${replaces}-shell` })
+          || await caches.match('battle.html', { cacheName: `${replaces}-shell` }))) return false;
         const active = registration?.active;
         return active?.state === 'activated' && serviceWorker.controller === active;
       }, { version, replaces });
@@ -136,15 +150,20 @@ async function install(page, version, { replaces } = {}) {
 
 async function confirmPackageDocument(page, { file, version, replaces, navigations }) {
   for (let attempt = 0; attempt < 3; attempt++) {
-    const response = await page.reload({ waitUntil: 'domcontentloaded' });
-    const bytes = await response.body();
-    const hash = createHash('sha1').update(bytes).digest('hex').slice(0, 16);
-    const controlled = response.fromServiceWorker();
-    navigations.push({ hash, controlled });
-    if (controlled && hash === file.h) return hash;
-    // A navigation can race the worker claim. Inspect the served document again
-    // after the new controller has had time to take over.
-    await page.waitForTimeout(600);
+    try {
+      const response = await page.reload({ waitUntil: 'domcontentloaded' });
+      const bytes = await response.body();
+      const hash = createHash('sha1').update(bytes).digest('hex').slice(0, 16);
+      const controlled = response.fromServiceWorker();
+      navigations.push({ hash, controlled });
+      if (controlled && hash === file.h) return hash;
+    } catch (error) {
+      if (!/NS_BINDING_ABORTED|net::ERR_ABORTED|interrupted by another navigation/i.test(error.message)) throw error;
+      // The game's own handoff navigation can replace a reload already in progress.
+      navigations.push({ interrupted: true });
+    }
+    // Inspect the served document again once the new controller has taken over.
+    await delay(600);
     await install(page, version, { replaces });
   }
   assert.fail(`The activated worker did not serve the verified ${version} battle page`);
@@ -176,7 +195,7 @@ async function download(page) {
   await page.waitForFunction(() => {
     const text = document.getElementById('offline-dl-size')?.textContent || '';
     const action = document.getElementById('offline-dl-start');
-    return /\bfiles?\b|Up to date|full offline pack|available without internet/.test(text) &&
+    return /pack · |\bfiles?\b|Up to date|full offline pack|available without internet/.test(text) &&
       action && !action.disabled && action.textContent !== 'Check again';
   }, null, { timeout: 25000 });
   const plan = (await page.locator('#offline-dl-size').innerText()).trim();
@@ -256,15 +275,18 @@ function summarize(name) {
 
 let browser;
 let page;
+function trackPageErrors(target) {
+  target.on('pageerror', error => report.errors.push({ phase, message: error.message }));
+}
 try {
-  browser = await chromium.launch({ executablePath: process.env.BATTLE_TEST_CHROMIUM });
+  browser = await browserType.launch({ executablePath });
   if (!values['legacy-only']) {
     phase = 'cold-title-check';
     isBaseline = false;
     const cold = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
     try {
       const title = await cold.newPage();
-      title.on('pageerror', error => report.errors.push(error.message));
+      trackPageErrors(title);
       const initial = await title.goto(origin + '/', { waitUntil: 'load' });
       assert.equal(initial.fromServiceWorker(), false);
       assert.equal(await title.evaluate(async () => Boolean(await navigator.serviceWorker.getRegistration())), false);
@@ -279,13 +301,15 @@ try {
       report.coldTitle = await title.evaluate(async ({ version, ready }) => ({
         status: document.getElementById('title-update-status')?.textContent,
         controlled: Boolean(navigator.serviceWorker.controller),
-        shell: (await caches.keys()).includes(`${version}-shell`),
+        shell: (await caches.keys()).some(name => name.endsWith(`${version}-shell`)),
         optionalPack: (await caches.keys()).includes('battle-assets'),
         ready,
       }), { version: newer.version, ready });
       assert.deepEqual(report.coldTitle, { status: ready, controlled: true, shell: true, optionalPack: false, ready });
       phase = 'offline-cold-arena';
-      await cold.setOffline(true);
+      // WebKit's offline emulation can block a navigation before its worker
+      // sees it. The server rejects connections throughout every offline phase.
+      if (engine === 'chromium') await cold.setOffline(true);
       await title.locator('#menu-more-play-summary').click();
       await title.getByRole('link', { name: 'Competitive Arena', exact: true }).click();
       await title.getByRole('button', { name: 'Start battle' }).click();
@@ -295,6 +319,11 @@ try {
       await title.waitForFunction(() => !document.getElementById('result')?.hidden
         || document.getElementById('actions')?.dataset.phase === 'replace'
         || document.getElementById('turn')?.textContent === 'Turn 2');
+      await title.waitForFunction(() => {
+        const sprites = [...document.querySelectorAll('.combatant[data-occupied="true"] .sprite-stage img')];
+        return sprites.length === 2 && sprites.every(image => !image.hidden && image.naturalWidth > 0);
+      });
+      assert.deepEqual(report.errors, []);
       report.coldOfflineArena = true;
     } finally {
       await cold.close();
@@ -303,7 +332,7 @@ try {
   phase = 'baseline-install';
   isBaseline = true;
   const context = await browser.newContext({ viewport: { width: 430, height: 880 },
-    hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+    hasTouch: true, isMobile: engine !== 'firefox', reducedMotion: 'reduce' });
   await context.route('**/*', route =>
     new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await context.addInitScript(() => {
@@ -319,11 +348,15 @@ try {
     });
   });
   page = await context.newPage();
-  page.on('pageerror', error => report.errors.push(error.message));
+  trackPageErrors(page);
   await page.goto(origin + '/battle.html', { waitUntil: 'domcontentloaded' });
   await page.locator('#menu-offline-entry').click();
+  if (!await page.evaluate(async () => Boolean(await navigator.serviceWorker.getRegistration()))) {
+    await page.goto(origin + '/', { waitUntil: 'domcontentloaded' });
+    await page.locator('#title-update').click();
+  }
   await install(page, older.version);
-  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.goto(origin + '/battle.html', { waitUntil: 'domcontentloaded' });
   await page.locator('#app-loading-overlay').waitFor({ state: 'hidden' });
 
   phase = 'baseline-download';
@@ -349,7 +382,7 @@ try {
   while (Date.now() < handoffDeadline) {
     const handoff = await page.evaluate(async version => {
       const names = await caches.keys();
-      if (!names.includes(version + '-shell')) return null;
+      if (!names.some(name => name.endsWith(`${version}-shell`))) return null;
       const registration = await navigator.serviceWorker.getRegistration();
       return registration?.waiting ? 'close' : registration?.active?.state === 'activated' && !registration.installing ? 'active' : null;
     }, newer.version).catch(() => null);
@@ -358,7 +391,7 @@ try {
       // page so activation happens naturally with the saved run still on device.
       await page.close();
       page = await context.newPage();
-      page.on('pageerror', error => report.errors.push(error.message));
+      trackPageErrors(page);
       await page.goto(origin + '/battle.html', { waitUntil: 'domcontentloaded' });
       break;
     }
@@ -386,7 +419,7 @@ try {
   await snapshot(page, 'updated-pack');
 
   phase = 'offline-continue';
-  await context.setOffline(true);
+  if (engine === 'chromium') await context.setOffline(true);
   const offline = await page.reload({ waitUntil: 'domcontentloaded' });
   assert.equal(offline.fromServiceWorker(), true);
   await page.locator('.menu-btn-quickplay--continue').click();
@@ -411,8 +444,18 @@ try {
     });
     assert.deepEqual(await save(page), report.saveBeforeUpgrade);
     await snapshot(page, 'rollback-home');
+    // A successful pack update removes superseded media. Restore the matching
+    // pack for the older release while the download is still reachable.
+    phase = 'rollback-download';
+    // A handoff from town can resume Story through ?entry=continue. Open the
+    // installed title to start the media repair and exercise Continue again.
+    await page.goto(origin + '/battle.html', { waitUntil: 'domcontentloaded' });
+    await page.locator('#app-loading-overlay').waitFor({ state: 'hidden' });
+    report.rollbackDownload = await download(page);
+    report.rollbackStorage = await downloaded(page, older);
+    assert.equal(report.rollbackStorage.profile, report.originalStorage.profile);
     phase = 'offline-rollback';
-    await context.setOffline(true);
+    if (engine === 'chromium') await context.setOffline(true);
     const restored = await page.reload({ waitUntil: 'domcontentloaded' });
     assert.equal(restored.fromServiceWorker(), true);
     await page.locator('.menu-btn-quickplay--continue').click();
@@ -441,7 +484,7 @@ try {
   report.transfers = Object.fromEntries(
     ['cold-title-check', 'offline-cold-arena', 'baseline-install', 'baseline-download', 'baseline-story',
       'candidate-activate', 'candidate-download', 'offline-continue',
-      ...(values.rollback ? ['rollback-activate', 'offline-rollback'] : [])]
+      ...(values.rollback ? ['rollback-activate', 'rollback-download', 'offline-rollback'] : [])]
       .map(name => [name, summarize(name)])
   );
   report.candidateRequests = transfers.filter(entry => entry.phase.startsWith('candidate'));

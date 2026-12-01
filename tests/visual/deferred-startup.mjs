@@ -70,6 +70,18 @@ try {
     assert.equal(await page.evaluate(async () => Boolean(await navigator.serviceWorker.getRegistration())), false);
     report.menu = await transfer(page);
 
+    await page.locator('#menu-offline-entry').click();
+    await page.getByRole('button', { name: 'Download all', exact: true }).waitFor();
+    await page.locator('#offline-dl-size').getByText(/^Compact pack · /).waitFor();
+    await page.getByLabel('Offline pack', { exact: true }).selectOption('full');
+    await page.locator('#offline-dl-size').getByText(/^Full pack · /).waitFor();
+    assert.equal(await page.evaluate(async () => Boolean(await navigator.serviceWorker.getRegistration())), false,
+      'comparing pack sizes never starts an installation');
+    assert.deepEqual(requests.filter(path => heavy.test(path)), [new URL('offline-assets.json', url).pathname]);
+    await page.locator('#modal-settings').getByRole('button', { name: 'Close settings' }).click();
+    report.packPreviewWithoutInstall = true;
+    requests.length = 0;
+
     const battleOptions = page.getByRole('button', { name: 'Battle options', exact: true });
     await page.locator('#menu-more-play-summary').click();
     await battleOptions.click();

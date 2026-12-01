@@ -8,13 +8,21 @@ const REPO = resolve(__dirname, '..', '..');
 
 const TARGETS = [
   { file: 'battle.html', label: 'battle.html' },
+  { file: 'data/story/random.js', label: 'data/story/random.js' },
+  { file: 'data/app/offline-worker.js', label: 'data/app/offline-worker.js' },
+  { file: 'data/game-storage.js', label: 'data/game-storage.js' },
+  { file: 'game-upgrades.js', label: 'game-upgrades.js' },
+  { file: 'game-update.js', label: 'game-update.js' },
+  { file: 'sw.js', label: 'sw.js' },
+  { file: 'scripts/competitive/classic-simulation.mjs', label: 'scripts/competitive/classic-simulation.mjs' },
   { file: 'online-pvp.js', label: 'online-pvp.js' },
   { file: 'move-anim-map.js', label: 'move-anim-map.js' },
   { file: 'move-sfx-map.js', label: 'move-sfx-map.js' },
 ];
 
 const PATTERNS = [
-  { name: 'function-decl',  re: /^[\t ]*(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/ },
+  { name: 'function-decl',  re: /^[\t ]*(?:export\s+(?:default\s+)?)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/ },
+  { name: 'browser-module', re: /^[\t ]*(?:global|globalThis|window)\.([A-Za-z_$][\w$]*)\s*=\s*Object\.freeze\(/ },
   { name: 'const-decl',     re: /^[\t ]*(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=/ },
   { name: 'method-decl',    re: /^[\t ]*([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*\{/ },
   { name: 'arrow-const',    re: /^[\t ]*(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?\([^)]*\)\s*=>/ },
@@ -46,7 +54,7 @@ function indexFile(absPath, label) {
 }
 
 function build() {
-  const all = {};
+  const all = Object.create(null);
   for (const { file, label } of TARGETS) {
     const abs = join(REPO, file);
     if (!existsSync(abs)) continue;
@@ -73,7 +81,7 @@ function writeOutputs(index) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const args = process.argv.slice(2);
   if (args[0] === '--lookup' && args[1]) {
-    const idx = JSON.parse(readFileSync(join(REPO, 'agent-state', 'symbol-index.json'), 'utf8'));
+    const idx = build();
     const hits = idx[args[1]];
     if (!hits) {
       process.stderr.write(`not in index: ${args[1]}\n`);

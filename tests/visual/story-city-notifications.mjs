@@ -117,6 +117,8 @@ try {
       await docked.waitFor();
       for (const [width, height] of [[430, 880], [844, 390]]) {
         await page.setViewportSize({ width, height });
+        await page.waitForFunction(([width, height]) => innerWidth === width && innerHeight === height,
+          [width, height]);
         if (out) await page.screenshot({ path: join(out, `${width}x${height}-chapter-city.png`), animations: 'disabled' });
         for (const action of [openChapter, archive]) {
           const geometry = await action.evaluate(el => {

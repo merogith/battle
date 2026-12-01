@@ -63,6 +63,7 @@ async function benchParseMove(harness, trials = 200) {
   const attacker = mkMon({ species: 'Pikachu',  moves: ['Tackle', 'Tackle', 'Tackle', 'Tackle'] });
   const defender = mkMon({ species: 'Snorlax', moves: ['Tackle', 'Tackle', 'Tackle', 'Tackle'] });
   const samples = [];
+  const failures = [];
   for (const name of moveNames) {
     const move = movesDB[name];
     if (!move) continue;
@@ -71,11 +72,13 @@ async function benchParseMove(harness, trials = 200) {
       // Await because parseMoveEffects is async; without await an unhandled
       // rejection from a malformed move can crash the bench after the loop.
       await engine.parseMoveEffects(attacker, defender, move, true);
-    } catch (e) { /* malformed move skipped — recorded in reports/deviations.md */ }
-    const t1 = process.hrtime.bigint();
-    samples.push(Number(t1 - t0) / 1e6);
+      samples.push(Number(process.hrtime.bigint() - t0) / 1e6);
+    } catch (error) {
+      failures.push({ name, message: error.message });
+    }
   }
-  return samples;
+  if (!samples.length) throw new Error('The move parser benchmark completed no successful calls.');
+  return { samples, failures };
 }
 
 async function benchMemoryGrowth(harness, turns = 60) {
@@ -83,13 +86,16 @@ async function benchMemoryGrowth(harness, turns = 60) {
   const attacker = mkMon({ species: 'Pikachu', moves: ['Thunderbolt', 'Quick Attack', 'Iron Tail', 'Splash'] });
   const defender = mkMon({ species: 'Snorlax', moves: ['Body Slam', 'Splash', 'Splash', 'Splash'] });
   const samples = [];
-  for (let i = 0; i < turns; i++) {
-    await runTurn({ playerMon: attacker, foeMon: defender, playerMoveSlot: i % 4, foeMoveSlot: 0 });
-    defender.currentHp = defender.maxHp; attacker.currentHp = attacker.maxHp;
-    if (i % 10 === 0) {
-      if (global.gc) global.gc();
-      samples.push({ turn: i, heapMb: Number(bytesMb(process.memoryUsage().heapUsed)) });
-    }
+  function sample(turn) {
+    if (global.gc) global.gc();
+    samples.push({ turn, heapMb: Number(bytesMb(process.memoryUsage().heapUsed)) });
+  }
+  sample(0);
+  for (let turn = 1; turn <= turns; turn++) {
+    await runTurn({ playerMon: attacker, foeMon: defender, playerMoveSlot: (turn - 1) % 4, foeMoveSlot: 0 });
+    defender.currentHp = defender.maxHp;
+    attacker.currentHp = attacker.maxHp;
+    if (turn % 10 === 0 || turn === turns) sample(turn);
   }
   return samples;
 }
@@ -145,7 +151,7 @@ async function main() {
   out.push('');
 
   process.stderr.write('[perf] parseMoveEffects (200 moves)...\n');
-  const parseSamples = await benchParseMove(harness, 200);
+  const { samples: parseSamples, failures: parseFailures } = await benchParseMove(harness, 200);
   out.push('## parseMoveEffects (per move)');
   out.push('');
   out.push('| Stat | ms |');
@@ -155,6 +161,8 @@ async function main() {
   out.push(`| Max | ${Math.max(...parseSamples).toFixed(3)} |`);
   out.push('');
   out.push(`Target: < 0.5 ms per call. Result: ${classify(median(parseSamples), 0.5)}`);
+  out.push(`${parseSamples.length} measured calls. ${parseFailures.length} failed calls excluded from timing.`);
+  for (const { name, message } of parseFailures) out.push(`- ${name}: ${message}`);
   out.push('');
 
   process.stderr.write('[perf] memory growth (60 turns)...\n');
@@ -167,7 +175,8 @@ async function main() {
   out.push('');
   const first = memSamples[0]?.heapMb ?? 0;
   const last = memSamples[memSamples.length - 1]?.heapMb ?? 0;
-  out.push(`Heap delta: ${(last - first).toFixed(1)} MB over 60 turns. Linear growth = normal; quadratic = leak.`);
+  out.push(`Heap delta: ${(last - first).toFixed(1)} MiB over 60 turns (${global.gc ? 'after explicit GC' : 'GC controlled by Node'}).`);
+  out.push('Use repeated browser measurements after warm-up to investigate retained memory.');
   out.push('');
 
   out.push('---');
