@@ -73,8 +73,36 @@ try {
     await continueRun();
     await page.getByRole('heading', { name: 'Flintreach Town', exact: true }).waitFor();
 
-    await button('Bag (4 types)').click();
+    const tools = page.getByRole('group', { name: 'Field tools' });
+    const openBag = tools.getByRole('button', { name: 'Bag', exact: true });
+    await openBag.click();
     const calcium = bag.locator('.story-bag-item').filter({ hasText: 'Calcium' });
+    const itemName = calcium.locator('.name');
+    const nameSize = () => itemName.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+    const standardNameSize = await nameSize();
+    const preferences = page.getByRole('dialog', { name: 'Reading & accessibility' });
+    const largeText = preferences.getByRole('checkbox', { name: 'Larger story and field tool text' });
+    const bagClose = button('Close', bag);
+    await bagClose.click();
+    await page.setViewportSize({ width: 568, height: 260 });
+    await page.evaluate(() => window.GameUpgrades.openPreferences());
+    await largeText.check();
+    await button('Close', preferences).click();
+    await openBag.click();
+    assert.ok(await nameSize() > standardNameSize, 'the reading setting increases field item text');
+    const calciumUse = button('Use', calcium);
+    await calciumUse.scrollIntoViewIfNeeded();
+    assert.equal(await calciumUse.evaluate(el => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return height >= 44 && [y + 2, y + height - 2].every(edge =>
+            el.contains(document.elementFromPoint(x + width / 2, edge)));
+    }), true, 'short landscape leaves the full action clear of the pocket tabs and footer');
+    await bagClose.click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => window.GameUpgrades.openPreferences());
+    await largeText.uncheck();
+    await button('Close', preferences).click();
+    await openBag.click();
     assert.equal(await calcium.locator('.eff').isVisible(), false);
     await calcium.locator('summary').press('Enter');
     assert.match(await calcium.innerText(), /Sp\. Atk IV by 3 \(cap 31\)\./);
@@ -96,7 +124,7 @@ try {
     assert.equal((await saved()).inventory.protein, undefined);
     await button('Sell 250G', bag.locator('.story-bag-item').filter({ hasText: 'Poké Ball' })).click();
     await button('Close', bag).click();
-    await button('Bag (2 types)').waitFor();
+    assert.equal(await tools.getByRole('button', { name: 'Bag', exact: true }).evaluate(el => el === document.activeElement), true);
 
     await offer.click();
     assert.match(await offer.innerText(), /Talk to Mine Foreman/);
@@ -129,7 +157,7 @@ try {
     await setCheckpoint(4, true);
     await reloadToStoryMenu();
     await continueRun();
-    await button('Bag (2 types)').waitFor();
+    await tools.getByRole('button', { name: 'Bag', exact: true }).waitFor();
     await offer.click();
     await button(/Take the job/, scene).click();
     await button('Continue →', scene).click();
@@ -152,7 +180,8 @@ try {
     // Seed only the acquired rewards. The real Bag owns every action below.
     await page.evaluate(() => {
         const run = window.StoryMode.state;
-        Object.assign(run.inventory, { expShareVoucher: 1, evResetCharm: 1, heartScale: 1 });
+        for (const item of window.STONE_SHOP_ITEMS) run.inventory[item.id] = 1;
+        Object.assign(run.inventory, { expShareVoucher: 1, evResetCharm: 1, heartScale: 1, protein: 3, rareCandy: 1 });
         run.team[0].build.evs = { atk: 48 };
         run.scenesShown['tutorial-first-move-tutor'] = true;
         window.StoryMode.upgrades.save();
@@ -174,12 +203,46 @@ try {
     await button('Cancel', confirm).click();
     assert.equal((await saved()).team[0].build.evs.atk, 48);
     assert.equal((await saved()).inventory.evResetCharm, 1);
-    await button(/Eevee.*48\/510 EV/, bag).press('Enter');
+    const resetTarget = button(/Eevee.*48\/510 EV/, bag);
+    assert.equal(await resetTarget.evaluate(node => node === document.activeElement), true);
+    await resetTarget.press('Enter');
     await button('OK', confirm).click();
     assert.equal((await saved()).team[0].build.evs.atk, 0);
     assert.equal((await saved()).inventory.evResetCharm, undefined);
 
+    const proteinSale = bag.locator('[data-bag-item="protein"] [data-bag-sell]');
+    const beforeSale = await saved();
+    await proteinSale.press('Enter');
+    assert.equal(await proteinSale.evaluate(node => node === document.activeElement), true);
+    await page.keyboard.press('Enter');
+    assert.equal((await saved()).inventory.protein, 1);
+    assert.equal((await saved()).gold, beforeSale.gold + 300);
+    await page.keyboard.press('Enter');
+    assert.equal((await saved()).inventory.protein, undefined);
+    assert.equal(await page.locator(':focus').getAttribute('data-bag-filter'), 'all');
+
     await button('Key items', bag).click();
+    const candy = bag.locator('[data-bag-item="rareCandy"]');
+    const candyDetails = candy.locator('summary');
+    if (await candyDetails.isVisible()) await candyDetails.click();
+    assert.match(await candy.innerText(), /Covers one available evolution at the Evolution Tutor, including its required item/);
+    const stoneCatalog = await page.evaluate(() => window.STONE_SHOP_ITEMS.map(({ id, price }) => ({ id, price })));
+    assert.ok(stoneCatalog.length > 0);
+    for (const { id, price } of stoneCatalog) {
+        const item = bag.locator(`[data-bag-item="${id}"][data-bag-pocket="key"]`);
+        assert.equal(await item.isVisible(), true, id);
+        assert.match(await item.locator('[data-bag-sell]').innerText(), new RegExp(`${Math.floor(price / 2)}G`));
+        assert.equal(await button('Visit Evolution Tutor with this item', item).count(), 1);
+    }
+    const tradeItem = bag.locator('[data-bag-item="metalCoat"]');
+    assert.match(await tradeItem.innerText(), /Cable Link first/);
+    const tradeSale = tradeItem.locator('[data-bag-sell]');
+    const beforeTradeSale = await saved();
+    await tradeSale.click();
+    assert.equal((await saved()).gold, beforeTradeSale.gold + 250);
+    assert.equal((await saved()).inventory.metalCoat, undefined);
+    assert.equal(await button('Key items', bag).evaluate(node => node === document.activeElement), true);
+
     await button('Visit Move Tutor with this voucher', bag).press('Enter');
     const tutor = page.locator('#screen-story-tutor');
     await tutor.waitFor();
@@ -195,7 +258,7 @@ try {
     assert.equal((await saved()).inventory.heartScale, voucherUnits);
 
     assert.deepEqual(errors, []);
-    console.log('Passed city summary, keyboard training items, voucher return, and errands across reloads.');
+    console.log('Passed city summary, keyboard training and sales, evolution items, service return, and errands across reloads.');
 } catch (error) {
     console.error((await page.locator('body').ariaSnapshot()).slice(0, 6500));
     throw error;

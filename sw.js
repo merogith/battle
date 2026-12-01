@@ -15,9 +15,11 @@
  * code fresh even when ASSETS still holds an older battle.html. Cross-origin (Supabase/CDN) is
  * network-only. The manifest build sets CACHE_VERSION from the release contents.
  */
-const CACHE_VERSION = 'battle-v5-f93e1fe5458a';
-const SHELL_CACHE = `${CACHE_VERSION}-shell`;
-const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
+const CACHE_VERSION = 'battle-v5-f1f89a2a37cd';
+const APP_SCOPE = self.registration.scope;
+const CACHE_NAMESPACE = `battle:${encodeURIComponent(new URL(APP_SCOPE).pathname)}:`;
+const SHELL_CACHE = `${CACHE_NAMESPACE}${CACHE_VERSION}-shell`;
+const RUNTIME_CACHE = `${CACHE_NAMESPACE}${CACHE_VERSION}-runtime`;
 const ASSETS_CACHE = 'battle-assets';            // STABLE — not version-keyed
 const APPLIED_MANIFEST_KEY = '__OFFLINE_MANIFEST__';
 const OFFLINE_PROGRESS_KEY = '__OFFLINE_PROGRESS__';
@@ -28,6 +30,8 @@ const ASSET_BATCH_BYTES = 16 * 1024 * 1024;
 const ASSET_TRANSFER_IDLE_MS = 30000;
 const ASSET_WORK_SLICE_MS = 45000;
 const LAZY_CODE = new Set(['vendor/pkmn-dex-learnsets.min.js', 'vendor/tsparticles.slim.min.js']);
+const RUNTIME_MEDIA_LIMIT = 24 * 1024 * 1024;
+const RUNTIME_FILE_LIMIT = 2 * 1024 * 1024;
 
 // Files the app cannot boot without — precached so a cold offline launch works.
 const SHELL = [
@@ -51,8 +55,11 @@ const SHELL = [
   'story-activities.css',
   'vendor/anime.min.js',
   'vendor/pkmn-dex.min.js',
+  'fonts/press-start-2p.woff2',
   'sprites/placeholder.svg',
   'sprites/substitute.png',
+  'sprites/backgrounds/battle/landscape/bg_neutral.webp',
+  'sprites/backgrounds/battle/portrait/bg_neutral.webp',
   'icons/app-icon.svg',
   'competitive/index.html',
   'competitive/arena.css',
@@ -88,7 +95,7 @@ async function precacheShell(repair = false) {
   const core=manifest.files.filter(isCoreAsset);
   for(const required of SHELL.filter(u=>u!=='./'))if(!core.some(f=>f.u===required))throw new Error(`Core asset missing: ${required}`);
   const previousShells = (await caches.keys()).filter(name =>
-    name !== SHELL_CACHE && VERSIONED_CACHE.test(name) && name.endsWith('-shell')
+    name !== SHELL_CACHE && (isVersionedForScope(name) || VERSIONED_CACHE.test(name)) && name.endsWith('-shell')
   ).reverse();
   const cache=await caches.open(SHELL_CACHE);
   try {
@@ -139,17 +146,36 @@ self.addEventListener('install', (event) => {
   event.waitUntil(precacheShell());
 });
 
+function isVersionedForScope(name) {
+  return name.startsWith(CACHE_NAMESPACE) && VERSIONED_CACHE.test(name.slice(CACHE_NAMESPACE.length));
+}
+
+async function removeLegacyEntries(names) {
+  const currentPaths = new Set((await releaseFiles())?.keys());
+  for (const name of names.filter(key => VERSIONED_CACHE.test(key))) {
+    const cache = await caches.open(name);
+    const own = new Set(currentPaths);
+    if (name.endsWith('-shell')) {
+      const previous = await readAssetRecord(cache, 'offline-assets.json');
+      for (const file of previous?.files || []) own.add(file.u);
+      for (const path of [...SHELL, 'offline-assets.json', '']) own.add(path);
+    }
+    for (const request of await cache.keys()) {
+      const path = scopedKey(request);
+      if (path !== null && own.has(path.split('?')[0])) await cache.delete(request);
+    }
+  }
+}
+
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(
-        // Leave the stable download and other apps on this origin alone.
-        keys.filter((k) => k !== SHELL_CACHE && k !== RUNTIME_CACHE && k !== ASSETS_CACHE)
-          .filter((k) => VERSIONED_CACHE.test(k))
-          .map((k) => caches.delete(k))
-      ))
-      .then(() => self.clients.claim())
-  );
+  event.waitUntil((async () => {
+    const names = await caches.keys();
+    await Promise.all(names.filter(name => name !== SHELL_CACHE && name !== RUNTIME_CACHE && isVersionedForScope(name))
+      .map(name => caches.delete(name)));
+    // Legacy names were shared by all installs on the origin. Remove our URLs only.
+    try { await removeLegacyEntries(names); } catch (_) { /* A legacy cleanup failure can be retried. */ }
+    await self.clients.claim();
+  })());
 });
 
 async function matchCache(name, req) {
@@ -210,7 +236,7 @@ function activatePreparedUpdate(sourceId) {
 }
 
 async function cacheFirst(req, bundleKey = req) {
-  return await matchCache(SHELL_CACHE, bundleKey) || await matchInstalledAsset(bundleKey) || await matchCache(RUNTIME_CACHE, req);
+  return await matchCache(SHELL_CACHE, bundleKey) || await matchInstalledAsset(bundleKey) || await matchCache(RUNTIME_CACHE, bundleKey);
 }
 
 const PACK_FRAME_ARCHIVE = 'sprites/compact-frames.bin';
@@ -218,7 +244,7 @@ let compactFrames;
 let releaseAssetIndex;
 const legacyFileChecks = new Map();
 
-async function installedFile(path) {
+async function releaseFiles() {
   releaseAssetIndex ??= (async () => {
     const response = await matchCache(SHELL_CACHE, 'offline-assets.json');
     const manifest = await response?.json();
@@ -227,7 +253,11 @@ async function installedFile(path) {
   })().catch(() => null);
   const files = await releaseAssetIndex;
   if (!files) releaseAssetIndex = null;
-  return files?.get(path);
+  return files;
+}
+
+async function installedFile(path) {
+  return (await releaseFiles())?.get(path);
 }
 
 function offlineFileKey(file) {
@@ -302,7 +332,7 @@ async function compactSprite(path) {
   });
 }
 
-async function versionedLazyCode(path, request, event) {
+async function versionedLazyCode(path, request, event, epoch) {
   // A versioned runtime entry was verified by this worker before caching.
   const loaded = await matchCache(RUNTIME_CACHE, path);
   if (loaded) return loaded;
@@ -313,7 +343,7 @@ async function versionedLazyCode(path, request, event) {
     const downloaded = await matchOfflineFile(file);
     if (downloaded) return downloaded;
     const response = await verifyResponse(await fetch(request, { cache: 'reload' }), file);
-    event.waitUntil(cacheRuntimeResponse(path, response.clone()));
+    event.waitUntil(cacheRuntimeResponse(path, response.clone(), file, epoch));
     return response;
   } catch (_) {
     return new Response('This part of the game is unavailable. Connect to download it.', { status: 503 });
@@ -363,12 +393,13 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   // Cross-origin (Supabase, any CDN) → network only, never cached.
   if (url.origin !== self.location.origin) return;
-  const scopePath = new URL(self.registration.scope).pathname;
+  const scopePath = new URL(APP_SCOPE).pathname;
   if (!url.pathname.startsWith(scopePath)) return;
   const path = url.pathname.slice(scopePath.length);
+  const epoch = runtimeEpoch;
 
   if (LAZY_CODE.has(path)) {
-    event.respondWith(versionedLazyCode(path, req, event));
+    event.respondWith(versionedLazyCode(path, req, event, epoch));
     return;
   }
 
@@ -401,24 +432,67 @@ self.addEventListener('fetch', (event) => {
       const partial = await cachedByteRange(hit, range);
       if (partial) return partial;
     }
-    const response = await fetch(req);
-    if (response.status === 200 && response.type === 'basic') {
-      event.waitUntil(cacheRuntimeResponse(req, response.clone()));
+    // An optional asset miss during a disconnect should reach the page's
+    // visual fallback as an HTTP result, even when fetch throws in the worker.
+    const response = await fetch(req).catch(() => new Response(null, { status: 503 }));
+    if (response.status === 200 && response.type === 'basic' && !req.headers.get('Range')
+        && (!url.search || bundleKey === path)) {
+      const file = await installedFile(path);
+      if (file && file.b <= RUNTIME_FILE_LIMIT && !isCoreAsset(file)) {
+        event.waitUntil(cacheRuntimeResponse(file.u, response.clone(), file, epoch));
+      }
     }
     return response;
   })());
 });
 
-async function cacheRuntimeResponse(request, response) {
-  try {
-    const runtime = await caches.open(RUNTIME_CACHE);
-    await runtime.put(request, response);
-    const entries = await runtime.keys();
-    const evictable = entries.filter(entry => !LAZY_CODE.has(relUrl(entry.url)));
-    for (const oldest of evictable.slice(0, Math.max(0, entries.length - 200))) {
-      await runtime.delete(oldest);
-    }
-  } catch (_) { /* A full or unavailable cache should not break online play. */ }
+let runtimeEpoch = 0;
+let runtimeOperations = Promise.resolve();
+let runtimeSizes = null;
+
+function queueRuntime(operation) {
+  const next = runtimeOperations.then(operation);
+  runtimeOperations = next.catch(() => {});
+  return next;
+}
+
+function cacheRuntimeResponse(path, response, file, epoch) {
+  return queueRuntime(async () => {
+    try {
+      if (epoch !== runtimeEpoch) return;
+      const runtime = await caches.open(RUNTIME_CACHE);
+      if (!LAZY_CODE.has(path)) {
+        await verifyResponse(response, file);
+        if (!runtimeSizes) {
+          const known = await releaseFiles();
+          const entries = (await runtime.keys()).map(scopedKey).filter(path => known?.has(path) && !LAZY_CODE.has(path));
+          runtimeSizes = new Map(entries.map(path => [path, known.get(path).b]));
+        }
+        let bytes = file.b;
+        for (const [url, size] of runtimeSizes) if (url !== path) bytes += size;
+        for (const [oldest, size] of runtimeSizes) {
+          if (bytes <= RUNTIME_MEDIA_LIMIT && runtimeSizes.size < 120) break;
+          if (oldest === path) continue;
+          await runtime.delete(oldest);
+          runtimeSizes.delete(oldest);
+          bytes -= size;
+        }
+      }
+      await runtime.put(path, response);
+      if (runtimeSizes && !LAZY_CODE.has(path)) {
+        runtimeSizes.delete(path);
+        runtimeSizes.set(path, file.b);
+      }
+    } catch (_) { /* A full or unavailable cache should not break online play. */ }
+  });
+}
+
+function clearRuntimeCache() {
+  runtimeEpoch++;
+  return queueRuntime(async () => {
+    await caches.delete(RUNTIME_CACHE);
+    runtimeSizes = null;
+  });
 }
 
 // ── Differential offline sync ────────────────────────────────────────────────────────────────
@@ -440,10 +514,12 @@ function computeSyncPlan(newFiles, oldHashMap, presentSet) {
   return { toFetch, toRemove: [...remove], bytes };
 }
 
+function scopedKey(request) {
+  return request.url.startsWith(APP_SCOPE) ? request.url.slice(APP_SCOPE.length) : null;
+}
+
 function relUrl(absUrl) {
-  const scope = self.registration.scope;
-  if (absUrl.startsWith(scope)) return absUrl.slice(scope.length);
-  try { return new URL(absUrl).pathname.replace(/^\//, ''); } catch (e) { return absUrl; }
+  return scopedKey({ url: absUrl }) || '';
 }
 
 async function readAssetRecord(cache, key) {
@@ -452,12 +528,18 @@ async function readAssetRecord(cache, key) {
   try { return await r.json(); } catch (_) { return null; }
 }
 
-async function presentAssetKeys(cache) {
+async function ownAssetPaths(...lists) {
+  const paths = new Set((await releaseFiles())?.keys());
+  for (const list of lists) for (const file of list || []) paths.add(file.u);
+  return paths;
+}
+
+async function presentAssetKeys(cache, ownedPaths) {
   const keys = await cache.keys();
   const set = new Set();
   for (const req of keys) {
-    const u = relUrl(req.url);
-    if (u !== APPLIED_MANIFEST_KEY && u !== OFFLINE_PROGRESS_KEY) set.add(u);
+    const u = scopedKey(req);
+    if (u !== null && ownedPaths.has(u.split(ASSET_HASH_QUERY)[0])) set.add(u);
   }
   return set;
 }
@@ -500,12 +582,17 @@ self.addEventListener('message', (event) => {
     reply({ type: 'PAUSE_RESULT', batchId: msg.batchId, job: offlineJob });
   } else if (msg.type === 'CLEAR_CACHE') {
     event.waitUntil(clearAssets(msg, reply, event.source?.id));
+  } else if (msg.type === 'CLEAR_RUNTIME_CACHE') {
+    event.waitUntil(clearRuntimeCache().then(
+      () => reply({ type: 'RUNTIME_CACHE_CLEARED', batchId: msg.batchId }),
+      () => reply({ type: 'RUNTIME_CACHE_CLEARED', batchId: msg.batchId, failed: true }),
+    ));
   } else if (msg.type === 'CACHE_STATE') {
     event.waitUntil((async () => {
       const cache = await caches.open(ASSETS_CACHE);
-      const present = await presentAssetKeys(cache);
       const record = await readAssetRecord(cache, APPLIED_MANIFEST_KEY);
       const files = Array.isArray(record?.files) ? record.files : [];
+      const present = await presentAssetKeys(cache, await ownAssetPaths(files));
       const available = await availableAssetFiles(files, present);
       let shellReady = !record?.release;
       if (!shellReady) {
@@ -539,8 +626,19 @@ async function clearAssets(msg, reply, sourceId) {
     return;
   }
   assetMutationInProgress = true;
+  const heartbeat = setInterval(() => reply({ type: 'SYNC_PROGRESS', batchId: msg.batchId }), 2000);
   try {
-    await Promise.all([caches.delete(ASSETS_CACHE), caches.delete(RUNTIME_CACHE)]);
+    const cache = await caches.open(ASSETS_CACHE);
+    const applied = await readAssetRecord(cache, APPLIED_MANIFEST_KEY);
+    const partial = await readAssetRecord(cache, OFFLINE_PROGRESS_KEY);
+    const present = await presentAssetKeys(cache, await ownAssetPaths(applied?.files, partial?.files));
+    const keys = [...present];
+    for (let index = 0; index < keys.length; index += ASSET_BATCH_SIZE) {
+      await Promise.all(keys.slice(index, index + ASSET_BATCH_SIZE).map(key => cache.delete(key)));
+    }
+    await cache.delete(APPLIED_MANIFEST_KEY);
+    await cache.delete(OFFLINE_PROGRESS_KEY);
+    await clearRuntimeCache();
     compactFrames = null;
     legacyFileChecks.clear();
     offlineJob = null;
@@ -549,6 +647,7 @@ async function clearAssets(msg, reply, sourceId) {
   } catch (_) {
     reply({ type: 'CACHE_CLEARED', batchId: msg.batchId, failed: true });
   } finally {
+    clearInterval(heartbeat);
     assetMutationInProgress = false;
   }
 }
@@ -625,9 +724,10 @@ async function syncAssets(msg, reply) {
     const cache = await caches.open(ASSETS_CACHE);
     const appliedRecord = await readAssetRecord(cache, APPLIED_MANIFEST_KEY);
     const partialRecord = await readAssetRecord(cache, OFFLINE_PROGRESS_KEY);
-    const present = await presentAssetKeys(cache);
     const packFiles = msg.manifest.files.filter(file => !file.p || file.p === profile);
     const files = packFiles.filter(file => !isCoreAsset(file) && file.u !== 'sw.js');
+    const paths = await ownAssetPaths(msg.manifest.files, appliedRecord?.files, partialRecord?.files);
+    const present = await presentAssetKeys(cache, paths);
     if (profile === 'compact' && !files.some(file => file.u === PACK_FRAME_ARCHIVE)) throw new Error('Compact sprite archive is missing');
     const available = await availableAssetFiles(files, present);
     clearInterval(checking);

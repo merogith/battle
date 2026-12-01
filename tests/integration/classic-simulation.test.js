@@ -123,6 +123,24 @@ test('carried bench KO is not counted as a playable Pokémon or a replacement', 
   assert.equal(result.requests.p1.phase, 'ended');
 });
 
+test('attempting a switch into a hidden trap reveals the restriction without spending the turn', () => {
+  const session = new ClassicSimulation({
+    seed: 14,
+    playerParty: [built('Skarmory', ['Splash']), built('Pikachu', ['Splash'])],
+    foeParty: [built('Magnezone', ['Splash'], { ability: 'Magnet Pull' })],
+  });
+  assert.deepEqual(session.view().requests.p1.switches, [1]);
+  session.choose('p2', moves(0));
+  assert.throws(() => session.choose('p1', switches(1)), /active Pokémon is trapped/);
+  const revealed = session.view();
+  assert.equal(revealed.turn, 1);
+  assert.equal(revealed.requests.p1.trapped, true);
+  assert.deepEqual(revealed.requests.p1.switches, []);
+  assert.equal(revealed.requests.p2.phase, 'wait');
+  assert.equal(revealed.player[0].moves[0].pp, 10);
+  assert.equal(session.choose('p1', moves(0)).turn, 2);
+});
+
 test('disabled form settings are respected even for builds retained from a different run', () => {
   const playerParty = [built('Charizard', ['Flamethrower'], { item: 'Charizardite X', buildData: { gimmick: 'MEGA', teraType: 'Water' } })];
   const foeParty = [built('Blissey', ['Splash'], { buildData: { gimmick: 'DYNAMAX' } })];

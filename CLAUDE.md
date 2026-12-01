@@ -83,7 +83,7 @@ is the source of truth; feature branches are short-lived and should be deleted a
 - **Data-driven over code-driven**: dialogue pools, type chart, ball multipliers, UI strings → JSON under `data/`. Mechanics & curves stay in code.
 - **Sustainable**: every refactor leaves behind a deterministic test (jsdom harness via `tests/helpers/load-engine.js`), so the next AI session can't silently regress it.
 - **Helpers over duplicated logic**: the "vibecode" pattern of re-inlining a 3-line block 25 times is what we are trying to undo.
-- **Use seeded RNG (`storyRngNext`) everywhere user-visible**, never bare `Math.random()`. Deterministic replays are part of the product.
+- **Pass the Story RNG explicitly to gameplay that consumes a roll.** Shared presets and Quick Battle stay independent of Story's cursor. Visual and audio effects use their own randomness. See `docs/ENGINEERING.md` for the stream and replay contract.
 - **Sloppy-mode hazard**: `battle.html` has no `'use strict'`. Bare reassignment to an undeclared identifier silently creates a window global — it does NOT update an already-declared `let`/`const` in scope. When loader code populates a module-level placeholder, always: (a) declare the `let`/`const` with `{}`/`[]` defaults near the consumer's enclosing scope, (b) mutate via `Object.assign(X, fetched)` or `X.push(...fetched)`, NEVER `X = fetched`, (c) optionally mirror to `window.X = X` at declaration for cross-script readers. The early-let block above `loadGameData()` is the canonical pattern.
 
 ## Audit infrastructure

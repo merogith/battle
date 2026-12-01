@@ -94,6 +94,8 @@ Slash commands (in Claude Code):
 
 Scripts (any shell):
 
+- [Engineering guide](docs/ENGINEERING.md) for runtime ownership, replay, storage and release steps.
+- `node scripts/debug/symbol-index.mjs --lookup <symbol>` — find code in the current checkout.
 - `npm run debug:anchors` — regenerate the symbol index and `agent-state/ANCHOR_INDEX.md`.
 - `npm run debug:data` — cross-validate `data/*.json`.
 - `npm run debug:spec-drift` — check `STORY_MODE_FLOW.md` and other specs vs current code.

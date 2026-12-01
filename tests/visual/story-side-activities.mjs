@@ -244,6 +244,101 @@ try {
     }
   }, 'no-preference');
 
+  await caseRun('casino-credit', { width: 320, height: 568 }, async page => {
+    const casino = action(page, 'casino');
+    await checkpoint(page, 5, { badges: 4, gold: 0, inventory: {} });
+    for (const table of [
+      { tab: 'flip', game: 'flip', button: 'flip-go', seed: 123456789, goldAfter: 550 },
+      { tab: 'slots', game: 'slots', button: 'slots-spin', seed: 6413, goldAfter: 450 },
+      { tab: 'roulette', game: 'roul', button: 'roul-spin', seed: 1, goldAfter: 450 },
+    ]) {
+      // The first table receives the chip from the real welcome tutorial. The
+      // next tables start from the same funded-at-zero state in the same town.
+      if (table.tab !== 'flip') await checkpoint(page, 5, { gold: 0, badges: 4, inventory: { casinoChip500: 1 } });
+      await advance(page, casino);
+      await casino.click();
+      const tab = page.locator(`#story-casino-tab-${table.tab}`);
+      await advance(page, tab);
+      await tab.click();
+      const credit = page.locator('#story-casino-chip-credit');
+      await credit.waitFor();
+      const outcome = page.locator(`#story-casino-${table.game}-result`);
+      const spin = page.locator(`#story-casino-${table.button}`);
+      const balance = () => live(page, 'gold', 'inventory', 'casinoStats', '_strngState');
+      if (table.tab === 'flip') {
+        const before = await balance();
+        await page.evaluate(() => {
+          document.getElementById('story-casino-flip-bet').value = '0';
+          return window.StoryMode.casinoFlipSpin();
+        });
+        assert.match(await outcome.innerText(), /Bet at least 50G/);
+        assert.deepEqual(await balance(), before, 'an invalid bet leaves the chip unspent');
+        await page.locator('#story-casino-flip-bet').fill('50');
+      } else if (table.tab === 'roulette') {
+        await page.locator('#story-casino-roul-board button').first().click();
+        assert.equal(await page.locator('#story-casino-roul-staked').innerText(), '50G');
+      }
+      assert.equal(await spin.isEnabled(), true, 'the chip makes the first wager affordable');
+      await page.evaluate(seed => { window.StoryMode.state._strngState = seed; }, table.seed);
+      const before = await balance();
+      assert.equal(before.gold, 0);
+      assert.equal(before.inventory.casinoChip500, 1);
+      await denyStoryWrite(page, async () => {
+        await spin.click();
+        const alert = page.locator('#modal-game-alert');
+        assert.match(await alert.innerText(), /gold and items were restored/);
+        assert.deepEqual(await balance(), before, 'the denied wager rolls back the chip, RNG and result');
+        await alert.getByRole('button', { name: 'OK' }).click();
+      });
+      await spin.click();
+      await outcome.getByText(/Lucky Chip \+500G/).waitFor();
+      const after = await page.evaluate(() => JSON.parse(localStorage.getItem('pbs_story_save')));
+      assert.equal(after.gold, table.goldAfter);
+      assert.equal(after.inventory.casinoChip500 || 0, 0);
+      assert.equal(after.casinoStats[table.game].spins, (before.casinoStats[table.game]?.spins || 0) + 1);
+      assert.equal(await credit.isVisible(), false);
+      await record(page, `casino-${table.game}-chip-spent`, { gold: after.gold });
+    }
+  });
+
+  await caseRun('casino-streak', { width: 390, height: 844 }, async page => {
+    await checkpoint(page, 5, { badges: 4, gold: 5000 });
+    const casino = action(page, 'casino');
+    const flip = page.locator('#story-casino-flip-go');
+    const streak = page.locator('#story-casino-flip-streak');
+    const openFlip = async () => {
+      await advance(page, casino);
+      await casino.click();
+      await advance(page, flip);
+    };
+    const flipAtSeed = async (seed, side) => {
+      await page.locator(`#story-casino-flip-pick-${side}`).click();
+      await page.evaluate(value => { window.StoryMode.state._strngState = value; }, seed);
+      await flip.click();
+    };
+    await openFlip();
+    await flipAtSeed(123456789, 'heads');
+    await streak.getByText('1 win on heads').waitFor();
+    await advance(page, flip);
+    await flipAtSeed(123456789, 'heads');
+    await streak.getByText('2 wins on heads').waitFor();
+    await reloadAndContinue(page);
+    await openFlip();
+    assert.match(await streak.innerText(), /2 wins on heads/);
+    await flipAtSeed(123456789, 'heads');
+    await streak.getByText('3 in a row — prizes upgraded!').waitFor();
+    assert.equal((await live(page, 'casinoStats')).casinoStats.flip.longestStreak, 3);
+    await record(page, 'casino-flip-streak-resumed');
+    await advance(page, flip);
+    await flipAtSeed(123456789, 'tails');
+    await streak.getByText('1 win on tails').waitFor();
+    await advance(page, flip);
+    await page.evaluate(() => { window.storyRngNext = () => 0.95; });
+    await flip.click();
+    await streak.waitFor({ state: 'hidden' });
+    assert.equal((await live(page, 'casinoFlipStreak')).casinoFlipStreak, null);
+  });
+
   await caseRun('daycare', { width: 390, height: 844 }, async page => {
     const daycare = action(page, 'daycare');
     const scene = page.locator('#story-daycare-scene');

@@ -5,6 +5,7 @@
 //
 //   node tests/playtest-daycare-pits.mjs
 //
+import { setImmediate as nextTick } from 'node:timers/promises';
 import { loadEngine } from './helpers/load-engine.js';
 
 const eng = await loadEngine();
@@ -12,6 +13,15 @@ const { window } = eng;
 const SM = window.StoryMode;
 const sm = SM.state;
 const doc = window.document;
+const storage = new Map();
+Object.defineProperty(window, 'localStorage', {
+  configurable: true,
+  value: {
+    getItem: key => storage.get(key) ?? null,
+    setItem: (key, value) => storage.set(key, String(value)),
+    removeItem: key => storage.delete(key),
+  },
+});
 
 window.confirm = () => true;          // forfeit confirm → yes
 window.alert = () => {};
@@ -21,7 +31,7 @@ window.showToast = () => {};
 
 const $ = (id) => doc.getElementById(id);
 const flush = (ms = 360) => new Promise(r => setTimeout(r, ms));
-const OVERLAYS = ['story-pits-overlay','story-pits-defeat-overlay','story-daycare-overlay',
+const OVERLAYS = ['story-pits-overlay','story-pits-draft-overlay','story-pits-defeat-overlay','story-daycare-overlay',
   'story-daycare-scene','story-daycare-secret','story-daycare-idle','story-hatch-scene',
   'story-pits-win','story-pits-result','story-scene-overlay'];
 const clearOverlays = () => OVERLAYS.forEach(id => { const e = $(id); if (e) e.remove(); });
@@ -59,6 +69,8 @@ function fresh(badges, { eggDone = false, unlocked = true, fightClub = false, ch
   sm.active = true; sm.badges = badges; sm.gold = 10000; sm.eventIndex = 38;
   sm.team = freshTeam(['Garchomp','Gengar','Lapras','Snorlax','Gardevoir','Tyranitar']);
   sm.pcBox = []; sm.flags = sm.flags || {};
+  sm.memorial = null;
+  sm.atCrucible = false;
   // Re-arm one-time tutorial scenes (the free-egg intro is per-run deduped via
   // sm.scenesShown) so each ACT starts clean.
   sm.scenesShown = {};
@@ -72,6 +84,15 @@ function fresh(badges, { eggDone = false, unlocked = true, fightClub = false, ch
     winsThisVisit:0, bestStreak:0, payoutGold:0,
     fightClubUnlocked: fightClub, secretRevealed: fightClub, storyClubDone: clubDone,
   };
+}
+function clearBracket() {
+  for (let round = 1; round <= 5; round++) {
+    SM.onBattleEnd(true, 'Fight Club win', '');
+    if (round < 5) $('pits-draft-go').click();
+  }
+}
+function arriveAt(city) {
+  sm.eventIndex = window.__storyTest.STORY_EVENTS_RAW.findIndex(row => row[1] === 'City' && row[2] === `City${city}`);
 }
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -101,6 +122,7 @@ clearOverlays();
 // ════ ACT 1 — the optional drop-off loop still works (full dark-comedy branch) ════
 act('ACT 1 — The Daycare Inn → drop off a partner, walk out with an egg (loop still intact)');
 fresh(1, { eggDone:false, freeEgg:true, fightClub:false });
+arriveAt(2);
 SM.enterDaycare();
 check('drop-off picker renders at <6 badges with egg event pending', !!$('story-daycare-overlay'));
 beat('Matron / the deal / the poster (drop-off picker)', '#story-daycare-overlay');
@@ -108,6 +130,9 @@ const snorlaxId = sm.team[3].id;
 const dropBtn = $('story-daycare-overlay').querySelector(`[data-daycare-drop="${snorlaxId}"]`);
 check('Snorlax has an enabled Drop Off button', !!dropBtn && !dropBtn.disabled);
 dropBtn.click();
+check('trade confirmation names Snorlax and the permanent cost', /Snorlax.*permanently/.test(vis('modal-game-confirm-text')));
+window._gameConfirmResult(true);
+await nextTick();
 check('drop-off dialogue scene opens', !!$('story-daycare-scene'));
 beat('Beat 1 — you hand Snorlax over, get an egg', '#story-daycare-scene');
 $('story-daycare-scene').querySelector('[data-scene-cont]').click();      // → beat 2
@@ -119,7 +144,7 @@ beat('q2 — "Island work. Private clientele… a plane, bald man, Persian…"',
 $('story-daycare-scene').querySelector('[data-scene-opt="0"]').click();   // "I'd like Snorlax back" → q3
 beat('q3 — the smile stops meaning anything. "No." (the floorboards)', '#story-daycare-scene');
 $('story-daycare-scene').querySelector('[data-scene-opt="0"]').click();   // "(take the egg and go)" → end
-beat('end — "It\'ll hatch after your seventh badge."', '#story-daycare-scene');
+beat('end — the Matron explains when it will hatch', '#story-daycare-scene');
 $('story-daycare-scene').querySelector('[data-scene-cont]').click();      // close
 const eggs1 = [...sm.team, ...sm.pcBox].filter(s => s && s.isEgg);
 check('exactly one egg slot now exists', eggs1.length === 1);
@@ -127,22 +152,19 @@ check('the egg has a locked hatch species', !!(eggs1[0] && eggs1[0].eggSpecies))
 check('Snorlax did NOT come back (gone for good)', ![...sm.team, ...sm.pcBox].some(s => s && !s.isEgg && s.name === 'Snorlax'));
 check('team slot count unchanged (parent out, egg in)', sm.team.length === 6);
 
-// ════ ACT 2 — carry the egg to Gym 7, it hatches in place on city return ════
-act('ACT 2 — Carry the egg → it will NOT hatch early, hatches at Gym 7');
+// ════ ACT 2 — carry the egg through two town arrivals ════
+act('ACT 2 — Carry the egg to the next two towns');
 const eggId = eggs1[0].id;
-sm.badges = 6;
-check('at 6 badges the egg has not hatched', (await SM._hatchEligibleEggs()).length === 0 && sm.team.some(s => s.id === eggId && s.isEgg));
+arriveAt(3);
+check('after one town the egg has not hatched', (await SM._hatchEligibleEggs()).length === 0 && sm.team.some(s => s.id === eggId && s.isEgg));
 check('egg is not counted as a fighter', SM._countFighters() === 5); // 5 real mons + 1 egg
-sm.badges = 7;
-// In the real game this fires automatically on the next city return:
-//   renderCityActions → _pitsReleaseBondedOnCityReturn → _storyHatchEligibleEggs  (battle.html:36017)
-// (enterCity's full hub render won't complete headlessly, so we call the same hatch fn the hook calls.)
+arriveAt(4);
+sm.badges = 5; // Keep the hatchling in Party during the fixture, which already has five fighters.
 const hatchedNames = await SM._hatchEligibleEggs();
-check('egg hatches at Gym 7', hatchedNames.length === 1);
+check('the egg hatches after two town arrivals', hatchedNames.length === 1);
 const hatchedSlot = [...sm.team, ...sm.pcBox].find(s => s && s.id === eggId);
 check('the egg slot is now a real (non-egg) Pokémon', !!hatchedSlot && !hatchedSlot.isEgg && !!hatchedSlot.build);
-beat('Gym 7 — hatch reveal (auto-fires on city return; copy from source)',
-  `The egg shudders, cracks, goes still — and a ${hatchedNames[0] || '<hatchling>'} blinks up at you. It shares the typing of the partner you left at the Inn. It will never ask where they went. You still might.`);
+beat('Hatch result', hatchedNames[0] || '<missing hatchling>');
 
 // ════ ACT 3 — the matron's secret unlocks the Fight Club (full branch) ════
 act('ACT 3 — Six badges: the matron lets you in on the secret');
@@ -180,15 +202,16 @@ check('the house counter-picks exactly three', sm.pits._enemyRoster[0].picked.le
 beat('Round-1 draft reveal — the house\'s six + its counter-picked three', '#story-pits-draft-overlay');
 $('story-pits-draft-overlay').querySelector('#pits-draft-go').click();   // send the trio in
 check('marked in-battle after sending them in', sm.pits._inBattle === true);
-for (let i = 0; i < 5; i++) SM.onBattleEnd(true, 'Fight Club win', '');   // resolve fires synchronously on the 5th
+clearBracket();
 check('in-battle cleared after 5 wins', sm.pits._inBattle === false);
 check('gold paid out', sm.gold > goldBefore);
-check('every team member got +10 to every stat', sm.team.every(s => ['hp','atk','def','spa','spd','spe'].every(k => s.build.bonus[k] === 10)));
+check('every party member got +10 bonus IVs per stat', sm.team.every(s => ['hp','atk','def','spa','spd','spe'].every(k => s.build.bonus[k] === 10)));
 check('NO mons released — you keep all six', sm.team.length === 6);
 check('story club marked done', sm.pits.storyClubDone === true);
 check('one-time: story club no longer available', SM._pitsStoryAvailable() === false);
 await flush(330);
 beat('WIN result — the boost + the single dark line', '#story-pits-win');
+check('the receipt identifies the recipient and bonus units', /whole party.*bonus IVs/.test(vis('story-pits-win')));
 
 // ════ ACT 5 — lose, then CRAWL HOME: all three fighters die ════
 act('ACT 5 — Lose a fight → Crawl Home → all three bracket fighters die');
@@ -204,10 +227,14 @@ await flush(360);
 check('defeat overlay renders on a loss', !!$('story-pits-defeat-overlay'));
 beat('Defeat overlay — Step back in (free) vs Crawl home (death)', '#story-pits-defeat-overlay');
 $('story-pits-defeat-overlay').querySelector('#pits-defeat-forfeit').click();
+window._gameConfirmResult(true);
+await nextTick();
 check('all three bracket fighters died (total -3)', (sm.team.length + sm.pcBox.length) === totalBefore5 - 3);
 check('none of the three survive anywhere', ![...sm.team, ...sm.pcBox].some(s => ids5.includes(s.id)));
 check('a forfeit does NOT consume the one-time club', sm.pits.storyClubDone === false);
 beat('Forfeit toast', lastAlert || '(none)');
+SM.openCollection('memorial');
+check('Memorial includes the three fallen fighters', ['Garchomp', 'Gengar', 'Lapras'].every(name => vis('screen-collection').includes(name)));
 
 // ════ ACT 6 — lose, then STEP BACK IN: free retry, nobody dies ════
 act('ACT 6 — Lose a fight → Step Back In → free retry, no deaths');
@@ -241,7 +268,7 @@ const picks7 = [sm.team[0].id, sm.team[1].id, sm.team[2].id];
 for (const id of picks7) $('story-pits-overlay').querySelector(`[data-pits-pick="${id}"]`).click();
 $('story-pits-overlay').querySelector('#pits-start-btn').click();
 $('story-pits-draft-overlay').querySelector('#pits-draft-go').click();   // send the trio in
-for (let i = 0; i < 5; i++) SM.onBattleEnd(true, 'Fight Club win', '');
+clearBracket();
 check('endgame win pays gold', sm.gold > goldBefore7);
 check('endgame win grants NO permanent +1', sm.team.every((s, i) => ['hp','atk','def','spa','spd','spe'].every(k => (s.build.bonus[k]|0) === (bonusBefore7[i][k]|0))));
 check('endgame club stays open (repeatable)', SM._pitsIsEndgame() === true);

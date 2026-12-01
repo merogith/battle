@@ -8,7 +8,7 @@
 //   • Egg: occupies a party/PC slot, never battles, hatches on a later city arrival.
 //   • Fight Club (story, one-time): requires a full stable of 6 fighters; lock a
 //     trio of 3, then a 5-round 3v3 gauntlet — each round the house fields six and
-//     counter-picks its best three vs your trio. A full sweep gives +2 ALL stats
+//     counter-picks its best three vs your trio. A full sweep gives +2 bonus IVs per stat
 //     per round won (clamp +10) to the whole team, keeps everyone (NO release),
 //     and closes the club. Lose+forfeit kills all three bracket fighters.
 //   • Fight Club (endgame, post-Champion): gold only, no stat bonus, repeatable.
@@ -145,6 +145,7 @@ test('Daycare names the permanent trade and only exchanges the partner after con
   assert.ok(btn, 'a droppable mon has a drop button');
   btn.click();
   assert.match($('modal-game-confirm-text').textContent, /Snorlax.*permanently/);
+  assert.match($('modal-game-confirm-text').textContent, /share a type/);
   assert.ok(sm.team.some(slot => slot.id === snorlaxId));
   window._gameConfirmResult(false);
   await setImmediate();
@@ -161,6 +162,35 @@ test('Daycare names the permanent trade and only exchanges the partner after con
   assert.ok(eggs[0].eggSpecies, 'egg has a locked hatch species');
   const snorlaxStillHere = [...sm.team, ...sm.pcBox].some(s => s && !s.isEgg && s.name === 'Snorlax');
   assert.equal(snorlaxStillHere, false, 'the dropped-off Snorlax does NOT come back');
+});
+
+test('a restricted Daycare pool discloses its fallback before consuming a partner or RNG', async () => {
+  setupStory();
+  const settings = sm.settings;
+  sm.settings = { ...settings, enabledGens: [1] };
+  sm.team = freshTeam(['Venusaur', 'Pikachu']);
+  const partner = sm.team[0];
+  SM.enterDaycare();
+  const trade = $('story-daycare-overlay').querySelector('[data-daycare-drop]');
+  const rng = sm._strngState;
+  try {
+    trade.click();
+    assert.match($('modal-game-confirm-text').textContent, /Grade 1 and have different types/);
+    window._gameConfirmResult(false);
+    await setImmediate();
+    assert.equal(sm._strngState, rng);
+    assert.equal(sm.team[0], partner);
+
+    trade.click();
+    window._gameConfirmResult(true);
+    await setImmediate();
+    const egg = sm.team.find(slot => slot.isEgg);
+    assert.ok(egg);
+    assert.ok(['Articuno', 'Zapdos', 'Moltres', 'Dragonite', 'Mewtwo', 'Mew'].includes(egg.eggSpecies));
+    assert.notEqual(sm._strngState, rng);
+  } finally {
+    sm.settings = settings;
+  }
 });
 
 test('Daycare drop-off is one-time', () => {
@@ -284,6 +314,12 @@ test('Fight Club story win: 5-round 3v3 sweep grants +10 all stats, gold, NO rel
   assert.ok(start && !start.disabled, 'start enabled after 3 picks');
   start.click();
   assert.equal(sm.pits._enemyRoster.length, 5, 'rolled a 5-round gauntlet');
+  for (const round of sm.pits._enemyRoster) {
+    for (const { name, build } of round.six) {
+      assert.ok(!build._format || window.__storyTest.storyReferenceSetWeight(build) > 0, `${name} uses a compatible singles reference`);
+      assert.equal(new Set(build.m).size, build.m.length, `${name} has distinct usable move slots`);
+    }
+  }
   // The active matchup is visible and the rest of the six remain available on request.
   const draft = $('story-pits-draft-overlay');
   assert.ok(draft, 'round-1 draft reveal renders');

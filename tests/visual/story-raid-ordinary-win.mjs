@@ -71,7 +71,7 @@ try {
   await page.waitForFunction(() => state.battleEngine === 'showdown' && !state.isLocked);
   const screen = page.locator('#screen-battle[data-battle-engine="showdown"]');
   const fight = screen.locator('#command-menu [data-cmd="fight"]');
-  const first = await page.evaluate(() => ({ boss: { hp: state.fActive.maxHp, moves: state.fActive.moves.map(move => move.name) },
+  const first = await page.evaluate(() => ({ boss: { hp: state.fActive.maxHp, moves: state.fActive.moves.map(move => move.name), item: state.fActive.item },
     party: state.playerParty.map(mon => {
       const base = window.__storyTest.baseStats[mon.name];
       return { name: mon.name, hp: mon.maxHp, stats: mon.stats, level: mon.level ?? 50 + (mon.buildData?.expShareLevels || 0),
@@ -79,6 +79,7 @@ try {
           ['atk', 'def', 'spa', 'spd', 'spe'].every(stat => mon.stats[stat] === base[stat] + 15) };
     }) }));
   assert.ok(first.party.every(mon => mon.matchesOrdinaryStats && mon.level === 50));
+  assert.ok(!first.boss.item || ['None', 'Leftovers', 'Assault Vest', 'Rocky Helmet', 'Sitrus Berry'].includes(first.boss.item));
   const steps = [];
   for (let attempt = 0; attempt < 45; attempt++) {
     const before = await page.evaluate(() => ({ over: state.isOver, turn: state.turnNumber, player: state.pActive.name,
@@ -113,8 +114,8 @@ try {
     foeHp: state.fActive.currentHp, party: state.playerParty.map(mon => [mon.name, mon.currentHp]),
     completedScene: !!window.StoryMode.state.storyEventsFired['extra.cubone.raid'] }));
   assert.equal(final.winner, 1, JSON.stringify({ stage, first, steps, final }));
-  assert.ok(steps.some(step => step.guard === 'Special' && step.category === 'Physical' && step.to < step.from),
-    `a Physical attack should connect during Grave Guard (${JSON.stringify(steps)})`);
+  assert.ok(steps.some(step => step.guard && step.category !== step.guard && step.to < step.from),
+    `the alternate attack category should damage the boss during Grave Guard (${JSON.stringify(steps)})`);
   assert.equal(final.foeHp, 0);
   await victory.waitFor({ timeout: 12000 });
   assert.ok(await page.evaluate(() => window.StoryMode.state.storyEventsFired['extra.cubone.raid']));

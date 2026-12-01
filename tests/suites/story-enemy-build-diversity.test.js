@@ -184,3 +184,21 @@ test('a polished late trainer matches offensive training to its actual attacks',
   assert.equal(team[0].build.n, 'Modest');
   assert.deepEqual({ ...team[0].build.evs }, { hp: 4, atk: 0, def: 0, spa: 252, spd: 0, spe: 252 });
 });
+
+test('the final tier repairs imported moves and keeps functioning singles combinations', async () => {
+  prime(812, 7);
+  const row = RAW.find(([, , event]) => event === 'Gym Leader 8');
+  const team = [
+    { name: 'Rotom-Fan', build: { a: 'Levitate', m: ['Overheat', 'Helping Hand', 'Sleep Talk', 'Sleep Talk'] } },
+    { name: 'Snorlax', build: { a: 'Thick Fat', m: ['Rest', 'Sleep Talk', 'Body Slam', 'Crunch'] } },
+  ];
+  await ST.storyGateFoeMovesByCity(team, row[0]);
+  const moves = team[0].build.m;
+  const legal = new Set((await ST.tutorFetchLearnsetMoveNames('Rotom-Fan')).all);
+  assert.equal(moves.length, 4);
+  assert.equal(new Set(moves).size, 4);
+  assert.ok(moves.every(move => legal.has(move)));
+  assert.ok(moves.some(move => ST.ensureMoveData(move).pow > 0));
+  assert.ok(!moves.some(move => ['Overheat', 'Helping Hand', 'Sleep Talk'].includes(move)));
+  assert.ok(team[1].build.m.includes('Rest') && team[1].build.m.includes('Sleep Talk'));
+});

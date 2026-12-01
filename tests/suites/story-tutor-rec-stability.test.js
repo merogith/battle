@@ -1,8 +1,5 @@
-// Recommendations must be STABLE — they show the ideal set and MARK the picks you
-// already run (✓ Equipped), instead of dropping the equipped pick and surfacing a
-// worse alternative. Before the fix the panel was a moving target: it hid your best
-// move/item and recommended the next-best; the moment you swapped to it, the panel
-// flipped to recommend the very move/item you just gave up.
+// A repeated visit should show the same useful changes. Already equipped moves
+// belong to the current set, so they should never be offered as paid lessons.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadEngine, openTutorMon } from '../helpers/load-engine.js';
@@ -28,25 +25,21 @@ async function moveRecRows(city, monName, build) {
     .map((r) => ({ move: r.getAttribute('data-card-value'), equipped: !!r.querySelector('.tx-rec-equipped'), inert: r.getAttribute('data-disabled') === '1' }));
 }
 
-test('move suggester is stable: the same ideal set regardless of what is equipped', async () => {
-  // Guru Garchomp. Same ideal set whether or not it already runs the picks.
-  const withIdeal = await moveRecRows(6, 'Garchomp', { m: ['Earthquake', 'Swords Dance'], n: 'Jolly', a: 'Rough Skin' });
-  const withoutIdeal = await moveRecRows(6, 'Garchomp', { m: ['Dragon Claw'], n: 'Jolly', a: 'Rough Skin' });
-  assert.ok(withIdeal.length >= 3, 'panel renders the suggestion rows');
-  assert.deepEqual(withIdeal.map((r) => r.move), withoutIdeal.map((r) => r.move),
-    'the suggested set is identical regardless of equipped moves (no moving target)');
+test('the same partner and budget get the same suggestions on repeat visits', async () => {
+  const visit = () => moveRecRows(6, 'Garchomp', { m: ['Earthquake', 'Swords Dance'], n: 'Jolly', a: 'Rough Skin' });
+  const first = await visit();
+  assert.ok(first.length > 0, 'there are suggestions for the open slots');
+  assert.deepEqual(await visit(), first);
 });
 
-test('equipped moves are SHOWN and marked ✓, not hidden', async () => {
-  const rows = await moveRecRows(6, 'Garchomp', { m: ['Earthquake', 'Swords Dance'], n: 'Jolly', a: 'Rough Skin' });
-  const eq = rows.find((r) => r.move === 'Earthquake');
-  const sd = rows.find((r) => r.move === 'Swords Dance');
-  assert.ok(eq, 'the equipped Earthquake still appears in the suggestion (not dropped)');
-  assert.equal(eq.equipped, true, 'Earthquake is marked ✓ Equipped');
-  assert.equal(eq.inert, true, 'an equipped suggestion is inert (you already have it)');
-  assert.ok(sd && sd.equipped, 'Swords Dance is also marked equipped');
-  // The moves the player does NOT yet run are still tappable to add.
-  assert.ok(rows.some((r) => !r.equipped && !r.inert), 'not-yet-run picks remain tappable');
+test('strong equipped moves stay in the kit and taught upgrades are not offered again', async () => {
+  const build = { m: ['Earthquake', 'Swords Dance'], n: 'Jolly', a: 'Rough Skin' };
+  const rows = await moveRecRows(6, 'Garchomp', build);
+  assert.ok(rows.length && rows.every(row => !row.inert && !build.m.includes(row.move)));
+  assert.ok(ST.txBuildApplySetPlan(0).steps.every(step => !build.m.includes(step.replaces)));
+  const next = rows[0].move;
+  const after = await moveRecRows(6, 'Garchomp', { ...build, m: [...build.m, next] });
+  assert.ok(after.every(row => row.move !== next));
 });
 
 test('item recommender is stable: the held item is marked, never dropped', () => {

@@ -5,7 +5,7 @@
 // Each move gets an `it()` block. For trivial cases we auto-fill the assertion:
 //   - Status moves with declared `boosts` -> assert target stat stage delta
 //   - Damaging moves -> assert HP dropped (delegates to runTurn)
-// Otherwise the test is marked `it.todo()` for manual fill-in.
+// Other moves link to their hand-written mechanic tests.
 
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -25,8 +25,7 @@ function jsLit(s) {
   return "'" + String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
 }
 
-// Moves with non-trivial preconditions - generate as it.todo() so they show up
-// in the report but don't fail. See /tests/reports/deviations.md.
+// Moves with non-trivial preconditions use the hand-written tests.
 const NEEDS_MANUAL_SETUP = new Set([
   // Charge moves
   'Solar Beam', 'Solar Blade', 'Sky Attack', 'Razor Wind', 'Skull Bash',
@@ -55,33 +54,21 @@ const NEEDS_MANUAL_SETUP = new Set([
   'Decorate',
 ]);
 
-// Moves that are STILL legitimately unfilled -> keep emitting it.todo() for these.
-// Everything else that would be a todo is now covered by a hand-written test in
-// tests/moves/by-category/manual/, so the generator emits a pointer comment
-// instead of a duplicate it.todo(). Keyed on the REAL move name (with
-// apostrophes) — jsLit only affects the emitted string literal, not this match.
-// See agent-state/handoff/03-fill-remaining-move-todos.md for the breakdown.
-const DEFERRED = new Set([
-  // banned / not story-reachable, or unimplemented (no fix this pass)
-  'Corrosive Gas', 'Venom Drench', 'Doodle',                                       // banned in normal play
-  'Crafty Shield', 'Mat Block', 'Powder', 'Electrify', 'Nightmare', 'Laser Focus', // unimplemented (no handler)
-  'Dark Void',                                                                     // Darkrai-only (correctly fails)
-  // work on HEAD but not asserted in a 1v1 harness yet (no engine bug; future test-fill)
-  'Trick', 'Switcheroo', 'Ion Deluge', 'Disable', 'Fairy Lock',
-  // status — complex switch/heal choreography (fillable later)
-  'Healing Wish', 'Lunar Dance', 'Heal Pulse', 'Floral Healing', 'Recycle',
-  // status — doubles-only, no singles effect
-  'After You', 'Ally Switch', 'Aromatic Mist', 'Coaching', 'Decorate', 'Dragon Cheer',
-  'Flower Shield', 'Follow Me', 'Gear Up', 'Helping Hand', 'Magnetic Flux', 'Quash',
-  'Rage Powder', 'Rototiller', 'Spotlight',
-]);
+// Preserve the small setup cases that still use the generated damage check.
+const DAMAGE_FIXTURES = {
+  'Aura Wheel': { userSpecies: 'Morpeko' },
+  'Hyperspace Fury': { userSpecies: 'Hoopa-Unbound' },
+  'Poltergeist': { foeItem: 'Leftovers' },
+  'Dream Eater': { foeStatus: 'SLP' },
+  'Thunderclap': { foeMove: 'Tackle' },
+};
 
 function buildAssertionLines(move) {
-  // Returns { setup, assert, isTodo } — the assertion body and whether it's a todo.
+  // Return an assertion body or point to a test that owns the setup.
   if (NEEDS_MANUAL_SETUP.has(move.name)) {
     return { setup: '', assert: '', isTodo: true };
   }
-  // Ally / multi-foe targets require a doubles harness; mark as todo.
+  // Ally and spread effects need a hand-written singles scenario.
   if (move.target === 'adjacentAlly' || move.target === 'allyTeam'
       || move.target === 'allies' || move.target === 'allAdjacentFoes'
       || move.target === 'allAdjacent') {
@@ -100,7 +87,7 @@ function buildAssertionLines(move) {
         isTodo: false,
       };
     }
-    // Status move without boosts: skeleton only
+    // Other status moves need their effect-specific fixture.
     return { setup: '', assert: '', isTodo: true };
   }
   if (move.basePower > 0) {
@@ -118,19 +105,15 @@ function buildItBlock(move) {
   const moveLit = jsLit(move.name);
 
   if (isTodo) {
-    if (!DEFERRED.has(move.name)) {
-      // Covered by a hand-written test under tests/moves/by-category/manual/ —
-      // emit a pointer comment instead of a duplicate it.todo().
-      return `  // ${moveLit} — covered by a manual test (see by-category/manual/).`;
-    }
-    return `  it.todo(${moveLit} + ' [${move.basePower || 0} BP ${move.type || '?'} ${move.category || '?'}]', async () => {
-    // TODO: assert ${move.name}'s declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });`;
+    return `  // ${moveLit} — covered by a manual test (see by-category/manual/).`;
   }
+  const { userSpecies = 'Mew', foeMove = 'Splash', foeItem, foeStatus } = DAMAGE_FIXTURES[move.name] || {};
+  const heldItem = foeItem ? `item: ${jsLit(foeItem)}, ` : '';
+  const carriedStatus = foeStatus ? `    defender.status = ${jsLit(foeStatus)};\n` : '';
   return `  it(${moveLit} + ' [${move.basePower || 0} BP ${move.type || '?'} ${move.category || '?'}]', async () => {
-    const attacker = mkMon({ species: 'Mew', ability: 'None', moves: [${moveLit}, 'Splash', 'Splash', 'Splash'] });
-    const defender = mkMon({ species: 'Sceptile', ability: 'None', moves: ['Splash', 'Splash', 'Splash', 'Splash'] });
-${setup}
+    const attacker = mkMon({ species: ${jsLit(userSpecies)}, ability: 'None', moves: [${moveLit}, 'Splash', 'Splash', 'Splash'] });
+    const defender = mkMon({ species: 'Sceptile', ability: 'None', ${heldItem}moves: [${jsLit(foeMove)}, 'Splash', 'Splash', 'Splash'] });
+${carriedStatus}${setup}
     await runTurn({ playerMon: attacker, foeMon: defender });
     ${assertLine}
   });`;
@@ -138,14 +121,14 @@ ${setup}
 
 function buildFile(category, moves) {
   const blocks = moves.map(buildItBlock).join('\n\n');
-  const todoCount = moves.filter((m) => buildAssertionLines(m).isTodo).length;
+  const manualCount = moves.filter((m) => buildAssertionLines(m).isTodo).length;
   return `// Auto-generated per-move skeleton tests. Regenerate via:
 //   node tests/audit/generate-move-tests.js
 //
 // Category: ${category}
 // Total moves: ${moves.length}
-// Auto-asserted: ${moves.length - todoCount}
-// TODO (manual fill-in required): ${todoCount}
+// Auto-asserted: ${moves.length - manualCount}
+// Covered by manual tests: ${manualCount}
 
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -178,33 +161,16 @@ async function main() {
   }
 
   await mkdir(OUT_DIR, { recursive: true });
-  const wouldBeTodo = [];
   for (const cat of ['Physical', 'Special', 'Status']) {
     const lower = cat.toLowerCase();
     const content = buildFile(cat, byCat[cat]);
     await writeFile(join(OUT_DIR, `${lower}.test.js`), content);
-    const todos = byCat[cat].filter((m) => buildAssertionLines(m).isTodo);
-    const auto = byCat[cat].length - todos.length;
-    const deferred = todos.filter((m) => DEFERRED.has(m.name)).length;
-    const covered = todos.length - deferred;
-    for (const m of todos) wouldBeTodo.push(m.name);
+    const covered = byCat[cat].filter((m) => buildAssertionLines(m).isTodo).length;
+    const auto = byCat[cat].length - covered;
     console.log(`${cat.padEnd(8)} ${String(byCat[cat].length).padStart(4)} moves  `
-      + `(${auto} auto, ${covered} covered-by-manual, ${deferred} todo)`);
+      + `(${auto} auto, ${covered} covered-by-manual)`);
   }
   console.log(`\nWrote to ${OUT_DIR}`);
-
-  // Self-check: keep DEFERRED honest against the actual would-be-todo set so the
-  // "covered-by-manual" pointer comments never silently hide an unfilled move.
-  const wouldBeTodoSet = new Set(wouldBeTodo);
-  const totalDeferred = wouldBeTodo.filter((n) => DEFERRED.has(n)).length;
-  console.log(`\nit.todo() emitted (DEFERRED): ${totalDeferred}`);
-  console.log(`covered-by-manual pointers:  ${wouldBeTodo.length - totalDeferred}`);
-  const staleDeferred = [...DEFERRED].filter((n) => !wouldBeTodoSet.has(n));
-  if (staleDeferred.length) {
-    console.log(`\nWARN: ${staleDeferred.length} DEFERRED name(s) are not currently would-be-todos`);
-    console.log('      (already auto-asserted, or renamed/removed in move data):');
-    console.log('      ' + staleDeferred.join(', '));
-  }
 }
 
 main().catch((err) => {

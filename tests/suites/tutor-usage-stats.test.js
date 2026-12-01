@@ -21,7 +21,7 @@ import { loadEngine, openTutorMon } from '../helpers/load-engine.js';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CSV = fs.readFileSync(path.join(ROOT, 'data', 'builds.csv'), 'utf8').split('\n');
 const HEADER = CSV[0].split(',');
-const COL = { name: HEADER.indexOf('name'), item: HEADER.indexOf('item') };
+const COL = { name: HEADER.indexOf('name'), item: HEADER.indexOf('item'), format: HEADER.indexOf('format') };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -55,7 +55,9 @@ describe('usage percentages count every listed option', () => {
   for (const line of CSV.slice(1)) {
     if (!line.trim()) continue;
     const f = line.split(',');
-    if ((f[COL.item] || '').includes('|')) multi.push({ species: f[COL.name], items: f[COL.item].split('|') });
+    if ((f[COL.item] || '').includes('|')) {
+      multi.push({ species: f[COL.name], format: f[COL.format], items: f[COL.item].split('|') });
+    }
   }
 
   it('builds.csv still contains multi-option item rows', () => {
@@ -63,7 +65,9 @@ describe('usage percentages count every listed option', () => {
   });
 
   it('both halves of a slashed item field are represented', async () => {
-    const row = multi.find((m) => m.species === 'Tatsugiri') || multi[0];
+    const row = multi.find(m => m.species === 'Garchomp' && m.format === 'ou'
+      && m.items.includes('Focus Sash') && m.items.includes('Yache Berry'));
+    assert.ok(row, 'a well-covered compatible singles reference lists both items');
     const pct = await itemPercentages(row.species);
     const missing = row.items.filter((it) => !(pct[it.trim()] > 0));
     assert.deepEqual(missing, [],

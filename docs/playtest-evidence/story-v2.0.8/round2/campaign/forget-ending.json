@@ -1,0 +1,68 @@
+{
+  "status": "passed",
+  "findings": [],
+  "observations": [],
+  "trace": [
+    {
+      "phase": "hall-ending-forget",
+      "name": "hall-of-fame",
+      "screens": [
+        "screen-menu"
+      ],
+      "dialogs": [
+        {
+          "id": "story-hof-gb-overlay story-hof-ceremony",
+          "text": "Hall of Fame Trainer Run #1 cleared on Normal Bulbasaur Charmander Squirtle Pikachu Eevee Snorlax \"The road you walked is yours now. So is the wall.\" Words from the League Journey record Continue (Post-Game) Save & Quit"
+        }
+      ]
+    },
+    {
+      "phase": "hall-ending-forget",
+      "name": "count-cipher",
+      "screens": [
+        "screen-menu"
+      ],
+      "dialogs": [
+        {
+          "id": "story-minigame-overlay world-scene",
+          "text": "THE PLATE READS A NUMBER Beside your name on the plate, someone has cut three digits into the metal. Enter the number you can see: 0 0 1. ATTEMPT 1 / 3 · · · 0 1 2 3 4 5 6 7 8 9 Continue without this activity"
+        }
+      ]
+    },
+    {
+      "phase": "hall-ending-forget",
+      "name": "ending-reply",
+      "screens": [],
+      "dialogs": [
+        {
+          "id": "modal-game-alert",
+          "text": "+3 Ultra Balls, +2 Rare Candies, +3 EV Vouchers, +3 of every vitamin (+18 perm-boosts total), +5,000G. OK"
+        },
+        {
+          "id": "story-narr-root story-league-narration story-league-finale story-narr-composed world-scene",
+          "text": "The song goes first. Then the handwriting. You know there’s something else you meant to keep, because you check twice before you step through. Behind you, a new world you will never see finishes assembling. Someone in Pallet reaches out a h"
+        },
+        {
+          "id": "story-dialog-box",
+          "text": "The song goes first. Then the handwriting. You know there’s something else you meant to keep, because you check twice before you step through. Behind you, a new world you will never see finishes assembling. Someone in Pallet reaches out a h"
+        }
+      ],
+      "choice": "forget"
+    },
+    {
+      "phase": "hall-ending-forget",
+      "name": "crucible",
+      "screens": [
+        "screen-story-crucible"
+      ],
+      "dialogs": [],
+      "savedChoice": "forget"
+    }
+  ],
+  "bypasses": [
+    "Built-in Story checkpoints skip the preceding campaign and set test party/gold.",
+    "The route checkpoint clears the destination’s visited marker to exercise its first approach.",
+    "The Safari checkpoint fixes the run seed. Capture still uses the normal catch buttons and game rolls.",
+    "Developer win/loss buttons supply selected battle outcomes. The player still enters the battles and continues through their regular UI."
+  ]
+}

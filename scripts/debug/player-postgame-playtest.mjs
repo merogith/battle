@@ -112,7 +112,7 @@ async function playHallEnding(page, phase, ending) {
   await postGame.waitFor();
   await record(page, phase, 'hall-of-fame');
   await postGame.click();
-  const cipher = page.locator('.story-minigame-overlay').filter({ hasText: 'The Plate Reads A Number' });
+  const cipher = page.getByRole('dialog', { name: 'The Keypad', exact: true });
   const zero = cipher.getByRole('button', { name: '0', exact: true });
   await advanceTo(page, zero);
   await record(page, phase, 'count-cipher');
@@ -129,6 +129,7 @@ async function playHallEnding(page, phase, ending) {
 
   const choice = button(page, ending.label);
   await advanceTo(page, choice);
+  assert.equal(await visible(page, '#modal-game-alert').count(), 0, 'the ending choice is the only active prompt');
   await choice.click();
   await page.locator('.story-narr-root').getByText(ending.reply).waitFor({ state: 'visible' });
   await record(page, phase, 'ending-reply', { choice: ending.value });
@@ -144,6 +145,8 @@ async function playHallEnding(page, phase, ending) {
   assert.equal(climax.storyChoices['main.loop.remember'], ending.value);
   const savedChoice = await page.evaluate(() => JSON.parse(localStorage.getItem('pbs_story_save')).storyChoices['main.loop.remember']);
   assert.equal(savedChoice, ending.value);
+  const receipt = page.locator('#crucible-battle-recap');
+  assert.match(await receipt.innerText(), /18 vitamins.*Bag to raise IVs/);
   await record(page, phase, 'crucible', { savedChoice });
   return { command, frontier };
 }
@@ -424,7 +427,7 @@ try {
     await button(page, /Story Mode/).tap();
     await resume.tap();
     await hall.getByRole('button', { name: /Continue \(Post-Game\)/i }).tap();
-    const cipher = page.locator('.story-minigame-overlay').filter({ hasText: 'The Plate Reads A Number' });
+    const cipher = page.getByRole('dialog', { name: 'The Keypad', exact: true });
     await advanceTo(page, cipher.getByRole('button', { name: '0', exact: true }));
     assert.deepEqual(await readRun(), expected);
     await record(page, 'hall-save-quit', 'resume-postgame');

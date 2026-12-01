@@ -1,6 +1,6 @@
 {
   "name": "pokemon-battle",
-  "version": "2.0.8",
+  "version": "2.0.9",
   "private": true,
   "scripts": {
     "start": "node scripts/dev-server.cjs",
@@ -29,7 +29,7 @@
     "audit": "node tests/audit/coverage-report.js",
     "audit:game": "python3 scripts/debug/interface-coverage-audit.py",
     "audit:csv": "node tests/audit/coverage-report.js --csv-only",
-    "lint": "eslint scripts/ tests/ online-pvp.js game-update.js move-anim-map.js move-sfx-map.js online-config.example.js game-upgrades.js",
+    "lint": "eslint scripts/ tests/ sw.js online-pvp.js game-update.js move-anim-map.js move-sfx-map.js online-config.example.js game-upgrades.js data/app/offline-worker.js data/game-storage.js data/story/random.js",
     "debug:anchors": "node scripts/debug/symbol-index.mjs && node scripts/debug/anchor-map.mjs",
     "debug:data": "node scripts/debug/data-validator.mjs",
     "debug:spec-drift": "node scripts/debug/spec-drift.mjs",

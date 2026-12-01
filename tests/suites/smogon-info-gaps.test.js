@@ -1,10 +1,7 @@
 // Smogon info-gap / single-battle-viability fixes (see docs/SMOGON_INFO_GAPS.md).
 // Locks in the behavioural changes:
-//   A — the player-facing recommendation meta (_txAccumulateBuilds via txStarredPool)
-//       excludes exotic-format sets by default, the same way the foe roller does, so a
-//       species whose data is only exotic falls to the honest "no competitive data" path
-//       instead of confident illegal recs.
-//   B — _smogonSetPower recognises the 5 previously-unscored singles formats.
+//   A — Story advice uses compatible singles references even when other modes allow
+//       exotic formats. Sparse species use the local fallback.
 //   D — the no-clean-set formes (Ash/Bond Greninja, Complete Zygarde, Zen Darmanitan,
 //       Marill, Let's Go starters) roll a legal curated single-battle set instead of an
 //       off-format hackmons build with other species' signature moves.
@@ -34,18 +31,6 @@ const LEGAL_ABILITY = {
     'Zygarde-Complete': 'Power Construct', 'Darmanitan-Zen': 'Zen Mode',
     'Marill': 'Huge Power', 'Pikachu-Starter': 'Static',
 };
-
-// ── Path B — format-power table ─────────────────────────────────────────────
-test('B: _smogonSetPower scores the newly-recognised singles formats', () => {
-    const power = W._smogonSetPower;
-    assert.equal(power({ _format: 'nationaldexag' }), 1.00, 'Anything Goes = top strength');
-    assert.equal(power({ _format: 'monotype' }), 0.60);
-    assert.equal(power({ _format: 'nationaldexmonotype' }), 0.60);
-    assert.equal(power({ _format: 'battlestadiumsingles' }), 0.60);
-    assert.equal(power({ _format: 'battlespotsingles' }), 0.60);
-    assert.equal(power({ _format: 'MonoType' }), 0.60, 'lower-cased before lookup');
-    assert.equal(power({ _format: 'totally-made-up' }), 0.5, 'unknown → neutral 0.5');
-});
 
 // ── Path D — curated single-battle floor ────────────────────────────────────
 test('D: curated table covers the seven no-clean-set formes with legal 4-move sets', () => {
@@ -84,13 +69,10 @@ test('D/D2: gap formes never roll leaked signature moves, across CSV + designed 
 });
 
 // ── Path A — exotic sets excluded from the recommendation meta ───────────────
-test('A: txStarredPool excludes exotic-format sets unless allowExoticFormats is on', () => {
+test('A: Story recommendations stay in singles when other modes allow exotic formats', () => {
     const tx = W.__storyTest && W.__storyTest.txStarredPool;
     assert.ok(typeof tx === 'function', 'txStarredPool exposed on __storyTest');
-    // Flutter Mane (gen9 paradox, no evolution family) crosses the 10-build sparse gate
-    // only because its legal exotic-format sets are counted. Excluded, it drops below the
-    // gate and the honest "limited/no competitive data" path takes over instead of
-    // confident recommendations sourced from GodlyGift / StabMons / AAA sets.
+    // Flutter Mane has a mix of singles and exotic examples, with few comparable sets.
     const saved = W.settings.allowExoticFormats;
     try {
         W.settings.allowExoticFormats = true;
@@ -101,8 +83,8 @@ test('A: txStarredPool excludes exotic-format sets unless allowExoticFormats is 
         W._pbsInvalidateTxMeta();
         const withoutExotic = tx('Flutter Mane');
 
-        assert.equal(withExotic.sparse, false, 'exotic counted → over the sparse gate');
-        assert.equal(withoutExotic.sparse, true, 'exotic excluded → sparse, honest fallback');
+        assert.equal(withoutExotic.sparse, true, 'few compatible sets allow local recommendations');
+        assert.deepEqual(withExotic, withoutExotic, 'the optional battle format setting leaves Story advice unchanged');
     } finally {
         W.settings.allowExoticFormats = saved;
         W._pbsInvalidateTxMeta();

@@ -15,11 +15,12 @@
 
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadEngine } from '../helpers/load-engine.js';
+import { loadEngine, installWritableStorage } from '../helpers/load-engine.js';
 
 let W, ST, SER, mysteryRowIdx;
 before(async () => {
     ({ window: W } = await loadEngine());
+    installWritableStorage(W);
     ST = W.__storyTest;
     SER = ST.STORY_EVENTS_RAW;
     mysteryRowIdx = SER.findIndex(r => Array.isArray(r) && r[1] === 'Battle' && String(r[2]) === 'Mystery Figure');
@@ -44,6 +45,20 @@ function clearOverlays() {
         .forEach(el => { try { el.remove(); } catch (e) {} });
 }
 
+function readStored(key) {
+    return JSON.parse(W.localStorage.getItem(key));
+}
+
+function denyWritesTo(key) {
+    const storage = W.localStorage;
+    const write = storage.setItem;
+    storage.setItem = (name, value) => {
+        if (name === key) throw new W.DOMException('Fixture storage limit', 'QuotaExceededError');
+        write(name, value);
+    };
+    return () => { storage.setItem = write; };
+}
+
 // ── Accept the Loss ──────────────────────────────────────────────────────────
 
 test('accept-loss: climax resolves, endgame opens, gold untouched, mask stays on', () => {
@@ -62,6 +77,107 @@ test('accept-loss guard: refuses when not standing on a pending Mystery loss', (
     seedClimaxLoss({ postHofMysteryClimaxDone: true, mfFinalResult: 'won' });
     W.StoryMode.acceptMysteryLossAndContinue();
     assert.equal(ST.sm.mfFinalResult, 'won', 'already-resolved climax is untouched');
+    clearOverlays();
+});
+
+test('a failed concession preserves the pending defeat and retry heals the party once', () => {
+    const run = seedClimaxLoss({ inventory: { potion: 2 }, storyRetryInventorySnapshot: { potion: 3 } });
+    run.team[0].currentHp = 0;
+    assert.equal(W.StoryMode.upgrades.save(), true);
+    const restoreWrites = denyWritesTo('pbs_story_save');
+    try {
+        W.StoryMode.acceptMysteryLossAndContinue();
+        assert.equal(run.mfFinalResult, null);
+        assert.equal(run.postHofMysteryClimaxDone, false);
+        assert.equal(run.team[0].currentHp, 0);
+        assert.equal(run.inventory.potion, 2);
+        assert.equal(readStored('pbs_story_save').mfFinalResult, null);
+        assert.equal(W.document.querySelector('.story-narr-root'), null);
+    } finally {
+        restoreWrites();
+    }
+    W.StoryMode.acceptMysteryLossAndContinue();
+    const saved = readStored('pbs_story_save');
+    assert.equal(saved.mfFinalResult, 'accepted_loss');
+    assert.equal(saved.team[0].currentHp, null);
+    assert.equal(saved.inventory.potion, 3);
+    assert.equal(saved.gold, 9000);
+    clearOverlays();
+});
+
+test('final victory saves the run before career credit and retries the same reward once', () => {
+    installWritableStorage(W);
+    seedClimaxLoss({ crucibleBattleSource: 'postHofMystery', atCrucible: false,
+        storyEventsFired: { 'main.mfReveal': true, 'main.ending': true },
+        staticDrops: {}, postgameBattleCredits: {}, storyRetryInventorySnapshot: null });
+    assert.equal(W.StoryMode.upgrades.save(), true);
+    const restoreWrites = denyWritesTo('pbs_story_save');
+    try {
+        W.StoryMode.onBattleEnd(true, 'Victory', '');
+        assert.equal(readStored('pbs_story_save').mfFinalResult, null);
+        assert.equal(readStored('pbs_story_save').gold, 9000);
+        assert.equal(readStored('pbs_story_meta')?.achievements?.r_mystery, undefined);
+        assert.ok(W.document.getElementById('story-battle-save-retry'));
+    } finally {
+        restoreWrites();
+    }
+    const restoreCareer = denyWritesTo('pbs_story_meta');
+    try {
+        W.document.querySelector('#story-battle-save-retry .story-victory-v2-continue').click();
+        assert.equal(readStored('pbs_story_save').mfFinalResult, 'won');
+        assert.equal(readStored('pbs_story_save').gold, 14000);
+        assert.equal(readStored('pbs_story_save').inventory.protein, 3);
+        assert.equal(readStored('pbs_story_meta')?.achievements?.r_mystery, undefined);
+        assert.ok(W.document.getElementById('story-battle-save-retry'));
+    } finally {
+        restoreCareer();
+    }
+    W.document.querySelector('#story-battle-save-retry .story-victory-v2-continue').click();
+    assert.equal(readStored('pbs_story_meta').achievements.r_mystery.currentRank, 1);
+    assert.equal(readStored('pbs_story_meta').achievements.mystery_defeats.progress, 1);
+    assert.equal(readStored('pbs_story_save').gold, 14000);
+    clearOverlays();
+});
+
+test('first rematch victory grants the one-time supplies and each distinct victory counts', () => {
+    installWritableStorage(W);
+    const run = seedClimaxLoss({ crucibleBattleSource: 'mystery', atCrucible: true, mfFinalResult: 'accepted_loss',
+        postHofMysteryClimaxDone: true, storyEventsFired: { 'main.mfReveal': true, 'main.ending': true },
+        staticDrops: {}, postgameBattleCredits: {}, storyRetryInventorySnapshot: null });
+    W.StoryMode.onBattleEnd(true, 'Victory', '');
+    assert.equal(readStored('pbs_story_save').gold, 14000);
+    assert.equal(readStored('pbs_story_meta').achievements.r_mystery.currentRank, 1);
+    assert.equal(readStored('pbs_story_meta').achievements.mystery_defeats.progress, 1);
+    W.StoryMode.continueRun();
+    assert.equal(readStored('pbs_story_meta').achievements.mystery_defeats.progress, 1);
+    run.crucibleBattleSource = 'mystery';
+    W.StoryMode.onBattleEnd(true, 'Victory', '');
+    assert.equal(readStored('pbs_story_save').gold, 14000);
+    assert.equal(readStored('pbs_story_save').inventory.protein, 3);
+    assert.equal(readStored('pbs_story_meta').achievements.mystery_defeats.progress, 2);
+    clearOverlays();
+});
+
+test('Continue repairs a committed climax victory whose career write failed', () => {
+    installWritableStorage(W);
+    seedClimaxLoss({ version: W.__STORY_SAVE_VER, crucibleBattleSource: 'postHofMystery', atCrucible: false,
+        storyEventsFired: { 'main.mfReveal': true, 'main.ending': true },
+        staticDrops: {}, postgameBattleCredits: {}, storyRetryInventorySnapshot: null });
+    const restoreCareer = denyWritesTo('pbs_story_meta');
+    try {
+        W.StoryMode.onBattleEnd(true, 'Victory', '');
+        assert.equal(readStored('pbs_story_save').mfFinalResult, 'won');
+        assert.equal(readStored('pbs_story_meta')?.achievements?.mystery_defeats, undefined);
+        assert.ok(W.document.getElementById('story-battle-save-retry'));
+    } finally {
+        restoreCareer();
+    }
+    clearOverlays();
+    W.StoryMode.continueRun();
+    assert.equal(readStored('pbs_story_meta').achievements.mystery_defeats.progress, 1);
+    assert.equal(readStored('pbs_story_save').gold, 14000);
+    W.StoryMode.continueRun();
+    assert.equal(readStored('pbs_story_meta').achievements.mystery_defeats.progress, 1);
     clearOverlays();
 });
 

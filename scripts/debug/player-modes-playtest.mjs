@@ -75,26 +75,15 @@ async function chooseFastBattles(page) {
   await closeSettings(page);
 }
 
-async function waitForOfflineControl(page, phase) {
-  try {
-    await page.waitForFunction(() => Boolean(navigator.serviceWorker?.controller), undefined, { timeout: 30_000 });
-  } catch (error) {
-    const state = await page.evaluate(async () => {
-      const workers = navigator.serviceWorker;
-      const registration = await Promise.race([
-        workers?.getRegistration(),
-        new Promise(resolve => setTimeout(resolve, 1000)),
-      ]);
-      return {
-        document: document.readyState,
-        controller: workers?.controller?.state ?? null,
-        installing: registration?.installing?.state ?? null,
-        waiting: registration?.waiting?.state ?? null,
-        active: registration?.active?.state ?? null,
-      };
-    }).catch(() => null);
-    throw new Error(`Offline service worker did not control the page ${phase}${state ? ` (${JSON.stringify(state)})` : ''}`, { cause: error });
-  }
+async function previewOfflinePack(page) {
+  await page.getByRole('button', { name: 'Download the game for offline play' }).click();
+  await page.waitForFunction(() => {
+    const size = document.getElementById('offline-dl-size').textContent;
+    const action = document.getElementById('offline-dl-start');
+    return /(?:Compact|Full) pack · /.test(size) && !action.disabled && action.textContent.trim() === 'Download all';
+  });
+  assert.equal(await page.evaluate(async () => Boolean(await navigator.serviceWorker.getRegistration())), false);
+  return (await page.locator('#offline-dl-size').textContent()).trim();
 }
 
 async function battleOptions(page, { teams = 'random', size = '1' } = {}) {
@@ -168,21 +157,15 @@ const cases = [
     name: 'settings-offline', profile: desktop, serviceWorkers: 'allow',
     async play(page, record) {
       await chooseFastBattles(page);
-      const offline = page.getByRole('button', { name: 'Download the game for offline play' });
-      await offline.click();
-      await waitForOfflineControl(page, 'before the settings reload');
+      const preview = await previewOfflinePack(page);
       await page.reload({ waitUntil: 'domcontentloaded' });
-      await waitForOfflineControl(page, 'after the settings reload');
+      await page.locator('#app-loading-overlay').waitFor({ state: 'hidden' });
       await openSettings(page);
       assert.equal(await page.locator('#setting-battle-speed').inputValue(), 'instant');
       assert.equal(await page.locator('#sw-animations').isChecked(), false);
       await closeSettings(page);
-      await offline.click();
-      await page.locator('#offline-dl-panel').waitFor({ state: 'visible' });
-      await page.waitForFunction(() =>
-        /remaining.*files|files remaining/.test(document.getElementById('offline-dl-size').textContent));
-      assert.equal(await page.locator('#offline-dl-start').isEnabled(), true);
-      record.detail = (await page.locator('#offline-dl-size').textContent()).trim();
+      record.detail = await previewOfflinePack(page);
+      assert.equal(record.detail, preview);
     },
   },
   {

@@ -39,7 +39,7 @@ function makeContext() {
   const ctx = vm.createContext(sandbox);
   const out = vm.runInContext(
     extractSpriteSection() +
-    '\n; ({ getSprite, handleSpriteError, hasDistinctCosmeticSprite, toShowdownSpriteId, LOCAL_SPRITE_MANIFEST, FORM_DEX_IDS, _spriteCache });',
+    '\n; ({ getSprite, handleSpriteError, hasDistinctCosmeticSprite, toShowdownSpriteId, spriteUsesRegularArt, LOCAL_SPRITE_MANIFEST, REGULAR_PALETTE_SHINY_SPRITES, FORM_DEX_IDS, _spriteCache });',
     ctx,
   );
   return out;
@@ -54,6 +54,32 @@ test('slug normalization handles common edge cases', () => {
   assert.strictEqual(toShowdownSpriteId('Farfetch’d'), 'farfetchd');
   assert.strictEqual(toShowdownSpriteId('Flabébé'), 'flabebe');
   assert.strictEqual(toShowdownSpriteId('Eternatus-Gmax'), 'eternatus-eternamax');
+});
+
+test('sprite metadata matches local identical palettes and updates the note after a failed shiny load', () => {
+  const { getSprite, handleSpriteError, spriteUsesRegularArt, LOCAL_SPRITE_MANIFEST, REGULAR_PALETTE_SHINY_SPRITES } = makeContext();
+  for (const regular of ['gen5ani', 'gen5ani-back']) {
+    const shiny = regular + '-shiny';
+    const matches = [...LOCAL_SPRITE_MANIFEST[shiny]].filter(slug => {
+      if (!LOCAL_SPRITE_MANIFEST[regular].has(slug)) return false;
+      const name = slug + '.gif';
+      return fs.readFileSync(path.join(ROOT, 'sprites', regular, name))
+        .equals(fs.readFileSync(path.join(ROOT, 'sprites', shiny, name)));
+    });
+    assert.deepStrictEqual(matches, ['minior-meteor'], `Review newly identical art in ${shiny}`);
+    assert.deepStrictEqual([...REGULAR_PALETTE_SHINY_SPRITES[shiny]], []);
+  }
+  assert.ok(!spriteUsesRegularArt(getSprite('Honedge', true)));
+  assert.ok(!spriteUsesRegularArt(getSprite('Diglett-Alola', true, true)));
+  assert.ok(!spriteUsesRegularArt(getSprite('Gyarados', true)));
+  for (const name of ['Minior-Meteor', 'Oinkologne-F', 'Ogerpon-Wellspring', 'Ogerpon-Hearthflame',
+    'Ogerpon-Cornerstone', 'Pumpkaboo-Small', 'Pumpkaboo-Large', 'Pumpkaboo-Super']) {
+    for (const back of [false, true]) assert.ok(!spriteUsesRegularArt(getSprite(name, true, back)), name);
+  }
+  const image = { src: getSprite('Meowth-Galar', true), dataset: { shiny: 'true', regularArt: 'false' } };
+  handleSpriteError(image);
+  assert.strictEqual(image.src, 'sprites/gen5ani/meowth-galar.gif');
+  assert.strictEqual(image.dataset.regularArt, 'true');
 });
 
 test('mega sprites resolve to local paths', () => {

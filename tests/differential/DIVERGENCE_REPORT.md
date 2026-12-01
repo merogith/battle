@@ -1,6 +1,6 @@
 # Differential Divergence Report
 
-> Generated 2026-11-26 by `tests/differential/run-report.mjs`.
+> Generated 2026-12-01 by `tests/differential/run-report.mjs`.
 > Reference: **@pkmn/sim** (MIT, the auto-synced Pokémon Showdown simulator) ·
 > Subject: the in-house engine in `battle.html` (driven headless via the jsdom harness).
 > This is **Stage 0** of the oracle-led plan (`docs/BATTLE_ENGINE_INVESTIGATION.md`): no game
@@ -8,18 +8,15 @@
 
 ## Headline
 - **Known bugs confirmed by the oracle:** 0/0
-- **Sanity scenarios in agreement:** 21/21
+- **Sanity scenarios in agreement:** 22/22
 - **False positives (high-confidence divergence on a should-match case):** 0 ✅
-- **Probes flagging a divergence to investigate:** 1/44
+- **Probes flagging a divergence to investigate:** 0/43
 
 Confidence: **high** = boosts / faint / winner (RNG-independent — real divergences) ·
 **medium** = status presence (may be a chance-secondary) · **low** = raw HP beyond the roll band.
 
-## 🔎 New divergences to investigate (1)
-High-confidence disagreements on should-match / exploratory scenarios — candidate bugs beyond the known catalogue.
-
-- **`probe-multi-hit-bullet-seed`** (multi-hit) — Bullet Seed hits 2-5 times (RNG); hit count differs across engines — expected.
-  - T1 p2a `hp/damage`: Showdown=`22/362 (dmg~340)` vs in-house=`226/362 (dmg~136)` — damage differs ×2.5 — likely type/effectiveness/formula
+## 🔎 New divergences to investigate
+None — every should-match / exploratory scenario agreed with Showdown at high confidence.
 
 ## Summary
 | Scenario | Category | Expect | HIGH | med | low | Verdict |
@@ -88,7 +85,7 @@ High-confidence disagreements on should-match / exploratory scenarios — candid
 | `gravity-blocks-fly` | two-turn / precondition | probe | 0 | 0 | 0 | 🔍 no divergence |
 | `probe-freeze-dry-vs-water` | type-chart | probe | 0 | 0 | 0 | 🔍 no divergence |
 | `probe-toxic-residual-ramp` | status / residual | probe | 0 | 0 | 0 | 🔍 no divergence |
-| `probe-multi-hit-bullet-seed` | multi-hit | probe | 1 | 0 | 0 | 🔍 divergence (investigate) |
+| `skill-link-bullet-seed` | multi-hit | match | 0 | 0 | 0 | ✅ agrees |
 
 ## Details
 
@@ -495,11 +492,8 @@ Toxic deals 1/16, 2/16, 3/16 max HP (no roll). The residual ramp should match ex
 - Winner: Showdown=`null` · in-house=`null` · turns compared: 3
 - No divergences.
 
-### `probe-multi-hit-bullet-seed` — 🔍 divergence (investigate)
-Bullet Seed hits 2-5 times (RNG); hit count differs across engines — expected.
+### `skill-link-bullet-seed` — ✅ agrees
+Skill Link fixes Bullet Seed at five hits. Compare the resulting damage with hit count held constant.
 
 - Winner: Showdown=`null` · in-house=`null` · turns compared: 1
-
-| Turn | Mon | Field | Showdown | In-house | Conf |
-|---|---|---|---|---|---|
-| 1 | p2a | hp/damage | `22/362 (dmg~340)` | `226/362 (dmg~136)` | high |
+- No divergences.

@@ -58,6 +58,6 @@ test('no bark pool attaches to a state-information event', () => {
 
 test('the contract is documented in _meta', () => {
   assert.equal(typeof barks._meta, 'string');
-  assert.ok(/ADDITIVE-ONLY/.test(barks._meta) && /storyRngNext/.test(barks._meta),
+  assert.ok(/ADDITIVE-ONLY/.test(barks._meta) && /display-only seed/.test(barks._meta),
     '_meta must state the additive-only rule and the seeded-RNG requirement');
 });

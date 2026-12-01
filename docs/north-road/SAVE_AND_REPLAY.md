@@ -18,6 +18,8 @@ Current Story save schema is version 28. The active slot is `pbs_story_save`, ca
 | Career keepsakes | Derived from committed archive records when available | Add stable read-only render IDs. If a genuinely new earned fact needs persistence, validate and merge it individually. Derive ordinary scene availability from already recorded facts. |
 | Seeded Frontier attempt | A separate optional object under `sm.frontier` | Preserve the existing regular streak and leaderboard. Record the challenge revision, initial roster snapshot and one active step. Store accomplishment cosmetically in career. |
 
+[StoryRandom](../../data/story/random.js) owns cursor math, event seeding and seed validation. Pass a stream to generation and keep presentation independent. The active slot can be deleted only if its current raw value still matches the confirmation. [RNG integration](../../tests/integration/rng-determinism.test.js) · [Delete and recovery browser check](../../tests/visual/save-recovery-integrity.mjs)
+
 Keeping render data out of the save avoids tying older journeys to revised copy, changing filenames and art ranges. Store stable keys and proved identity when they affect progression. Derive current names and variants on demand. Renderers in the town, party, Pokédex and archive have no access to mutation helpers. UI focus and animation state stay transient.
 
 ## 2. Proposed new record shapes

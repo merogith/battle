@@ -23,6 +23,37 @@ const NATURE_MINUS = {
 // rng stub that walks a fixed list (repeating the last value) — deterministic.
 const seq = (vals) => { let i = 0; return () => vals[Math.min(i++, vals.length - 1)]; };
 
+test('seeded wild kits stay natural and carry their own training budget', async () => {
+  const oldRun = ST.sm;
+  try {
+    const bands = [];
+    for (const city of [0, 8]) {
+      const eventIndex = ST.STORY_EVENTS_RAW.findIndex((_, index) => ST.cityIndexFromEventIndex(index) === city);
+      const make = seed => {
+        ST.sm = { ...oldRun, active: true, runSeed: seed, _strngState: null,
+          eventIndex, badges: city, settings: { enabledGens: [9] }, unlockedGimmicks: [] };
+        return ST.storyMakeWildBuild('Tatsugiri');
+      };
+      const learn = await ST.tutorFetchLearnsetMoveNames('Tatsugiri');
+      const builds = Array.from({ length: 16 }, (_, i) => make(800 + i));
+      assert.deepEqual(builds[0], make(800));
+      for (const build of builds) {
+        assert.equal(build.gimmick, 'STANDARD');
+        assert.equal(new Set(build.m).size, build.m.length);
+        assert.ok(build.m.every(move => learn.all.includes(move) && !['Helping Hand', 'Ally Switch'].includes(move)));
+        assert.ok(build.m.some(move => ST.ensureMoveData(move).pow > 0));
+        assert.ok(['', 'None', 'Oran Berry', 'Cheri Berry', 'Pecha Berry', 'Sitrus Berry', 'Lum Berry'].includes(build.i));
+      }
+      assert.ok(new Set(builds.map(build => build.m.join(','))).size > 1);
+      bands.push(builds.map(build => Object.values(build.evs).reduce((sum, value) => sum + value, 0)));
+    }
+    assert.ok(Math.max(...bands[0]) < Math.min(...bands[1]));
+    assert.ok(Math.max(...bands[1]) <= 264);
+  } finally {
+    ST.sm = oldRun;
+  }
+});
+
 test('nature pool is archetype-appropriate: pure physical attacker never drops Atk', () => {
   const b = baseStats['Machop']; // slow, high-Atk physical
   const pool = ST.wildNaturePool(b);

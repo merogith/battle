@@ -69,6 +69,17 @@ test('EV Trainer recommended preset carries the role label + archetype spread', 
   );
 });
 
+test('the actual Huge Power build gets Attack and HP on both training surfaces', () => {
+  const build = { a: 'Huge Power', m: ['Aqua Jet', 'Play Rough'] };
+  const advice = w._txBestArchetypeFor('Azumarill', null, build);
+  const preset = w._evTrainerRecPreset('Azumarill', build);
+  assert.equal(advice.nature, 'Adamant');
+  assert.equal(advice.evs.atk, 252);
+  assert.equal(advice.evs.hp, 252);
+  assert.equal(advice.evs.spe, 0);
+  assert.deepEqual(preset.evs, advice.evs);
+});
+
 test('the recommended EV preview fits earned points early and can still fit them after full training unlocks', async () => {
   installWritableStorage(w);
   const run = ST.sm;

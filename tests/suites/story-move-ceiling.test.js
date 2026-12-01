@@ -77,11 +77,19 @@ test('City 5 unlocks Earthquake for both sides and keeps Outrage for the final t
   assert.ok(team[0].build.m.includes('Dragon Claw'));
 });
 
-test('Phase 1: stage 2 (Guru) leaves moves untouched', async () => {
+test('a Crucible Gym rematch uses the full move tier and validates the finished set', async () => {
   primeStory();
-  const team = [{ name: 'Garchomp', build: { m: ['Earthquake', 'Outrage', 'Stone Edge', 'Swords Dance'] } }];
-  await ST.storyGateFoeMovesByCity(team, cityRowIdx(cityAtTutorStage(2)));
-  assert.deepEqual(team[0].build.m, ['Earthquake', 'Outrage', 'Stone Edge', 'Swords Dance']);
+  ST.sm.crucibleBattleSource = 'gym';
+  try {
+    const build = { m: ['Earthquake', 'Outrage', 'Stone Edge', 'Astral Barrage'] };
+    await ST.storyGateFoeMovesByCity([{ name: 'Garchomp', build }], cityRowIdx(1));
+    const learned = await ST.tutorFetchLearnsetMoveNames('Garchomp');
+    assert.deepEqual(Array.from(build.m).slice(0, 3), ['Earthquake', 'Outrage', 'Stone Edge']);
+    assert.equal(build.m.length, 4);
+    assert.ok(learned.all.includes(build.m[3]));
+  } finally {
+    ST.sm.crucibleBattleSource = null;
+  }
 });
 
 test('Phase 4: coherent downgrade keeps the build on-identity (STAB attacker)', async () => {

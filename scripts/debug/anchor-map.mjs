@@ -9,11 +9,12 @@ const REPO = resolve(__dirname, '..', '..');
 
 const ANCHORS = [
   { section: 'Run state', symbols: ['newStoryRun', 'load', 'save', 'SAVE_KEY', 'SAVE_VER'] },
+  { section: 'Delivery and recovery', symbols: ['precacheShell', 'syncAssets', 'cacheRuntimeResponse', 'clearRuntimeCache', 'removeStory', 'restoreBackup'] },
   { section: 'Timeline', symbols: ['STORY_EVENTS_RAW', 'enterBattleEvent', 'proceedToNextBattle'] },
   { section: 'Migrations', symbols: ['migrateStoryPreV15'] },
   { section: 'Difficulty / coin', symbols: ['GYM_CITY_LEADER_EVENT'] },
-  { section: 'RNG', symbols: ['storyRngNext', 'storyRngState'] },
-  { section: 'Trainer rolling', symbols: ['rollTrainerTeam', 'rollMysteryFigureFinalBossTeam', 'makeBuild', 'makeWildBuild', 'makeDesignedBuild'] },
+  { section: 'RNG', symbols: ['storyRngNext', 'storyAwareRng', 'encounterSeed', 'parseSeed'] },
+  { section: 'Trainer rolling', symbols: ['rollTrainerTeam', 'rollMysteryFigureFinalBossTeam', 'makeBuild', 'makeStoryBuild', 'makeWildBuild', '_makeDesignedBuild'] },
   { section: 'Story build tier', symbols: ['STORY_BUILD_TIER', '_storyBuildTierForEvent', '_storyDowngradeBuildForTier', '_applyStoryBuildPowerTier', '_storyBuildTierForProfessor'] },
   { section: 'Mechanics unlock gate', symbols: ['_withStoryPlayerGimmickGate', '_pbsStoryUsePlayerGimmickGate', '_storyEnemyMechKeys', '_minGuaranteedMechsForEvent', '_mechForGimmickRoll'] },
   { section: 'Mystery Figure / Professor', symbols: ['enterProfessor', 'mfFirstApproach', '_mfFirstLaunchFight', 'acceptMysteryLossAndContinue'] },

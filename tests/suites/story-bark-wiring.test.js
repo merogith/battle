@@ -33,7 +33,8 @@ test('_emitBark is story-gated, seeded, and crash-safe', () => {
   assert.ok(m, '_emitBark helper present');
   const src = m[0];
   assert.ok(/state\.mode !== 'story'/.test(src), 'gated to story battles (no barks in quick-play/gauntlet/pvp)');
-  assert.ok(/storyRngNext/.test(src), 'uses the seeded RNG (deterministic replays)');
+  assert.match(src, /StoryRandom\.encounterSeed/, 'uses the encounter identity for deterministic presentation');
+  assert.doesNotMatch(src, /storyRngNext/, 'barks never consume combat or world rolls');
   assert.ok(/logMsg\(line/.test(src), 'appends via logMsg (additive, never replaces a line)');
   assert.ok(/try\s*\{[\s\S]*\}\s*catch/.test(src), 'wrapped so a bark can never break a battle');
 });

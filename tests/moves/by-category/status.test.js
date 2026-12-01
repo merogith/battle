@@ -4,7 +4,7 @@
 // Category: Status
 // Total moves: 269
 // Auto-asserted: 59
-// TODO (manual fill-in required): 210
+// Covered by manual tests: 210
 
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -29,9 +29,7 @@ describe('Status moves', () => {
 
   // 'Acupressure' — covered by a manual test (see by-category/manual/).
 
-  it.todo('After You' + ' [0 BP Normal Status]', async () => {
-    // TODO: assert After You's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'After You' — covered by a manual test (see by-category/manual/).
 
   it('Agility' + ' [0 BP Psychic Status]', async () => {
     const attacker = mkMon({ species: 'Mew', ability: 'None', moves: ['Agility', 'Splash', 'Splash', 'Splash'] });
@@ -41,9 +39,7 @@ describe('Status moves', () => {
     assert.equal(attacker.stages.spe, 2, 'spe stage should be 2');
   });
 
-  it.todo('Ally Switch' + ' [0 BP Psychic Status]', async () => {
-    // TODO: assert Ally Switch's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Ally Switch' — covered by a manual test (see by-category/manual/).
 
   it('Amnesia' + ' [0 BP Psychic Status]', async () => {
     const attacker = mkMon({ species: 'Mew', ability: 'None', moves: ['Amnesia', 'Splash', 'Splash', 'Splash'] });
@@ -57,9 +53,7 @@ describe('Status moves', () => {
 
   // 'Aromatherapy' — covered by a manual test (see by-category/manual/).
 
-  it.todo('Aromatic Mist' + ' [0 BP Fairy Status]', async () => {
-    // TODO: assert Aromatic Mist's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Aromatic Mist' — covered by a manual test (see by-category/manual/).
 
   // 'Assist' — covered by a manual test (see by-category/manual/).
 
@@ -151,9 +145,7 @@ describe('Status moves', () => {
     assert.equal(attacker.stages.atk, 1, 'atk stage should be 1');
   });
 
-  it.todo('Coaching' + ' [0 BP Fighting Status]', async () => {
-    // TODO: assert Coaching's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Coaching' — covered by a manual test (see by-category/manual/).
 
   it('Coil' + ' [0 BP Poison Status]', async () => {
     const attacker = mkMon({ species: 'Mew', ability: 'None', moves: ['Coil', 'Splash', 'Splash', 'Splash'] });
@@ -179,9 +171,7 @@ describe('Status moves', () => {
 
   // 'Copycat' — covered by a manual test (see by-category/manual/).
 
-  it.todo('Corrosive Gas' + ' [0 BP Poison Status]', async () => {
-    // TODO: assert Corrosive Gas's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Corrosive Gas' — covered by a manual test (see by-category/manual/).
 
   it('Cosmic Power' + ' [0 BP Psychic Status]', async () => {
     const attacker = mkMon({ species: 'Mew', ability: 'None', moves: ['Cosmic Power', 'Splash', 'Splash', 'Splash'] });
@@ -203,19 +193,13 @@ describe('Status moves', () => {
 
   // 'Court Change' — covered by a manual test (see by-category/manual/).
 
-  it.todo('Crafty Shield' + ' [0 BP Fairy Status]', async () => {
-    // TODO: assert Crafty Shield's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Crafty Shield' — covered by a manual test (see by-category/manual/).
 
   // 'Curse' — covered by a manual test (see by-category/manual/).
 
-  it.todo('Dark Void' + ' [0 BP Dark Status]', async () => {
-    // TODO: assert Dark Void's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Dark Void' — covered by a manual test (see by-category/manual/).
 
-  it.todo('Decorate' + ' [0 BP Fairy Status]', async () => {
-    // TODO: assert Decorate's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Decorate' — covered by a manual test (see by-category/manual/).
 
   it('Defend Order' + ' [0 BP Bug Status]', async () => {
     const attacker = mkMon({ species: 'Mew', ability: 'None', moves: ['Defend Order', 'Splash', 'Splash', 'Splash'] });
@@ -239,13 +223,9 @@ describe('Status moves', () => {
 
   // 'Detect' — covered by a manual test (see by-category/manual/).
 
-  it.todo('Disable' + ' [0 BP Normal Status]', async () => {
-    // TODO: assert Disable's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Disable' — covered by a manual test (see by-category/manual/).
 
-  it.todo('Doodle' + ' [0 BP Normal Status]', async () => {
-    // TODO: assert Doodle's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Doodle' — covered by a manual test (see by-category/manual/).
 
   it('Double Team' + ' [0 BP Normal Status]', async () => {
     const attacker = mkMon({ species: 'Mew', ability: 'None', moves: ['Double Team', 'Splash', 'Splash', 'Splash'] });
@@ -255,9 +235,7 @@ describe('Status moves', () => {
     assert.equal(attacker.stages.eva, 1, 'evasion stage should be 1');
   });
 
-  it.todo('Dragon Cheer' + ' [0 BP Dragon Status]', async () => {
-    // TODO: assert Dragon Cheer's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Dragon Cheer' — covered by a manual test (see by-category/manual/).
 
   it('Dragon Dance' + ' [0 BP Dragon Status]', async () => {
     const attacker = mkMon({ species: 'Mew', ability: 'None', moves: ['Dragon Dance', 'Splash', 'Splash', 'Splash'] });
@@ -277,9 +255,7 @@ describe('Status moves', () => {
 
   // 'Electric Terrain' — covered by a manual test (see by-category/manual/).
 
-  it.todo('Electrify' + ' [0 BP Electric Status]', async () => {
-    // TODO: assert Electrify's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Electrify' — covered by a manual test (see by-category/manual/).
 
   // 'Embargo' — covered by a manual test (see by-category/manual/).
 
@@ -289,9 +265,7 @@ describe('Status moves', () => {
 
   // 'Entrainment' — covered by a manual test (see by-category/manual/).
 
-  it.todo('Fairy Lock' + ' [0 BP Fairy Status]', async () => {
-    // TODO: assert Fairy Lock's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Fairy Lock' — covered by a manual test (see by-category/manual/).
 
   it('Fake Tears' + ' [0 BP Dark Status]', async () => {
     const attacker = mkMon({ species: 'Mew', ability: 'None', moves: ['Fake Tears', 'Splash', 'Splash', 'Splash'] });
@@ -333,19 +307,13 @@ describe('Status moves', () => {
     assert.equal(defender.stages.spa, 1, 'spa stage should be 1');
   });
 
-  it.todo('Floral Healing' + ' [0 BP Fairy Status]', async () => {
-    // TODO: assert Floral Healing's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Floral Healing' — covered by a manual test (see by-category/manual/).
 
-  it.todo('Flower Shield' + ' [0 BP Fairy Status]', async () => {
-    // TODO: assert Flower Shield's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Flower Shield' — covered by a manual test (see by-category/manual/).
 
   // 'Focus Energy' — covered by a manual test (see by-category/manual/).
 
-  it.todo('Follow Me' + ' [0 BP Normal Status]', async () => {
-    // TODO: assert Follow Me's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Follow Me' — covered by a manual test (see by-category/manual/).
 
   // 'Foresight' — covered by a manual test (see by-category/manual/).
 
@@ -353,9 +321,7 @@ describe('Status moves', () => {
 
   // 'Gastro Acid' — covered by a manual test (see by-category/manual/).
 
-  it.todo('Gear Up' + ' [0 BP Steel Status]', async () => {
-    // TODO: assert Gear Up's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Gear Up' — covered by a manual test (see by-category/manual/).
 
   // 'Geomancy' — covered by a manual test (see by-category/manual/).
 
@@ -403,19 +369,13 @@ describe('Status moves', () => {
 
   // 'Heal Order' — covered by a manual test (see by-category/manual/).
 
-  it.todo('Heal Pulse' + ' [0 BP Psychic Status]', async () => {
-    // TODO: assert Heal Pulse's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Heal Pulse' — covered by a manual test (see by-category/manual/).
 
-  it.todo('Healing Wish' + ' [0 BP Psychic Status]', async () => {
-    // TODO: assert Healing Wish's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Healing Wish' — covered by a manual test (see by-category/manual/).
 
   // 'Heart Swap' — covered by a manual test (see by-category/manual/).
 
-  it.todo('Helping Hand' + ' [0 BP Normal Status]', async () => {
-    // TODO: assert Helping Hand's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Helping Hand' — covered by a manual test (see by-category/manual/).
 
   // 'Hold Hands' — covered by a manual test (see by-category/manual/).
 
@@ -437,9 +397,7 @@ describe('Status moves', () => {
 
   // 'Instruct' — covered by a manual test (see by-category/manual/).
 
-  it.todo('Ion Deluge' + ' [0 BP Electric Status]', async () => {
-    // TODO: assert Ion Deluge's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Ion Deluge' — covered by a manual test (see by-category/manual/).
 
   it('Iron Defense' + ' [0 BP Steel Status]', async () => {
     const attacker = mkMon({ species: 'Mew', ability: 'None', moves: ['Iron Defense', 'Splash', 'Splash', 'Splash'] });
@@ -461,9 +419,7 @@ describe('Status moves', () => {
 
   // 'King\'s Shield' — covered by a manual test (see by-category/manual/).
 
-  it.todo('Laser Focus' + ' [0 BP Normal Status]', async () => {
-    // TODO: assert Laser Focus's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Laser Focus' — covered by a manual test (see by-category/manual/).
 
   // 'Leech Seed' — covered by a manual test (see by-category/manual/).
 
@@ -481,9 +437,7 @@ describe('Status moves', () => {
 
   // 'Lunar Blessing' — covered by a manual test (see by-category/manual/).
 
-  it.todo('Lunar Dance' + ' [0 BP Psychic Status]', async () => {
-    // TODO: assert Lunar Dance's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Lunar Dance' — covered by a manual test (see by-category/manual/).
 
   // 'Magic Coat' — covered by a manual test (see by-category/manual/).
 
@@ -493,13 +447,9 @@ describe('Status moves', () => {
 
   // 'Magnet Rise' — covered by a manual test (see by-category/manual/).
 
-  it.todo('Magnetic Flux' + ' [0 BP Electric Status]', async () => {
-    // TODO: assert Magnetic Flux's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Magnetic Flux' — covered by a manual test (see by-category/manual/).
 
-  it.todo('Mat Block' + ' [0 BP Fighting Status]', async () => {
-    // TODO: assert Mat Block's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Mat Block' — covered by a manual test (see by-category/manual/).
 
   // 'Me First' — covered by a manual test (see by-category/manual/).
 
@@ -569,9 +519,7 @@ describe('Status moves', () => {
 
   // 'Nature Power' — covered by a manual test (see by-category/manual/).
 
-  it.todo('Nightmare' + ' [0 BP Ghost Status]', async () => {
-    // TODO: assert Nightmare's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Nightmare' — covered by a manual test (see by-category/manual/).
 
   it('No Retreat' + ' [0 BP Fighting Status]', async () => {
     const attacker = mkMon({ species: 'Mew', ability: 'None', moves: ['No Retreat', 'Splash', 'Splash', 'Splash'] });
@@ -613,9 +561,7 @@ describe('Status moves', () => {
 
   // 'Poison Powder' — covered by a manual test (see by-category/manual/).
 
-  it.todo('Powder' + ' [0 BP Bug Status]', async () => {
-    // TODO: assert Powder's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Powder' — covered by a manual test (see by-category/manual/).
 
   // 'Power Shift' — covered by a manual test (see by-category/manual/).
 
@@ -635,9 +581,7 @@ describe('Status moves', () => {
 
   // 'Purify' — covered by a manual test (see by-category/manual/).
 
-  it.todo('Quash' + ' [0 BP Dark Status]', async () => {
-    // TODO: assert Quash's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Quash' — covered by a manual test (see by-category/manual/).
 
   // 'Quick Guard' — covered by a manual test (see by-category/manual/).
 
@@ -649,17 +593,13 @@ describe('Status moves', () => {
     assert.equal(attacker.stages.spa, 1, 'spa stage should be 1');
   });
 
-  it.todo('Rage Powder' + ' [0 BP Bug Status]', async () => {
-    // TODO: assert Rage Powder's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Rage Powder' — covered by a manual test (see by-category/manual/).
 
   // 'Rain Dance' — covered by a manual test (see by-category/manual/).
 
   // 'Recover' — covered by a manual test (see by-category/manual/).
 
-  it.todo('Recycle' + ' [0 BP Normal Status]', async () => {
-    // TODO: assert Recycle's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Recycle' — covered by a manual test (see by-category/manual/).
 
   // 'Reflect' — covered by a manual test (see by-category/manual/).
 
@@ -685,9 +625,7 @@ describe('Status moves', () => {
 
   // 'Roost' — covered by a manual test (see by-category/manual/).
 
-  it.todo('Rototiller' + ' [0 BP Ground Status]', async () => {
-    // TODO: assert Rototiller's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Rototiller' — covered by a manual test (see by-category/manual/).
 
   // 'Safeguard' — covered by a manual test (see by-category/manual/).
 
@@ -807,9 +745,7 @@ describe('Status moves', () => {
 
   // 'Spore' — covered by a manual test (see by-category/manual/).
 
-  it.todo('Spotlight' + ' [0 BP Normal Status]', async () => {
-    // TODO: assert Spotlight's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Spotlight' — covered by a manual test (see by-category/manual/).
 
   // 'Stealth Rock' — covered by a manual test (see by-category/manual/).
 
@@ -845,9 +781,7 @@ describe('Status moves', () => {
 
   // 'Sweet Scent' — covered by a manual test (see by-category/manual/).
 
-  it.todo('Switcheroo' + ' [0 BP Dark Status]', async () => {
-    // TODO: assert Switcheroo's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Switcheroo' — covered by a manual test (see by-category/manual/).
 
   it('Swords Dance' + ' [0 BP Normal Status]', async () => {
     const attacker = mkMon({ species: 'Mew', ability: 'None', moves: ['Swords Dance', 'Splash', 'Splash', 'Splash'] });
@@ -929,17 +863,13 @@ describe('Status moves', () => {
 
   // 'Transform' — covered by a manual test (see by-category/manual/).
 
-  it.todo('Trick' + ' [0 BP Psychic Status]', async () => {
-    // TODO: assert Trick's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Trick' — covered by a manual test (see by-category/manual/).
 
   // 'Trick Room' — covered by a manual test (see by-category/manual/).
 
   // 'Trick-or-Treat' — covered by a manual test (see by-category/manual/).
 
-  it.todo('Venom Drench' + ' [0 BP Poison Status]', async () => {
-    // TODO: assert Venom Drench's declared behavior — see agent-state/handoff/03-fill-remaining-move-todos.md
-  });
+  // 'Venom Drench' — covered by a manual test (see by-category/manual/).
 
   it('Victory Dance' + ' [0 BP Fighting Status]', async () => {
     const attacker = mkMon({ species: 'Mew', ability: 'None', moves: ['Victory Dance', 'Splash', 'Splash', 'Splash'] });

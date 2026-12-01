@@ -30,13 +30,14 @@ const W = eng.window, ST = W.__storyTest, EV = W.STORY_EVENTS_RAW;
 
 // Deterministically walk the timeline and record, per row, the scene the road
 // dispatcher fires and the battle-beat that injects — mirroring the REAL paths:
-// _tryFireRoadStoryBeats (events fire on ROUTE battle rows only, ONE per row,
-// with all-remaining flushed on the last pre-League route row) + the route-only
+// _tryFireRoadStoryBeats (events fire on route battle rows only, with late
+// leftovers distributed across Victory Road) + the route-only
 // _activeBattleBeatForCurrentRow inject. No RNG involved.
 function traceFlow(villain, extra) {
     const sm = ST.sm;
     sm.tracks = { main: 'classic', villain, extra };
     sm.storyEventsFired = {};
+    sm.storyEventHostRows = {};
     sm.active = true;
     const lines = [];
     for (let i = 0; i < EV.length; i++) {
@@ -45,10 +46,10 @@ function traceFlow(villain, extra) {
         const road = ST.roadForArrayIdx(i);
         const scenes = [];
         if (road && ST.isRouteBattleRow(i)) {
-            const q = ST.resolveActiveRoadBeats(road);
-            if (q.length) {
-                const toFire = ST.isLastPreLeagueRouteRow(i) ? q : [q[0]];
-                for (const b of toFire) { scenes.push(b.sceneKey); sm.storyEventsFired[b.sceneKey] = true; }
+            for (const beat of ST.roadBeatsForCurrentRow()) {
+                scenes.push(beat.sceneKey);
+                sm.storyEventsFired[beat.sceneKey] = true;
+                sm.storyEventHostRows[beat.sceneKey] = EV[i][0];
             }
         }
         let inject = null;

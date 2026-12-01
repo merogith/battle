@@ -366,11 +366,10 @@ export async function mountAdventure(host, city, bridge) {
                     element('p', '', pendingClue ? 'A record needed for this clue is temporarily unavailable.' : chapter.secret.hint));
                 actions.append(hint);
             }
-            const receipt = option.consequence || current ? element('details', 'story-chapter-hint') : null;
-            if (receipt) receipt.append(element('summary', '', option.consequence ? 'What changed' : 'Scene record'));
-            if (option.consequence) receipt.append(element('p', '', option.consequence));
+            const receipt = option.consequence ? element('details', 'story-chapter-hint') : null;
+            if (receipt) receipt.append(element('summary', '', 'What changed'), element('p', '', option.consequence));
             if (current) {
-                receipt.append(button('Read full scene', 'read', chapter.id, () => openScene(chapter, {
+                const read = button('Read scene again', 'read', chapter.id, () => openScene(chapter, {
                     saved: option,
                     readOnly: true,
                     replayChoices: Object.fromEntries(chapters.map(entry => [entry.id, current[choiceKey(entry.id)]])),
@@ -379,11 +378,13 @@ export async function mountAdventure(host, city, bridge) {
                         endScene(option);
                         const replay = body.querySelector('[data-adventure-read]');
                         if (replay) {
-                            replay.closest('details').open = true;
+                            const section = replay.closest('details');
+                            if (section) section.open = true;
                             replay.focus();
                         }
                     },
-                })));
+                }));
+                (receipt || actions).append(read);
             }
             actions.append(done());
             const caption = sceneBody(chapter, chapter.speaker?.name, option.reply, actions, {

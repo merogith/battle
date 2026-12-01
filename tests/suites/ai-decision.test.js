@@ -61,6 +61,24 @@ test('aiEstimateDmg: fixed-damage move respects type immunity (Seismic Toss vs G
   assert.equal(dmg, 0, `Seismic Toss (Fighting) vs Ghost should be 0, got ${dmg}`);
 });
 
+test('the CPU scores a burned Guts user and picks its viable physical attack', async () => {
+  const eng = await loadEngine();
+  const { mkMon, engine } = eng;
+  pinRandom(eng);
+  const machamp = mkMon({ species: 'Machamp', ability: 'Guts', moves: ['Ember', 'Brick Break'] });
+  const target = mkMon({ species: 'Furret', moves: ['Splash'] });
+  setState(eng, { fActive: machamp, pActive: target });
+  const [special, physical] = machamp.moves;
+  const healthy = engine.aiEstimateDmg(machamp, target, physical);
+  const healthySpecial = engine.aiEstimateDmg(machamp, target, special);
+  machamp.status = 'BRN';
+  assert.ok(engine.aiEstimateDmg(machamp, target, physical) > healthy);
+  assert.equal(engine.aiEstimateDmg(machamp, target, special), healthySpecial);
+  assert.equal(engine.getBestMove(machamp, target).name, 'Brick Break');
+  machamp.volatile.abilityGastroAcid = true;
+  assert.equal(engine.aiEstimateDmg(machamp, target, physical), healthy / 2);
+});
+
 test('aiEstimateDmg: multi-hit move is scaled by expected hits (Bullet Seed >> single hit)', async () => {
   const eng = await loadEngine();
   const { mkMon, engine } = eng;

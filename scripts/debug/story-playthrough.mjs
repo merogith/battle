@@ -207,6 +207,14 @@ async function choosePlayerMove(attacks) {
 async function playMinigame(page, label, view) {
     const overlay = page.locator('.story-minigame-overlay:visible');
     if (!await overlay.count()) return false;
+    const [clue] = await overlay.locator('.story-dialog-text').first().allTextContents();
+    const code = clue?.match(/three digits[^:]*:\s*(\d)\s+(\d)\s+(\d)/i)?.slice(1);
+    if (code && await overlay.getByRole('button', { name: code[0], exact: true }).count()) {
+        await capture(page, label + '-keypad', view);
+        for (const digit of code) await overlay.getByRole('button', { name: digit, exact: true }).click();
+        await overlay.getByRole('button', { name: /^Continue\s*→$/ }).waitFor();
+        return true;
+    }
     const pads = overlay.locator('.story-mg-pad:enabled');
     if (await pads.count()) {
         const order = await overlay.locator('.story-mg-order').allTextContents();
@@ -275,12 +283,15 @@ async function main() {
         await page.locator('#app-loading-overlay').waitFor({ state: 'hidden', timeout: 25000 });
         if (offlinePack) {
             await page.locator('#menu-offline-entry').click();
-            await page.waitForFunction(() => navigator.serviceWorker?.controller, null, { timeout: 120000 });
             const download = page.locator('#offline-dl-start');
             if (offlineProfile) await page.getByLabel('Offline pack', { exact: true }).selectOption(offlineProfile);
-            await page.waitForFunction(() => /remaining.*files|files remaining/.test(document.getElementById('offline-dl-size')?.textContent), null, { timeout: 20000 });
+            await page.waitForFunction(() => {
+                const button = document.getElementById('offline-dl-start');
+                return button && !button.disabled && /^(?:Download all|Resume download)$/.test(button.textContent.trim());
+            }, null, { timeout: 20000 });
             await capture(page, 'offline-download-size');
             await download.click();
+            await page.waitForFunction(() => Boolean(navigator.serviceWorker?.controller), null, { timeout: 120000 });
             await page.waitForFunction(() => {
                 const text = document.getElementById('offline-dl-status')?.textContent || '';
                 return /^(Ready to play offline\.|Done\.|Download incomplete|Download stalled)/.test(text);
@@ -373,6 +384,10 @@ async function main() {
                 const chapter = inCrucible ? 'aftermath' : city ? 'chapter-' + city[1] : null;
                 const chapterPending = chapters && chapter && !coverage.chapters.some(item => item.id === chapter);
                 const chapterModal = '.story-chapter-dialog:visible';
+                const alert = page.locator('#modal-game-alert:visible');
+                if (noItems && await alert.count()) {
+                    assert.doesNotMatch(await alert.innerText(), /Save Potions for the fight/i);
+                }
                 if (chapters && activeChapter && await page.locator(chapterModal).count()) {
                     const choice = choiceForChapter(activeChapter.id);
                     const discovery = page.locator(chapterModal + ' [data-adventure-secret]').first();
@@ -506,6 +521,11 @@ async function main() {
                             }
                             if (expectedBattleEngine && engine.name !== expectedBattleEngine) {
                                 throw new Error(`${eventName} started with ${engine.name || 'no engine'}; expected ${expectedBattleEngine}.`);
+                            }
+                            const bag = page.locator('#command-menu:visible [data-cmd="bag"]');
+                            if (noItems && await bag.count()) {
+                                assert.equal(await bag.isDisabled(), true, 'No Item Run disables the Bag command');
+                                assert.match(await bag.innerText(), /Bag disabled/);
                             }
                             const milestone = engine.boss || /^(Gym Leader \d|Rival|E[1-4]|Champion|Mystery Figure)$/.test(eventName);
                             const limit = sampled.has(view.eventIndex) ? 0

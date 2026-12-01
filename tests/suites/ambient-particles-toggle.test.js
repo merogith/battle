@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { JSDOM } from 'jsdom';
 
 const HTML = fs.readFileSync(
   path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'battle.html'),
@@ -40,3 +41,52 @@ test('applySettingSwitch has an ambientParticles branch that persists + applies 
   assert.ok(/persistMiscSettings\('ambientParticles'\)/.test(branch), 'branch must persist its own preference');
   assert.ok(/FxParticles\.clearAll\(\)/.test(branch), 'branch must tear down the live layer on disable');
 });
+
+for (const listenerApi of ['modern', 'legacy']) {
+  test(`a destroyed particle container detaches its ${listenerApi} theme listener`, async () => {
+    const dom = new JSDOM('<div id="particles"></div>', {
+      pretendToBeVisual: true,
+      runScripts: 'outside-only',
+    });
+    const { window } = dom;
+    const themeQueries = [];
+    const host = window.document.getElementById('particles');
+    const bundle = fs.readFileSync(new URL('../../vendor/tsparticles.slim.min.js', import.meta.url), 'utf8');
+    window.HTMLCanvasElement.prototype.getContext = () => ({ clearRect() {}, fillRect() {} });
+    window.matchMedia = query => {
+      const listeners = new Set();
+      const add = listener => listeners.add(listener);
+      const remove = listener => listeners.delete(listener);
+      const media = listenerApi === 'modern' ? {
+        addEventListener: (_, listener) => add(listener),
+        removeEventListener: (_, listener) => remove(listener),
+      } : { addListener: add, removeListener: remove };
+      if (query === '(prefers-color-scheme: dark)') themeQueries.push(listeners);
+      return { matches: false, ...media };
+    };
+
+    try {
+      window.eval(bundle);
+      const container = await window.tsParticles.load({
+        id: 'particles',
+        element: host,
+        options: {
+          autoPlay: false,
+          fullScreen: { enable: false },
+          particles: { number: { value: 0 } },
+        },
+      });
+
+      const subscribedCount = () => themeQueries.reduce((count, listeners) => count + listeners.size, 0);
+      assert.ok(host.querySelector('canvas'), 'the real bundle mounted a canvas');
+      assert.equal(subscribedCount(), 1);
+      await container.refresh();
+      assert.equal(subscribedCount(), 1, 'refresh unsubscribes before registering again');
+      container.destroy();
+      assert.equal(host.querySelector('canvas'), null);
+      assert.equal(subscribedCount(), 0);
+    } finally {
+      window.close();
+    }
+  });
+}

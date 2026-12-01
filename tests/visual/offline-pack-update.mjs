@@ -165,8 +165,9 @@ try {
                 const registration = await navigator.serviceWorker.getRegistration();
                 if (registration?.active?.state !== 'activated' || registration.active !== navigator.serviceWorker.controller ||
                     registration.installing || registration.waiting) return false;
-                const shells = (await caches.keys()).filter(key => key.endsWith('-shell'));
-                return shells.length === 1 && shells[0] === `${version}-shell`;
+                const prefix = `battle:${encodeURIComponent(new URL(registration.scope).pathname)}:`;
+                const shells = (await caches.keys()).filter(key => key.startsWith(prefix) && key.endsWith('-shell'));
+                return shells.length === 1 && shells[0] === `${prefix}${version}-shell`;
             }, next.manifest.version).catch(error => {
                 if (!/execution context was destroyed/i.test(error.message)) throw error;
                 return false;
@@ -202,8 +203,8 @@ try {
                     shells: (await caches.keys()).filter(key => key.endsWith('-shell')),
                 }));
                 assert.equal(staged.waiting, 'installed');
-                assert.ok(staged.shells.includes(`${candidate.manifest.version}-shell`));
-                assert.ok(staged.shells.includes(`${next.manifest.version}-shell`));
+                assert.ok(staged.shells.some(key => key.endsWith(`${candidate.manifest.version}-shell`)));
+                assert.ok(staged.shells.some(key => key.endsWith(`${next.manifest.version}-shell`)));
                 assert.equal(await releaseMarker.count(), 0, 'A busy tab keeps the old document open');
                 await blockedTab.close();
             }
@@ -244,7 +245,7 @@ try {
         const handoff = await page.evaluate(async version => {
             const registration = await navigator.serviceWorker.getRegistration();
             const names = await caches.keys();
-            if (!names.includes(`${version}-shell`)) return null;
+            if (!names.some(name => name.endsWith(`${version}-shell`))) return null;
             return registration?.waiting ? 'close' : registration?.active?.state === 'activated' && !registration.installing ? 'active' : null;
         }, candidate.manifest.version).catch(() => null);
         if (handoff === 'close') { await page.close(); page = await createPage(); break; }
@@ -362,8 +363,10 @@ try {
     await context.setOffline(false);
     await load(page);
     const corePath = 'data/moves.json';
-    assert.equal(await page.evaluate(async ({ shell, path }) => (await caches.open(shell)).delete(path),
-        { shell: `${titleRelease.manifest.version}-shell`, path: corePath }), true);
+    assert.equal(await page.evaluate(async ({ version, path }) => {
+        const shell = (await caches.keys()).find(name => name.endsWith(`${version}-shell`));
+        return Boolean(shell && await (await caches.open(shell)).delete(path));
+    }, { version: titleRelease.manifest.version, path: corePath }), true);
     await page.locator('#menu-offline-entry').click();
     const repairCore = page.getByRole('button', { name: 'Repair offline app', exact: true });
     await repairCore.waitFor({ state: 'visible' });
@@ -394,6 +397,21 @@ try {
     const secondTab = await createPage();
     const secondAction = await openPack(secondTab);
     assert.equal(await secondAction.textContent(), 'Check for updates');
+    await page.evaluate(async version => {
+        const runtime = await caches.open(`battle:%2F:${version}-runtime`);
+        await runtime.put('sprites/offline-runtime-probe.webp', new Response('recent art'));
+        const pack = await caches.open('battle-assets');
+        await pack.put('/archived-game/sprites/existing.webp', new Response('other game'));
+    }, titleRelease.manifest.version);
+    await page.getByText('Storage and uninstall', { exact: true }).click();
+    const temporary = page.getByRole('button', { name: 'Clear temporary files', exact: true });
+    await temporary.click();
+    const clearConfirm = page.getByRole('dialog', { name: /^Clear temporary game files\?/ });
+    await clearConfirm.getByRole('button', { name: 'OK', exact: true }).click();
+    await page.getByText('Temporary files cleared.', { exact: true }).waitFor();
+    assert.equal(await page.evaluate(async () => Boolean(await caches.match('sprites/offline-runtime-probe.webp'))), false);
+    assert.equal(await packAction(page).then(button => button.textContent()), 'Check for updates');
+    await assertSaved();
     const remove = page.getByRole('button', { name: 'Remove offline files', exact: true });
     await remove.click();
     const confirmation = page.getByRole('dialog', { name: /^Remove offline files\?/ });
@@ -403,7 +421,8 @@ try {
     await confirmation.getByRole('button', { name: 'OK', exact: true }).click();
     assert.equal(await (await packAction(page)).textContent(), 'Download all');
     await secondTab.getByRole('button', { name: 'Download all', exact: true }).waitFor({ state: 'visible' });
-    assert.equal(await page.evaluate(async () => (await (await caches.open('battle-assets')).keys()).length), 0);
+    const remaining = await page.evaluate(async () => (await (await caches.open('battle-assets')).keys()).map(key => new URL(key.url).pathname));
+    assert.deepEqual(remaining, ['/archived-game/sprites/existing.webp']);
     await assertSaved();
     assert.deepEqual(errors, []);
     console.log('Removed offline files after confirmation. Both tabs reflected the change and kept the Story save.');

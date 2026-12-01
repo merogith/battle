@@ -72,12 +72,17 @@ test('catalog is well-formed: ids unique, grind/count tiers ascending', () => {
 test('every replay/grind achievement has a live unlock/bump hook in battle.html', () => {
   const here = dirname(fileURLToPath(import.meta.url));
   const src = readFileSync(join(here, '../../battle.html'), 'utf8');
+  const receiptCommit = src.match(/function _recordPostgameBattleCredit\(kind\) \{([\s\S]*?)\n {8}\}/)?.[1] || '';
+  const receiptProgress = [...receiptCommit.matchAll(/\bprogress = (\[\[.+\]\]);/g)].map(match => match[1]).join('\n');
+  const appliesReceipt = /progress\.map\(\(\[id, value\]\) => \[STORY_ACHIEVEMENTS_BY_ID\[id\], _storyAchievementSetProgress\(meta, id, value\)/.test(receiptCommit);
   const hookable = defs.filter(d => d.cat === 'replay' || d.cat === 'grind');
   for (const d of hookable) {
     const directHook = new RegExp(`_storyAchievement(?:Unlock|BumpCount)\\(\\s*['"]${d.id}['"]`);
     const committedHook = new RegExp(`_storyAchievementSetProgress\\(meta,\\s*['"]${d.id}['"]`);
     const stagedHook = new RegExp(`progress\\.push\\(\\[\\s*['"]${d.id}['"][\\s\\S]{0,1200}?progress\\.map\\(\\(\\[id, value\\]\\) => \\[STORY_ACHIEVEMENTS_BY_ID\\[id\\], _storyAchievementSetProgress\\(meta, id, value\\)`);
     const batchedHook = new RegExp(`progress\\.push\\(\\[\\s*['"]${d.id}['"][^\n]+?\\n\\s*for \\(const \\[id, value\\] of progress\\) \\{\\s*const rank = _storyAchievementSetProgress\\(meta, id, value\\)`);
-    assert.ok(directHook.test(src) || committedHook.test(src) || stagedHook.test(src) || batchedHook.test(src), `${d.id} (${d.cat}) must have a progress hook`);
+    const receiptHook = appliesReceipt && receiptProgress.includes(`['${d.id}',`);
+    assert.ok(directHook.test(src) || committedHook.test(src) || stagedHook.test(src) || batchedHook.test(src) || receiptHook,
+      `${d.id} (${d.cat}) must have a progress hook`);
   }
 });

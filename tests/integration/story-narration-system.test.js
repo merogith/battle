@@ -22,6 +22,7 @@ before(async () => {
   Object.defineProperty(window, 'localStorage', { configurable: true, value: {
     getItem: key => storage.get(key) ?? null,
     setItem: (key, value) => storage.set(key, String(value)),
+    removeItem: key => storage.delete(key),
   } });
   assert.ok(nt, 'window.__narrationTest must be exposed under the harness');
 });
@@ -156,8 +157,10 @@ test('picking a choice persists to sm.storyChoices for later callbacks', () => {
 test('an interrupted paid or declined toll resumes its saved reply and never charges again', () => {
   const paid = nt.STORY_SCENES['villain.rocket.battle1'].acts.find(act => act.choice).choice.options[0];
   for (const { startingGold, afterPick, reply, skip } of [
+    { startingGold: 300, afterPick: 0, reply: paid.reply[0], skip: true },
     { startingGold: 900, afterPick: 600, reply: paid.reply[0], skip: true },
-    { startingGold: 150, afterPick: 150, reply: paid.lockedReply[0], skip: undefined },
+    { startingGold: 299, afterPick: 299, reply: paid.lockedReply[0], skip: undefined },
+    { startingGold: 0, afterPick: 0, reply: paid.lockedReply[0], skip: undefined },
   ]) {
     nt.sm = { eventIndex: 20, storyChoices: {}, scenesShown: {}, flags: {}, gold: startingGold };
     let finished = false;
@@ -167,6 +170,8 @@ test('an interrupted paid or declined toll resumes its saved reply and never cha
     assert.ok(document.querySelector('.story-narr-root [data-narr-body]').textContent.includes(reply));
     assert.equal(nt.sm.gold, afterPick);
     assert.equal(nt.sm.flags['mgSkipBattle:20'], skip);
+    const expectedJournal = skip ? 'Pay to pass' : 'Could not pay 300G. The grunts challenged you.';
+    assert.ok(browserWindow._journalRenderHTML().includes(expectedJournal));
     assert.equal(finished, false);
 
     const saved = JSON.stringify(nt.sm);
@@ -175,6 +180,7 @@ test('an interrupted paid or declined toll resumes its saved reply and never cha
       nt.sm = JSON.parse(saved);
       nt.sm.gold += 1200;
       if (legacy) delete nt.sm.storyChoices['rocket.battle1.toll:locked'];
+      assert.ok(browserWindow._journalRenderHTML().includes(expectedJournal));
       finished = false;
       nt.playStoryBeatScene('villain.rocket.battle1', () => { finished = true; });
       const resumed = document.querySelector('.story-narr-root');
@@ -186,6 +192,85 @@ test('an interrupted paid or declined toll resumes its saved reply and never cha
       assert.equal(finished, true);
     }
   }
+});
+
+test('either Road 4 reply gives one Heart Scale and resumes as narration', () => {
+  for (const answer of [0, 1]) {
+    nt.sm = { eventIndex: 25, inventory: { heartScale: 2 }, storyChoices: {}, scenesShown: {}, flags: {} };
+    nt.playStoryBeatScene('main.event3', () => {});
+    for (let i = 0; i < 2; i++) document.querySelector('.story-narr-root [data-narr-continue]').click();
+    const choice = document.querySelector('.story-narr-root');
+    const plate = choice.querySelector('.story-dialog-nameplate');
+    assert.ok(plate.hidden);
+    choice.querySelector(`[data-narr-choice-idx="${answer}"]`).click();
+    assert.ok(plate.hidden);
+    assert.match(choice.querySelector('[data-narr-body]').textContent, /Received a Heart Scale/);
+    assert.equal(nt.sm.inventory.heartScale, 3);
+    const saved = JSON.stringify(nt.sm);
+    nt.narrationForceClear();
+    nt.sm = JSON.parse(saved);
+    nt.playStoryBeatScene('main.event3', () => {});
+    assert.equal(document.querySelector('.story-narr-root [data-narr-choice-idx]'), null);
+    assert.equal(nt.sm.inventory.heartScale, 3);
+    document.querySelector('.story-narr-root [data-narr-continue]').click();
+  }
+});
+
+test('a legacy Road 4 choice receives the missing gift once across subsequent loads', () => {
+  const story = browserWindow.__storyTest;
+  const saveKey = 'pbs_story_save';
+  const currentRun = nt.sm;
+  const previousBytes = browserWindow.localStorage.getItem(saveKey);
+  const legacy = {
+    version: browserWindow.__STORY_SAVE_VER, active: true, storyLine: 'classic', eventIndex: 25, badges: 3,
+    team: [], inventory: { heartScale: 2 }, flags: {}, storyChoices: { 'main.stranger.ask': 'silent' },
+    settings: { enabledGens: [1, 2, 3, 4, 5, 6, 7, 8, 9] },
+  };
+  try {
+    nt.sm = { ...currentRun };
+    browserWindow.localStorage.setItem(saveKey, JSON.stringify(legacy));
+    assert.equal(story.loadSaveForTest(), true);
+    assert.equal(nt.sm.inventory.heartScale, 3);
+    assert.equal(nt.sm.flags['main.stranger.scale'], true);
+    browserWindow.localStorage.setItem(saveKey, JSON.stringify({
+      ...legacy, inventory: { heartScale: 2 }, flags: nt.sm.flags,
+    }));
+    assert.equal(story.loadSaveForTest(), true);
+    assert.equal(nt.sm.inventory.heartScale, 2, 'spending the gift does not make it reappear');
+  } finally {
+    nt.sm = currentRun;
+    if (previousBytes === null) browserWindow.localStorage.removeItem(saveKey);
+    else browserWindow.localStorage.setItem(saveKey, previousBytes);
+  }
+});
+
+test('the masked trainer’s first and repeat meetings have their own Journal entries', () => {
+  const eventIndex = nt.STORY_EVENTS_RAW.findIndex(row => row[0] === 55);
+  nt.sm = {
+    ...nt.sm, active: true, eventIndex, badges: 8, storyChoices: {}, scenesShown: {},
+    mfEncounter1: null, citiesArrived: { 8: true }, roadDiscoveriesEnabled: false,
+  };
+  const walkPast = () => {
+    browserWindow.__storyTest.mfFirstApproach();
+    const choiceSelector = '.story-narr-root [data-narr-choice-idx="1"]';
+    for (let i = 0; i < 3 && !document.querySelector(choiceSelector); i++) {
+      document.querySelector('.story-narr-root [data-narr-continue]').click();
+    }
+    document.querySelector(choiceSelector).click();
+    document.querySelector('.story-narr-root [data-narr-continue]').click();
+    nt.narrationForceClear();
+  };
+
+  walkPast();
+  let journal = browserWindow._journalRenderHTML();
+  assert.match(journal, /The Figure at the Edge.*Who are you to sort anyone\?/s);
+  assert.doesNotMatch(journal, /Still at the Edge/);
+  walkPast();
+  nt.sm = JSON.parse(JSON.stringify(nt.sm));
+  journal = browserWindow._journalRenderHTML();
+  assert.match(journal, /The Figure at the Edge.*Who are you to sort anyone\?/s);
+  assert.match(journal, /Still at the Edge.*Not today/s);
+  assert.equal(nt.sm.storyChoices['main.mfFirst.approach'], 'walk');
 });
 
 test('a mini-game lead-in saved without a result still plays, and a completed game does not pay twice', async () => {

@@ -108,10 +108,17 @@ test('Colress (Battle Forms) rows render the shared tile 1:1', async () => {
   assert.equal(await tileBlock('story-colress-team', '.story-tutor-mon'), GOLD.COLRESS);
 });
 
-test('EV Trainer rows render the shared tile 1:1', async () => {
+test('EV Trainer opens the first partner and keeps the shared tile when collapsed', async () => {
   primeRun();
   await w.StoryMode.enterEVTrainer();
-  assert.equal(await tileBlock('story-evtrainer-team', '.story-tutor-mon'), GOLD.EVTRAINER);
+  const hostId = 'story-evtrainer-team';
+  const host = doc.getElementById(hostId);
+  const selected = host.querySelector('.story-tutor-mon-toggle[data-team="0"]');
+  assert.equal(selected.getAttribute('aria-expanded'), 'true');
+  assert.match(selected.textContent, /Garchomp/);
+  assert.ok(selected.closest('.story-tutor-mon').querySelector('[data-ev-manual]'));
+  host.querySelector('[data-collapse-all="evtrainer"]').click();
+  assert.equal(await tileBlock(hostId, '.story-tutor-mon:has([data-team="0"])'), GOLD.EVTRAINER);
 });
 
 test('Evolution Tutor team rows render the shared tile 1:1 (flex:1 column)', async () => {

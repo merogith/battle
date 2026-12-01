@@ -270,6 +270,21 @@ test('changing music volume during a boss entrance lets the field fade finish', 
     AS.setMusicVolume(before);
 });
 
+test('changing the music slider preserves measured field track trims', () => {
+    const before = AS.getMusicVolume();
+    W.applySettingSwitch('musicEnabled', true);
+    W.applySettingSwitch('generativeMusic', false);
+    try {
+        for (const [index, trim] of [[0, -0.9], [1, -6.5], [2, 0]]) {
+            T.startBgTrack(index, 0);
+            AS.setMusicVolume(0.5);
+            assert.ok(Math.abs(T.state().bgAudio.volume - 0.5 * 10 ** (trim / 20)) < 1e-6);
+        }
+    } finally {
+        AS.setMusicVolume(before);
+    }
+});
+
 test('the story motif pauses file music, honors its volume and releases the same position', () => {
     W.applySettingSwitch('generativeMusic', false);
     W.applySettingSwitch('musicEnabled', true);

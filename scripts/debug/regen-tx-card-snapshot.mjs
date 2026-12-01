@@ -2,13 +2,8 @@
 // Regenerates tests/fixtures/tx-cards-before.json, the byte-identical baseline behind
 // tests/suites/story-tutor-card-snapshot.test.js.
 //
-// Why a regen tool is needed at all: the tutor's "% of Smogon builds use this option"
-// figure counts ONE canonical option per build, and loadBuildsCSV picks that option with
-// Math.random() (see _csvPickOption). Under the seeded test harness that is deterministic
-// for a given data/builds.csv — but adding or removing any row shifts the RNG stream for
-// every row after it, so unrelated species' percentages move. The snapshot is therefore
-// coupled to the exact byte content of builds.csv, and any legitimate data change needs
-// the baseline refreshed.
+// The snapshot includes curated-set counts and the catalogue of usable options.
+// Test the same partner and unlocks when explaining a change to either.
 //
 // Run AFTER confirming the only diff is percentage drift. If card markup changed shape,
 // that is a real render change and wants review, not a regen.

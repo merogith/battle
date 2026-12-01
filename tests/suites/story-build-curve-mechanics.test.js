@@ -64,3 +64,20 @@ test('Mystery Figure (no storyRowIdx) bypasses the floor entirely', () => {
   }
   assert.ok(mech > 0, `Mystery Figure assigned ${mech} mechanics (not floored)`);
 });
+
+test('Classic Story rolls one roster candidate per form family, with one shared Max slot', () => {
+  const mechanics = { megaOn: true, zOn: true, dynaOn: true, teraOn: true };
+  let sawMax = false;
+  for (const seed of [7, 42, 253]) {
+    const result = ST.simulateStoryRunTeams({ seed, enabledGens: GENS, difficulty: 'hard', partySize: 6, mechanics });
+    assert.equal(result.error, null);
+    for (const row of result.rows) {
+      const forms = row.team.map(slot => slot.build.gimmick)
+        .filter(tag => tag && tag !== 'STANDARD')
+        .map(tag => tag === 'GMAXDYNAMAX' ? 'DYNAMAX' : tag);
+      assert.equal(forms.length, new Set(forms).size, row.eventName);
+      if (forms.includes('DYNAMAX')) sawMax = true;
+    }
+  }
+  assert.ok(sawMax, 'the team preview actually exercises the unlocked Max family');
+});

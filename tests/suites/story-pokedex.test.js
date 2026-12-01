@@ -261,7 +261,7 @@ test('known family opens observed forms, preserves field evidence, and restores 
     assert.match(collection.textContent, /Recorded sourceGift/);
 
     collection.querySelector('.pdex-entry-forms [data-dex-name="Wooper-Paldea"]').click();
-    assert.equal(window.document.getElementById('pdex-entry-title').textContent, 'Wooper-Paldea');
+    assert.equal(window.document.getElementById('pdex-entry-title').textContent, 'Paldean Wooper');
     assert.match(collection.textContent, /Wild sightingHarbor pond/);
     story.pokedexCloseEntry();
     assert.equal(collection.scrollTop, 162);
@@ -269,11 +269,50 @@ test('known family opens observed forms, preserves field evidence, and restores 
 
     story.pokedexSetShinyView(true);
     collection.querySelector('button[data-dex-name="Wooper"]').click();
-    assert.equal(window.document.getElementById('pdex-entry-title').textContent, 'Wooper-Paldea');
+    assert.equal(window.document.getElementById('pdex-entry-title').textContent, 'Paldean Wooper');
     assert.equal(collection.querySelector('.pdex-entry-hero img').dataset.shiny, 'true');
     assert.match(collection.textContent, /Recorded sourceWild catch/);
     assert.match(collection.textContent, /Wild sightingWashed-out culvert/);
     assert.equal(collection.querySelector('.pdex-entry-forms'), null);
+});
+
+test('grid and entry honor the same palette and exact observed form', () => {
+    story._markDexCaught('Gyarados', false);
+    story._markDexCaught('Gyarados', true);
+    story._markDexCaught('Meowth', false);
+    story._markDexCaught('Meowth-Galar', true);
+    story._markDexSeen('Meowth-Alola', false);
+    story.openCollection('pokedex');
+    story.pokedexSetGen(0);
+    story.pokedexSetShinyView(false);
+
+    const doc = window.document;
+    function openAndCheck(name, sprite) {
+        const card = doc.querySelector('.pdex-grid button');
+        assert.equal(card.querySelector('img').getAttribute('src'), sprite);
+        card.click();
+        assert.equal(doc.getElementById('pdex-entry-title').textContent, name);
+        assert.equal(doc.querySelector('.pdex-entry-hero img').getAttribute('src'), sprite);
+        story.pokedexCloseEntry();
+        assert.equal(doc.activeElement.dataset.dexName, card.dataset.dexName);
+    }
+
+    story.pokedexSetSearch('gyarados');
+    openAndCheck('Gyarados', 'sprites/gen5ani/gyarados.gif');
+    story.pokedexSetShinyView(true);
+    openAndCheck('Gyarados', 'sprites/gen5ani-shiny/gyarados.gif');
+    story.pokedexSetSearch('galarian meowth');
+    assert.equal(doc.querySelector('.pdex-cell-name').textContent, 'Galarian Meowth');
+    openAndCheck('Galarian Meowth', 'sprites/gen5ani-shiny/meowth-galar.gif');
+    story.pokedexSetShinyView(false);
+    story.pokedexSetSearch('meowth-galar');
+    openAndCheck('Galarian Meowth', 'sprites/gen5ani/meowth-galar.gif');
+    story.pokedexSetSearch('alolan meowth');
+    assert.match(doc.querySelector('.pdex-grid button').textContent, /Alolan Meowth/);
+    story.pokedexToggleCaughtOnly();
+    assert.equal(doc.querySelector('.pdex-grid button'), null);
+    story.pokedexToggleCaughtOnly();
+    story.pokedexSetSearch('');
 });
 
 test('a successful throw survives reload during its animation and before Continue', async () => {

@@ -1,19 +1,5 @@
-// Enemy move pool (build-diversity overhaul — "diverse early, power scales"):
-// below Guru the FOE gate keeps the full LEGAL movepool (Natural + Learnt/TM —
-// coverage, setup, hazards, status) subject only to the per-city FOE BP cap, so a
-// foe reads as a real role-coherent build instead of 4 basic STAB. Off-legal
-// "Awakened" CSV moves are still excluded below Guru. Power is curbed by the BP cap
-// + the low EV band, not by stripping move variety. Foe BP cap [40,60,60,80,80,∞].
-//   C0–C2 (Inner):     legal moves, FOE BP ≤ 40/60/60.
-//   C3–C5 (Unleashed): legal moves, BP ≤ 80/80/∞.
-//   C6+   (Guru):      no gate — full pool (incl. Awakened).
-// NOTE: the PLAYER wild/caught/gift gate is UNCHANGED (Natural-only + Learnt status
-// — the catch-and-train headroom) — see story-wild-catch-movecap.test.js.
-//
-// We test by warming the learnset cache for a real species (Garchomp), then
-// running a synthetic enemy team through _storyGateFoeMovesByCity at each stage
-// and asserting the surviving moves obey the new foe contract. Cities are resolved
-// via cityAtTutorStage() so the tests survive threshold tuning.
+// Generated opponents and the Move Tutor share the city's ordinary lessons.
+// The highest move tier still validates the exact species and the singles kit.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadEngine } from '../helpers/load-engine.js';
@@ -43,17 +29,12 @@ function primeStory() {
   ST.sm.settings.enabledGens = [1, 2, 3, 4, 5, 6, 7, 8, 9];
   ST.sm.badges = 0;
 }
-function cityAtTutorStage(stage) {
-  for (let c = 0; c <= 12; c++) { if ((ST.npcStageForCity('tutor', c) | 0) === stage) return c; }
-  return 0;
-}
-
-test('foe gate: Guru leaves moves untouched (full pool)', async () => {
+test('the final move tier preserves a complete legal singles set', async () => {
   primeStory();
-  const team = [{ name: 'Garchomp', build: { m: ['Earthquake', 'Outrage', 'Stone Edge', 'Swords Dance'] } }];
-  await ST.storyGateFoeMovesByCity(team, cityRowIdx(cityAtTutorStage(2)));
-  // Guru short-circuits before any cache lookup; all 4 moves survive verbatim.
-  assert.deepEqual(team[0].build.m, ['Earthquake', 'Outrage', 'Stone Edge', 'Swords Dance'], 'no filtering at Guru tier');
+  const moves = ['Earthquake', 'Outrage', 'Stone Edge', 'Swords Dance'];
+  const team = [{ name: 'Garchomp', build: { m: moves.slice() } }];
+  await ST.storyGateFoeMovesByCity(team, cityRowIdx(8));
+  assert.deepEqual(Array.from(team[0].build.m), moves);
 });
 
 test('an early foe with a status-only build keeps its utility and gains a legal attack', async () => {

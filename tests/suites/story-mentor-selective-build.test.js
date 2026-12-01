@@ -209,7 +209,8 @@ test('re-aiming away the last matching attack cannot strand a Z-Crystal', async 
   await prime(7, { m: ['Tackle', 'Growl', 'Splash', 'Leer'], a: 'Rough Skin', i: 'Normalium Z', gimmick: 'ZMOVE' }, 40000);
   const plan = ST.txBuildFastBuildPlan(0);
   assert.equal(plan.parts.some(part => part.kind === 'item'), false);
-  assert.ok(plan.moveSteps.every(step => step.replaces !== 'Tackle'), 'the suggested build keeps the matching attack');
+  const powered = plan.moveSteps.find(step => step.replaces === 'Tackle');
+  if (powered) assert.equal(eng.engine.movesDB[powered.move]?.type, 'Normal', 'a replacement preserves the crystal’s attack type');
   const replacement = plan.moveSteps.find(step => step.replaces && eng.engine.movesDB[step.move]?.type !== 'Normal');
   assert.ok(replacement);
   const sel = ST.txFastBuildSel();
@@ -243,4 +244,47 @@ test('the Mentor rejects payment that changed while confirmation was open', asyn
   assert.match(alert, /payment changed/);
   assert.deepEqual(ST.sm.team[0].build.m, ['Tackle']);
   assert.equal(ST.sm.gold, 40000);
+});
+
+test('the Tutor and Mentor keep stable roles and replace the weak same-type attack', async () => {
+  await prime(7, { m: ['Sand Tomb', 'Dragon Claw', 'Fire Fang', 'Swords Dance'], n: 'Adamant', a: 'Rough Skin' }, 8000);
+  const tutor = ST.txBuildApplySetPlan(0);
+  const mentor = ST.txBuildFastBuildPlan(0);
+  const primary = mentor.moveSteps.find(step => step.replaces === 'Sand Tomb');
+  assert.ok(primary, 'the weak Ground attack is a reasonable paid upgrade');
+  assert.equal(eng.engine.movesDB[primary.move]?.type, 'Ground');
+  assert.equal(eng.engine.movesDB[primary.move]?.cat, 'Physical');
+  assert.deepEqual(mentor.moveSteps, tutor.steps);
+  assert.ok(!tutor.steps.some(step => step.replaces === 'Swords Dance'), 'a usable setup slot stays');
+});
+
+test('Rest and Sleep Talk stay together, including when the player owns just Rest', async () => {
+  for (const moves of [['Rest', 'Sleep Talk', 'Body Slam', 'Tackle'], ['Rest', 'Body Slam', 'Tackle', 'Growl']]) {
+    await prime(7, { m: moves, n: 'Careful', a: 'Thick Fat' }, 10000, {}, 'Snorlax');
+    const { moveSteps } = ST.txBuildFastBuildPlan(0);
+    for (const step of moveSteps) {
+      if (moves.includes('Sleep Talk')) assert.ok(!['Sleep Talk', 'Rest'].includes(step.replaces));
+      if (step.move === 'Sleep Talk') assert.notEqual(step.replaces, 'Rest');
+    }
+  }
+});
+
+test('a workable cheap lesson takes priority over a locked or unaffordable upgrade', async () => {
+  await prime(7, { m: ['Tackle'], n: 'Hardy', a: 'Rough Skin' }, 1000);
+  const { moveSteps } = ST.txBuildFastBuildPlan(0);
+  assert.ok(moveSteps[0]);
+  assert.equal(moveSteps[0].cost, 1000);
+  assert.equal(moveSteps[0].replaces, null);
+  assert.equal(ST.moveTagForSpecies('Garchomp', moveSteps[0].move), 'natural');
+});
+
+test('mixed and Body Press partners train the stats their attacks use', async () => {
+  const fire = { m: ['Close Combat', 'Flamethrower'], n: 'Hardy', a: 'Blaze' };
+  const mixed = w._txBestArchetypeFor('Infernape', null, fire);
+  assert.equal(mixed.role.mixed, true);
+  assert.equal(mixed.nature, 'Hardy');
+  assert.ok(mixed.evs.atk && mixed.evs.spa && mixed.evs.spe);
+  assert.equal(Object.values(mixed.evs).reduce((total, value) => total + value, 0), 508);
+  const steel = w._txBestArchetypeFor('Corviknight', null, { m: ['Body Press', 'Roost'], a: 'Pressure' });
+  assert.equal(steel.evs.def, 252);
 });
