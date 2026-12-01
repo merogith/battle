@@ -135,7 +135,7 @@ for viewport in 320x568 568x260; do
 done
 ~~~
 
-Allow for both optional pack profiles, storage and repeat runtime. A fresh profile defaults to Compact. The campaign driver selects and checks the downloaded profile when `--offline-profile` is present. Run both using independent browser contexts. Pass a retained artifact with `--baseline-dist`, or select the actually published Git tree with `--baseline`. In Git mode the installed upgrade driver uses `git show` to read the previous manifest and differing files. The rollback check activates the earlier shell and restores its matching pack while the origin is reachable. It then disconnects and compares the saved adventure. On Firefox and WebKit the driver disconnects at the test server so page navigation can still reach the installed worker.
+Allow for both optional pack profiles, storage and repeat runtime. A fresh profile defaults to Compact. The campaign driver selects and checks the downloaded profile when `--offline-profile` is present. Run both using independent browser contexts. Match the live site's `release.json` digest to the retained artifact for `--baseline-dist` or to the Git tree for `--baseline`. In Git mode the installed upgrade driver uses `git show` to read the previous manifest and differing files. The rollback check activates the earlier shell and waits for Story to reopen before restoring the matching pack. It then disconnects and compares the saved adventure. On Firefox and WebKit the driver disconnects at the test server so page navigation can still reach the installed worker.
 
 ~~~bash
 for profile in compact full; do

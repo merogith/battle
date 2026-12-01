@@ -40,6 +40,10 @@ try {
     });
     page.on('pageerror', error => errors.push(error.message));
     await page.addInitScript(() => {
+        // Exercise a field track with a nonzero loudness trim on every run.
+        if (!localStorage.getItem('pbs_bg_state_short')) {
+            localStorage.setItem('pbs_bg_state_short', JSON.stringify({ src: 'music/background/short2.mp3', time: 0 }));
+        }
         const originalStart = AudioBufferSourceNode.prototype.start;
         const originalStop = AudioBufferSourceNode.prototype.stop;
         const originalConnect = AudioNode.prototype.connect;
@@ -139,8 +143,14 @@ try {
     await openAudio();
     await dialogueVolume.fill('62');
     await closeSettings();
-    await page.waitForFunction(() => window.dialogueProbe.music.some(audio => audio.src.includes('/music/background/')
-        && !audio.paused && audio.currentTime > 0), undefined, { timeout: 10000 });
+    const playingField = await page.waitForFunction(() => {
+        const track = window.dialogueProbe.music.find(audio => audio.src.includes('/music/background/')
+            && !audio.paused && audio.currentTime > 0.6 && audio.volume > 0);
+        return track && { src: track.src, volume: track.volume };
+    }, undefined, { timeout: 10000 });
+    const fieldMix = await playingField.jsonValue();
+    await playingField.dispose();
+    assert.equal(new URL(fieldMix.src).pathname, assetPath('music/background/short2.mp3'));
     await enterVoicedPanel();
     await page.waitForFunction(() => window.dialogueProbe.played.length === 1, undefined, { timeout: 5500 }).catch(async error => {
         const audio = await page.evaluate(() => ({
@@ -150,10 +160,10 @@ try {
         }));
         throw new Error(`Relay speech failed to start in ${engine}: ${JSON.stringify({ audio, requests, errors })}`, { cause: error });
     });
-    await page.waitForFunction(() => {
-        const music = window.dialogueProbe.music.find(audio => audio.src.includes('/music/background/') && !audio.paused);
-        return music && Math.abs(music.volume - 0.45 * 0.28) < 0.025;
-    }, undefined, { timeout: 2200 }).catch(async error => {
+    await page.waitForFunction(({ src, volume }) => {
+        const music = window.dialogueProbe.music.find(audio => audio.src === src && !audio.paused);
+        return music && Math.abs(music.volume / volume - 0.28) < 0.04;
+    }, fieldMix, { timeout: 2200 }).catch(async error => {
         const audio = await page.evaluate(() => ({
             music: window.dialogueProbe.music.filter(el => el.src.includes('/music/')).map(el => ({
                 path: new URL(el.src).pathname,
@@ -165,13 +175,17 @@ try {
             })),
             mix: window.AudioSystem.getMusicOutputVolume(),
         }));
-        throw new Error(`File music did not duck in ${engine}: ${JSON.stringify(audio)}`, { cause: error });
+        throw new Error(`File music did not duck in ${engine}: ${JSON.stringify({ fieldMix, audio })}`, { cause: error });
     });
     assert.ok(Math.abs(await page.evaluate(() => window.dialogueProbe.gains.at(-1).gain.value) - 0.62) < 0.01);
     if (out) await page.screenshot({ path: join(out, '390x844-relay-caption.png'), animations: 'disabled' });
     await dialog.locator('[data-adventure-next]').tap();
     await dialog.getByText('Ivo', { exact: false }).first().waitFor();
     await page.waitForFunction(() => window.dialogueProbe.stopped.length === 1 && window.AudioSystem.getMusicOutputVolume() === 0.45);
+    await page.waitForFunction(({ src, volume }) => {
+        const music = window.dialogueProbe.music.find(audio => audio.src === src && !audio.paused);
+        return music && Math.abs(music.volume / volume - 1) < 0.04;
+    }, fieldMix, { timeout: 2200 });
     await dialog.getByRole('button', { name: 'Close', exact: true }).tap();
     assert.deepEqual(requests, [assetPath(relayLine.url)]);
 

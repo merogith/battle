@@ -381,6 +381,10 @@ try {
     const hp = editor.getByRole('spinbutton', { name: 'HP EVs', exact: true });
     const speed = editor.getByRole('spinbutton', { name: 'Speed EVs', exact: true });
     const fillHP = editor.getByRole('button', { name: 'Fill HP', exact: true });
+    const expectPreview = (spread) => page.waitForFunction(expected => {
+      const form = document.querySelector('#screen-story-evtrainer [data-ev-manual]');
+      return Object.entries(expected).every(([stat, value]) => form?.elements.namedItem(stat)?.value === String(value));
+    }, spread, { timeout: 2_000 });
     assert.equal(await editor.getByRole('spinbutton').count(), 6);
     assert.equal(await editor.getByRole('button', { name: 'Recommended' }).isVisible(), true);
     for (const control of [hp, fillHP, plans]) {
@@ -425,15 +429,16 @@ try {
     await review.tap();
     await decide('OK');
     await page.waitForFunction(gold => JSON.parse(localStorage.getItem('pbs_story_save')).gold === gold, after.gold - 1000);
-    assert.deepEqual((await saved()).team.find(slot => slot.name === 'Charizard').build.evs,
-      { hp: 76, atk: 84, def: 84, spa: 84, spd: 84, spe: 92 });
+    const paidSpread = { hp: 76, atk: 84, def: 84, spa: 84, spd: 84, spe: 92 };
+    assert.deepEqual((await saved()).team.find(slot => slot.name === 'Charizard').build.evs, paidSpread);
     assert.equal(await hp.inputValue(), '76');
     await mark('ev-trainer-manual-distribution', { cost: 1000, totalEVs: 504 });
     await editor.getByRole('button', { name: 'Clear', exact: true }).tap();
-    assert.equal(await hp.inputValue(), '0');
+    await expectPreview({ hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 });
+    assert.deepEqual((await saved()).team.find(slot => slot.name === 'Charizard').build.evs, paidSpread);
     await editor.getByRole('button', { name: 'Undo', exact: true }).tap();
-    assert.equal(await hp.inputValue(), '76');
-    assert.equal((await saved()).team.find(slot => slot.name === 'Charizard').build.evs.hp, 76);
+    await expectPreview(paidSpread);
+    assert.deepEqual((await saved()).team.find(slot => slot.name === 'Charizard').build.evs, paidSpread);
     await back('screen-story-evtrainer', 'evtrainer');
   });
 

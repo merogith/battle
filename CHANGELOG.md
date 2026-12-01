@@ -10,6 +10,7 @@ All notable user-visible changes land here. Sessions append entries under
 - Fixed a battle AI error when a Pokémon with Guts had a status condition. Restored distinct shiny artwork for affected forms and kept Pokédex search results consistent with their detail pages.
 - Story retries preserve the opponent’s team. Supported fights reopen at the last committed turn, including pending switches. Reward, trade and recovery fixes keep choices and payouts consistent across reloads.
 - Compact and Full downloads support offline play through the Crucible. Updates reuse unchanged files, and App & data can clear temporary files or remove a download while keeping saves. Repeated facility visits release their old effects and sound resources.
+- Includes the EV Trainer update listed under 2.0.8.
 
 ## 2.0.8 — EV Trainer update
 

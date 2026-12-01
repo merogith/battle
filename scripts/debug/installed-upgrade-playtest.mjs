@@ -110,7 +110,7 @@ await new Promise((resolveListen, reject) => server.once('error', reject).listen
 const origin = 'http://127.0.0.1:' + server.address().port;
 const report = {
   status: 'started', baseline: older.version, candidate: newer.version,
-  baselineSource: baselineDist ? 'packaged artifact' : 'git tree', engine, snapshots: [], errors: [],
+  baselineSource: baselineDist ? 'packaged artifact' : 'git tree', engine, snapshots: [], errors: [], offlineUpdateWarnings: [],
 };
 
 async function snapshot(page, name) {
@@ -151,7 +151,11 @@ async function install(page, version, { replaces } = {}) {
 async function confirmPackageDocument(page, { file, version, replaces, navigations }) {
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const response = await page.reload({ waitUntil: 'domcontentloaded' });
+      // A handoff from town can already be opening Story. Let that entry settle
+      // before opening the title used for the pack check.
+      await page.waitForLoadState('load');
+      await page.locator('#app-loading-overlay').waitFor({ state: 'hidden' });
+      const response = await page.goto(origin + '/battle.html', { waitUntil: 'load' });
       const bytes = await response.body();
       const hash = createHash('sha1').update(bytes).digest('hex').slice(0, 16);
       const controlled = response.fromServiceWorker();
@@ -213,16 +217,28 @@ async function download(page) {
   return { plan, result };
 }
 
+function readSave() {
+  const data = JSON.parse(localStorage.getItem('pbs_story_save') || 'null');
+  if (!data) return null;
+  return {
+    active: data.active, name: data.trainerProfile?.name, seed: data.seed ?? data.runSeed,
+    team: (data.team || []).map(mon => mon.name),
+    badges: data.badges || 0, eventIndex: data.eventIndex,
+  };
+}
+
 function save(page) {
-  return page.evaluate(() => {
-    const data = JSON.parse(localStorage.getItem('pbs_story_save') || 'null');
-    if (!data) return null;
-    return {
-      active: data.active, name: data.trainerProfile?.name, seed: data.seed ?? data.runSeed,
-      team: (data.team || []).map(mon => mon.name),
-      badges: data.badges || 0, eventIndex: data.eventIndex,
-    };
-  });
+  return page.evaluate(readSave);
+}
+
+async function continueOffline(page) {
+  const response = await page.goto(origin + '/battle.html', { waitUntil: 'domcontentloaded' });
+  assert.equal(response.fromServiceWorker(), true);
+  await page.locator('.menu-btn-quickplay--continue').click();
+  await page.locator('#screen-story-city').waitFor({ state: 'visible' });
+  const persisted = await page.waitForFunction(readSave);
+  try { return await persisted.jsonValue(); }
+  finally { await persisted.dispose(); }
 }
 
 async function startStory(page) {
@@ -230,6 +246,7 @@ async function startStory(page) {
   await page.locator('.story-menu-btn--new').click();
   await page.locator('#story-create-name').fill('Upgrade Run');
   await page.locator('#story-create-begin').click();
+  const town = page.locator('#screen-story-city:not([inert]):visible');
   const steps = [
     '#modal-game-alert:visible button:last-of-type',
     '.story-tutorial-overlay:visible .story-tutorial-continue',
@@ -238,13 +255,15 @@ async function startStory(page) {
     '#prof-accept-btn:enabled:visible',
     '#story-prof-rolled-card .prof-pick-card .mini-sprite:visible',
     '#story-prof-buttons button:visible',
+    '#screen-story-professor:has(#story-prof-status:has-text("joined your team")) .story-shop-back-btn:visible',
+    '[data-arrival-dismiss]:visible',
     '#story-city-tips .story-city-objective:enabled:visible',
     '#screen-story-city button[onclick*="Professor"]:visible',
   ];
   const deadline = Date.now() + 45000;
   while (Date.now() < deadline) {
     const progress = await save(page);
-    if (progress?.active && progress.team.length) return progress;
+    if (progress?.active && progress.team.length && await town.isVisible()) return progress;
     const begin = page.getByRole('button', { name: /^Begin →$/ });
     if (await begin.isVisible()) {
       await begin.click();
@@ -265,7 +284,7 @@ async function startStory(page) {
     if (!acted) await page.waitForTimeout(100);
   }
   await snapshot(page, 'baseline-story-blocked');
-  throw new Error('Could not start a story and choose a starter using earlier-release controls');
+  throw new Error('Could not finish the starter welcome and reach town using earlier-release controls');
 }
 
 function summarize(name) {
@@ -276,7 +295,13 @@ function summarize(name) {
 let browser;
 let page;
 function trackPageErrors(target) {
-  target.on('pageerror', error => report.errors.push({ phase, message: error.message }));
+  target.on('pageerror', ({ message }) => {
+    // WebKit can report the old shell's caught background pack check when
+    // this server drops its connection. Keep that diagnostic with the report.
+    const legacyManifestCheck = phase === 'offline-rollback' && engine === 'webkit'
+      && message.endsWith(`${new URL(origin).host}/offline-assets.json due to access control checks.`);
+    (legacyManifestCheck ? report.offlineUpdateWarnings : report.errors).push({ phase, message });
+  });
 }
 try {
   browser = await browserType.launch({ executablePath });
@@ -315,14 +340,14 @@ try {
       await title.getByRole('button', { name: 'Start battle' }).click();
       await title.getByRole('heading', { name: 'Choose your lead' }).waitFor();
       await title.getByRole('button', { name: /Great Tusk.*Lead/ }).click();
-      await title.locator('#moves button:enabled').first().click();
-      await title.waitForFunction(() => !document.getElementById('result')?.hidden
-        || document.getElementById('actions')?.dataset.phase === 'replace'
-        || document.getElementById('turn')?.textContent === 'Turn 2');
       await title.waitForFunction(() => {
         const sprites = [...document.querySelectorAll('.combatant[data-occupied="true"] .sprite-stage img')];
         return sprites.length === 2 && sprites.every(image => !image.hidden && image.naturalWidth > 0);
       });
+      await title.locator('#moves button:enabled').first().click();
+      await title.waitForFunction(() => !document.getElementById('result')?.hidden
+        || document.getElementById('actions')?.dataset.phase === 'replace'
+        || document.getElementById('turn')?.textContent === 'Turn 2');
       assert.deepEqual(report.errors, []);
       report.coldOfflineArena = true;
     } finally {
@@ -420,11 +445,7 @@ try {
 
   phase = 'offline-continue';
   if (engine === 'chromium') await context.setOffline(true);
-  const offline = await page.reload({ waitUntil: 'domcontentloaded' });
-  assert.equal(offline.fromServiceWorker(), true);
-  await page.locator('.menu-btn-quickplay--continue').click();
-  await page.locator('#screen-story-city').waitFor({ state: 'visible' });
-  report.saveAfterContinue = await save(page);
+  report.saveAfterContinue = await continueOffline(page);
   assert.deepEqual(report.saveAfterContinue, report.saveBeforeUpgrade);
   assert.deepEqual(report.errors, []);
   await snapshot(page, 'updated-campaign-offline');
@@ -436,8 +457,18 @@ try {
     // A registration check alone only stages the older shell. Exercise the
     // same explicit handoff a player uses from Settings while their game is open.
     await page.evaluate(() => window.openOfflineSettings());
-    await page.getByRole('button', { name: 'Check for updates', exact: true }).click({ timeout: 45000 });
+    await Promise.all([
+      page.waitForEvent('framenavigated', { timeout: 45000, predicate: frame => frame === page.mainFrame()
+        && new URL(frame.url()).searchParams.get('entry') === 'continue' }),
+      page.getByRole('button', { name: 'Check for updates', exact: true }).click({ timeout: 45000 }),
+    ]);
     await install(page, older.version, { replaces: newer.version });
+    // These surfaces appear after Continue has loaded the Story data. Navigating
+    // to the title before then aborts the retiring document's fetches in WebKit.
+    await page.locator('#screen-story-city:visible, .story-narr-root:visible, [data-scene-cont]:visible, .story-tutorial-overlay:visible')
+      .first().waitFor({ timeout: 45000 });
+    report.saveAfterRollbackHandoff = await save(page);
+    assert.deepEqual(report.saveAfterRollbackHandoff, report.saveBeforeUpgrade);
     report.rollbackNavigations = [];
     report.rollbackBattleHash = await confirmPackageDocument(page, {
       file: previous.get('battle.html'), version: older.version, replaces: newer.version, navigations: report.rollbackNavigations,
@@ -447,21 +478,19 @@ try {
     // A successful pack update removes superseded media. Restore the matching
     // pack for the older release while the download is still reachable.
     phase = 'rollback-download';
-    // A handoff from town can resume Story through ?entry=continue. Open the
-    // installed title to start the media repair and exercise Continue again.
-    await page.goto(origin + '/battle.html', { waitUntil: 'domcontentloaded' });
     await page.locator('#app-loading-overlay').waitFor({ state: 'hidden' });
     report.rollbackDownload = await download(page);
     report.rollbackStorage = await downloaded(page, older);
     assert.equal(report.rollbackStorage.profile, report.originalStorage.profile);
     phase = 'offline-rollback';
     if (engine === 'chromium') await context.setOffline(true);
-    const restored = await page.reload({ waitUntil: 'domcontentloaded' });
-    assert.equal(restored.fromServiceWorker(), true);
-    await page.locator('.menu-btn-quickplay--continue').click();
-    await page.locator('#screen-story-city').waitFor({ state: 'visible' });
-    report.saveAfterRollback = await save(page);
+    report.saveAfterRollback = await continueOffline(page);
     assert.deepEqual(report.saveAfterRollback, report.saveBeforeUpgrade);
+    await page.close();
+    page = await context.newPage();
+    trackPageErrors(page);
+    report.saveAfterOfflineReopen = await continueOffline(page);
+    assert.deepEqual(report.saveAfterOfflineReopen, report.saveBeforeUpgrade);
     assert.equal(summarize('offline-rollback').bytes, 0);
     assert.deepEqual(report.errors, []);
     await snapshot(page, 'rollback-campaign-offline');
@@ -472,6 +501,7 @@ try {
   report.failure = error.stack;
   report.failedPhase = phase;
   if (page) {
+    report.visibleAtFailure = await page.locator('body').innerText({ timeout: 1000 }).then(text => text.slice(-600)).catch(() => null);
     report.offlinePanelAtFailure = await page.locator('#offline-dl-panel').innerText({ timeout: 1000 }).catch(() => null);
     report.offlineMessagesAtFailure = await page.evaluate(() => window.__offlineTestMessages).catch(() => null);
     await snapshot(page, `failed-${phase}`).catch(() => {});
