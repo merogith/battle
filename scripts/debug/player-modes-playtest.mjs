@@ -182,6 +182,7 @@ const cases = [
       await waitForTurn(page, before);
       if (!(await end(page).isVisible())) await forfeit(page, /FORFEIT/);
       await snapshot(page, record, 'result');
+      assert.equal(await page.locator('#screen-battle').getAttribute('inert'), '', 'the battle is inert behind its result');
       await page.getByRole('button', { name: /Play Again/ }).click();
       await battleEngine(page, record, 'play-again');
       assert.equal(await page.evaluate(() => state.isOver), false);
@@ -198,6 +199,9 @@ const cases = [
       await selectStrongMove(page);
       await waitForTurn(page, before);
       if (!(await end(page).isVisible())) await forfeit(page, /FORFEIT/);
+      await page.keyboard.press('Escape');
+      await main(page).waitFor({ state: 'visible', timeout: 4000 });
+      assert.equal(await end(page).isVisible(), false, 'Escape returns from a finished battle to the menu');
     },
   },
   {
@@ -349,7 +353,18 @@ const cases = [
           const capturedName = await page.evaluate(() => state.foeParty[0].name);
           assert.equal(await loot.getByRole('button', { name: 'Begin round 2' }).isVisible(), true);
           assert.equal(await loot.getByText('Change your lead', { exact: true }).isVisible(), false);
+          const leave = loot.getByRole('button', { name: 'End Gauntlet run' });
+          await leave.tap();
+          await confirmation(page).waitFor({ state: 'visible', timeout: 4000 });
+          assert.equal(await loot.getAttribute('inert'), '');
+          await confirmation(page).getByRole('button', { name: 'Cancel' }).tap();
+          await loot.getByRole('heading', { name: /Round 1 cleared/i }).waitFor();
           await loot.getByText('Swap a Pokémon', { exact: true }).tap();
+          await loot.locator('#swap-foe-grid .draft-card').first().getByRole('button', { name: 'Full summary' }).tap();
+          await page.locator('#modal-summary').waitFor();
+          assert.equal(await loot.getAttribute('inert'), '', 'Summary owns focus while inspecting a swap candidate');
+          await page.keyboard.press('Escape');
+          assert.equal(await loot.getAttribute('inert'), null);
           const confirm = loot.getByRole('button', { name: 'Swap and continue' });
           assert.ok(await confirm.isDisabled());
           await loot.locator('#swap-foe-grid .draft-card .mini-sprite').first().tap();
@@ -393,6 +408,12 @@ const cases = [
       const next = result.getByRole('button', { name: 'Continue Gauntlet' });
       assert.ok(await next.isVisible());
       await snapshot(page, record, 'draw');
+      await page.goBack();
+      await confirmation(page).waitFor({ state: 'visible', timeout: 4000 });
+      assert.equal(await result.getAttribute('inert'), '');
+      await confirmation(page).getByRole('button', { name: 'Cancel' }).tap();
+      await page.keyboard.press('Escape');
+      await confirmation(page).getByRole('button', { name: 'Cancel' }).click();
       await page.waitForTimeout(2100);
       assert.ok(await result.isVisible());
       await next.tap();
@@ -400,7 +421,17 @@ const cases = [
       assert.deepEqual(await page.evaluate(() => ({ score: state.score, healthy: state.playerParty.every(mon => mon.currentHp === mon.maxHp) })), { score: 0, healthy: true });
       assert.equal(await page.locator('#modal-gauntlet-swap').isVisible(), false);
       await snapshot(page, record, 'continued');
-      record.detail = 'The draw waits, its touch action opens the next match, and the party is healed without a score increase or swap.';
+      report.bypasses.push('A victory was staged in the fresh match to test ending a run from the win review.');
+      await page.evaluate(() => {
+        state.foeParty.forEach(mon => { mon.currentHp = 0; });
+        finishNativeBattle('p1');
+      });
+      await page.getByRole('button', { name: 'End Gauntlet run' }).tap();
+      await confirmation(page).getByRole('button', { name: 'OK' }).tap();
+      await result.getByRole('heading', { name: 'GAUNTLET OVER!' }).waitFor();
+      assert.match(await page.locator('#end-desc').textContent(), /You cleared 1 round/);
+      assert.equal(await page.evaluate(() => state.score), 1);
+      record.detail = 'The draw can continue without a point or swap. Ending the run after the following win counts that round in the final score.';
     },
   },
   {

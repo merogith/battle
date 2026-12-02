@@ -738,6 +738,56 @@ try {
     assert.equal(await card.getByRole('button', { name: /Claimed/ }).isDisabled(), true);
     await mark('department-featured-purchase', { id, price, secondPurchaseLocked: true });
     await back('screen-story-shop', 'dept');
+
+    // Resume with an empty wallet and no saved featured roll.
+    await page.evaluate(() => {
+      const key = 'pbs_story_save';
+      const checkpoint = JSON.parse(localStorage.getItem(key));
+      checkpoint.gold = 0;
+      delete checkpoint.deptItemOffersByCity['6'];
+      window.StoryMode.state.active = false;
+      localStorage.setItem(key, JSON.stringify(checkpoint));
+    });
+    await resumeCity();
+    const checkpoint = await saved();
+    const featureControls = shop.locator('.story-featured-section');
+    const retry = featureControls.getByRole('button', { name: 'Retry featured stock' });
+    const stockHeading = featureControls.getByRole('heading', { name: /Featured Items/ });
+    const stockCards = featureControls.locator('[data-item-id]');
+    const writes = await page.evaluateHandle(() => {
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === 'pbs_story_save' && JSON.parse(value).deptItemOffersByCity?.['6']) {
+          throw new DOMException('Could not save featured stock', 'QuotaExceededError');
+        }
+        return original.call(this, key, value);
+      };
+      return original;
+    });
+    try {
+      await visit('dept');
+      await ready(retry);
+      await retry.press('Enter');
+      assert.equal(await retry.evaluate(el => el === document.activeElement), true);
+      assert.equal(await stockCards.count(), 0);
+      assert.equal((await saved())._strngState, checkpoint._strngState);
+    } finally {
+      await writes.evaluate(original => { Storage.prototype.setItem = original; });
+      await writes.dispose();
+    }
+    await page.keyboard.press('Enter');
+    await stockHeading.waitFor();
+    assert.equal(await stockCards.count(), 3);
+    assert.equal(await stockCards.locator('button:enabled').count(), 0);
+    assert.equal((await saved()).deptItemOffersByCity['6'].length, 3);
+    assert.equal((await saved()).gold, 0);
+    assert.equal(await stockHeading.evaluate(el => {
+      const { left, top, width, height } = el.getBoundingClientRect();
+      return el === document.activeElement
+        && el.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+    }), true, 'Recovering unaffordable stock puts keyboard focus on the visible featured heading');
+    await mark('department-featured-stock-recovered', { offers: 3, gold: 0 });
+    await back('screen-story-shop', 'dept');
   });
 
   await step('interrupted-mart-welcome', async () => {

@@ -725,3 +725,16 @@ test('interrupted import recovery runs before game settings and save hydration',
   assert.equal(store.get('pbs_story_save'),'{"gold":10}');assert.equal(store.has('pbs_settings'),false);
   assert.equal(store.has('pbs_restore_pending'),false);
 });
+
+test('a pending restore exports its prior saved run even from a different live run', () => {
+  const prior = { ...clone(W.StoryMode.state), gold: 9876 };
+  const partial = { ...prior, gold: 5 };
+  store.set('pbs_story_save', JSON.stringify(partial));
+  store.set('pbs_settings', JSON.stringify({ battleSpeed: 'fast' }));
+  const previous = { pbs_story_save: JSON.stringify(prior), pbs_settings: JSON.stringify({ battleSpeed: 'normal' }) };
+  store.set('pbs_restore_pending', JSON.stringify(previous));
+  assert.deepEqual(clone(G.makeBackup().entries), { pbs_story_save: prior, pbs_settings: { battleSpeed: 'normal' } });
+  store.set('pbs_restore_pending', JSON.stringify({ ...previous, pbs_story_save: null }));
+  assert.deepEqual(clone(G.makeBackup().entries), { pbs_settings: { battleSpeed: 'normal' } });
+  assert.deepEqual(JSON.parse(store.get('pbs_story_save')), partial);
+});

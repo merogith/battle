@@ -1,5 +1,6 @@
 /* global AudioSystem */
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
 const game = new URL(process.env.BATTLE_TEST_URL || 'http://127.0.0.1:5173/battle.html');
@@ -26,6 +27,51 @@ try {
   await publicTitle.locator('#title-continue').waitFor();
 
   const newer = { ...run, version: 999 };
+  await classic.evaluate(([save, settings, original, partial]) => {
+    localStorage.setItem('pbs_restore_pending', JSON.stringify({ [save]: JSON.stringify(original), [settings]: null }));
+    localStorage.setItem(save, JSON.stringify(partial));
+    localStorage.setItem(settings, JSON.stringify({ battleSpeed: 'fast' }));
+  }, [store.save, store.settings, run, newer]);
+  await publicTitle.addInitScript(key => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name, value) {
+      if (name === key && sessionStorage.getItem('denyJournalRecovery')) throw new Error('Test recovery rejection');
+      return write.call(this, name, value);
+    };
+  }, store.save);
+  await publicTitle.evaluate(() => sessionStorage.setItem('denyJournalRecovery', '1'));
+  await publicTitle.reload();
+  assert.equal(await publicTitle.locator('#title-continue').isVisible(), false);
+  assert.match(await publicTitle.locator('#title-save-issue').textContent(), /interrupted restore/i);
+  assert.ok(await get(publicTitle, 'pbs_restore_pending'), 'a denied rollback preserves the original data for retry');
+
+  const recovery = await context.newPage();
+  recovery.on('pageerror', error => errors.push(error.message));
+  await recovery.setViewportSize({ width: 568, height: 260 });
+  await recovery.addInitScript(key => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name, value) {
+      if (name === key && this.getItem('pbs_restore_pending')) throw new Error('Test recovery rejection');
+      return write.call(this, name, value);
+    };
+  }, store.save);
+  await recovery.goto(new URL('battle.html?entry=recovery', game).href);
+  const download = recovery.waitForEvent('download');
+  await recovery.getByRole('button', { name: 'Download complete backup' }).click();
+  const exported = JSON.parse(await readFile(await (await download).path(), 'utf8')).entries;
+  assert.deepEqual(exported[store.save], run, 'export during blocked rollback uses the prior run');
+  assert.equal(exported[store.settings], undefined, 'settings created by the partial restore do not leak into the export');
+  assert.deepEqual(await get(recovery, store.save), newer, 'export does not modify the pending restoration');
+  await recovery.close();
+
+  await publicTitle.evaluate(() => sessionStorage.removeItem('denyJournalRecovery'));
+  await publicTitle.reload();
+  assert.equal(await publicTitle.locator('#title-continue').isVisible(), true, 'the public title recovers an interrupted restore before offering Continue');
+  assert.match(await publicTitle.locator('#title-save').textContent(), /Rin/);
+  assert.deepEqual(await get(publicTitle, store.save), run);
+  assert.equal(await get(publicTitle, store.settings), null);
+  assert.equal(await get(publicTitle, 'pbs_restore_pending'), null);
+
   await put(classic, store.save, newer);
   await publicTitle.locator('#title-continue').waitFor({ state: 'hidden' });
   assert.match(await publicTitle.locator('#title-save-issue').textContent(), /newer game version/);
@@ -115,6 +161,87 @@ try {
   }, store.settings);
   await arena.locator('#match[data-motion="false"]').waitFor({ state: 'attached' });
 
+  await classic.goto(new URL('battle.html?entry=story', game).href);
+  await classic.getByRole('button', { name: 'New Adventure', exact: true }).click();
+  await classic.getByRole('textbox', { name: 'Trainer name', exact: true }).fill('Another Run');
+  const begin = classic.locator('#story-create-begin');
+  const warning = classic.locator('#story-create-warning');
+  const confirmOverwrite = classic.locator('#modal-game-confirm').getByRole('button', { name: 'OK', exact: true });
+  await begin.click();
+  await confirmOverwrite.waitFor();
+  await put(publicTitle, store.save, external);
+  await confirmOverwrite.click();
+  assert.deepEqual(await get(classic, store.save), external, 'confirmation only authorizes the run that was reviewed');
+  assert.match(await warning.innerText(), /save changed/i);
+  assert.equal(await begin.isVisible(), true);
+  await classic.evaluate(key => {
+    const write = Storage.prototype.setItem;
+    window.rejectStartSave = true;
+    Storage.prototype.setItem = function (name, value) {
+      if (name === key && window.rejectStartSave) throw new Error('Test save rejection');
+      return write.call(this, name, value);
+    };
+  }, store.save);
+  await begin.click();
+  await confirmOverwrite.click();
+  assert.match(await warning.innerText(), /could not save the new adventure/i);
+  assert.equal(await begin.isVisible(), true);
+  assert.deepEqual(await get(classic, store.save), external);
+  assert.equal(await classic.evaluate(() => window.StoryMode.state.trainerProfile.name), incoming.trainerProfile.name);
+  await classic.evaluate(() => { window.rejectStartSave = false; });
+  await begin.click();
+  await confirmOverwrite.click();
+  await classic.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.trainerProfile?.name === 'Another Run', store.save);
+  await classic.getByRole('button', { name: 'Begin →', exact: true }).waitFor();
+  await put(publicTitle, store.save, incoming);
+  await classic.reload();
+
+  const backupPeer = await context.newPage();
+  backupPeer.on('pageerror', error => errors.push(error.message));
+  const recoveryUrl = new URL('battle.html?entry=recovery', game).href;
+  const slotKey = 'pbs_slot_2';
+  const slot = page => page.locator('.upgrade-card').filter({ has: page.getByRole('heading', { name: 'Save slot 2', exact: true }) });
+  const slotChanged = slot(classic).getByRole('status');
+  const reviewSlot = slot(classic).getByRole('button', { name: 'Review and load' });
+  const replaceSlot = page => slot(page).getByRole('button', { name: 'Replace this slot' }).click();
+  const confirmSlot = page => page.locator('#modal-game-confirm').getByRole('button', { name: 'OK', exact: true }).click();
+  await Promise.all([classic.goto(recoveryUrl), backupPeer.goto(recoveryUrl)]);
+  await slot(backupPeer).getByRole('button', { name: 'Save here' }).click();
+  const firstSlot = await get(backupPeer, slotKey);
+  await slot(classic).getByRole('button', { name: 'Save here' }).click();
+  await slotChanged.waitFor();
+  assert.deepEqual(await get(classic, slotKey), firstSlot, 'a stale empty card cannot replace a new backup');
+  assert.ok(await reviewSlot.evaluate(el => el === document.activeElement), 'stale empty card focuses the new backup review action');
+  await replaceSlot(classic);
+  await replaceSlot(backupPeer);
+  await confirmSlot(backupPeer);
+  const newerSlot = await get(backupPeer, slotKey);
+  assert.notDeepEqual(newerSlot, firstSlot);
+  await confirmSlot(classic);
+  await slotChanged.waitFor();
+  assert.deepEqual(await get(classic, slotKey), newerSlot, 'a stale confirmation cannot replace the latest backup');
+  assert.ok(await reviewSlot.evaluate(el => el === document.activeElement), 'stale confirmation keeps focus on the refreshed slot');
+  const review = classic.getByRole('dialog', { name: 'Review restoration' });
+  for (const cancel of [() => classic.keyboard.press('Escape'), () => review.getByRole('button', { name: 'Cancel', exact: true }).click()]) {
+    await reviewSlot.press('Enter');
+    await review.waitFor();
+    await cancel();
+    assert.ok(await reviewSlot.evaluate(el => el === document.activeElement), 'returning from a review keeps the pane and its launcher');
+    assert.deepEqual(await get(classic, store.save), incoming);
+  }
+  await classic.evaluate(key => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name, value) {
+      if (name === key) throw new Error('Test slot write rejection');
+      return write.call(this, name, value);
+    };
+  }, slotKey);
+  await replaceSlot(classic);
+  await confirmSlot(classic);
+  await classic.getByRole('status').filter({ hasText: 'Could not save to this slot.' }).waitFor();
+  assert.deepEqual(await get(classic, slotKey), newerSlot, 'quota denial leaves the saved backup intact');
+  await backupPeer.close();
+
   const openDelete = async () => {
     await classic.goto(new URL('battle.html?entry=story', game).href);
     const menu = classic.locator('#screen-story-menu');
@@ -141,7 +268,7 @@ try {
   assert.deepEqual(await get(classic, store.settings), prefs);
   assert.deepEqual(errors, []);
   await context.close();
-  console.log('Verified newer saves, stale two-tab restore and deletion, cancel and confirmed run deletion, backup preservation, denied preferences and live Arena settings.');
+  console.log('Verified interrupted restoration and export, newer saves, stale two-tab restore, overwrite and deletion, backup slot concurrency, denied writes and live Arena settings.');
 } finally {
   await browser.close();
 }

@@ -51,6 +51,41 @@ async function waitForEncounter() {
 
 after(() => harness.teardown());
 
+test('Continue preserves an incomplete arrival record before and after scouting', () => {
+    let scene = arriveAt(1, { storyCityVisit: null });
+    assert.deepEqual(JSON.parse(storage.get('pbs_story_save')).citiesArrived, {});
+    // A browser reload removes the open choice view before Continue reads the save.
+    scene.remove();
+    story.continueRun();
+    scene = window.document.querySelector('.story-road-discovery');
+    assert.ok(scene, 'the first road choice remains available before it is committed');
+    scene.querySelector('[data-narr-choice-idx="0"]').click();
+    assert.equal(JSON.parse(storage.get('pbs_story_save')).storyChoices['road.discovery.1'], 'scout');
+
+    scene.remove();
+    story.continueRun();
+    assert.equal(window.document.querySelector('.story-road-discovery'), null);
+    assert.equal(window.document.querySelector('[data-wander-search]').textContent, 'Follow the tracks');
+    moveIntoTown();
+    assert.equal(JSON.parse(storage.get('pbs_story_save')).citiesArrived[1], true);
+});
+
+test('Continue backfills an arrival record for a legacy save that lacks it', () => {
+    const scene = arriveAt(2, { storyCityVisit: null });
+    const save = JSON.parse(storage.get('pbs_story_save'));
+    save.version = 14;
+    delete save.citiesArrived;
+    storage.set('pbs_story_save', JSON.stringify(save));
+
+    scene.remove();
+    story.continueRun();
+    assert.equal(debug.sm.citiesArrived[0], true);
+    assert.equal(debug.sm.citiesArrived[1], true);
+    assert.equal(debug.sm.citiesArrived[2], true);
+    assert.equal(window.document.querySelector('.story-road-discovery'), null);
+    assert.equal(window.document.querySelector('[data-wander-moveon]'), null);
+});
+
 test('the courier choice rolls back a failed write and persists a single reward on retry', () => {
     const scene = arriveAt(1);
     assert.match(scene.textContent, /The Unlit Signal/);

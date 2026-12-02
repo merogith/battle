@@ -92,7 +92,7 @@
 .upgrade-save-alert { position:fixed; inset:auto 12px max(12px,env(safe-area-inset-bottom)); z-index:17000; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:12px; padding:12px; border:2px solid #ffc277; border-radius:10px; background:#332012; color:#fff4e8; font-size:14px; }
 .upgrade-save-alert p { margin:0; max-width:620px; }
 .upgrade-save-alert--inline { position:static; margin:0 0 12px; justify-content:flex-start; }
-body:has(#modal-game-confirm:not(.hidden)) > .upgrade-save-alert { visibility:hidden; }
+body:has(#modal-game-confirm:not(.hidden), .upgrade-dialog--data, .upgrade-dialog--restore) > .upgrade-save-alert { visibility:hidden; }
 .upgrade-service-notice { max-width:440px; padding:16px; color:var(--text-color); line-height:1.7; }
 .upgrade-readable { --ui-font:var(--upgrade-font); --battle-font:var(--upgrade-font); }
 .upgrade-large-text { --upgrade-body:1.05rem; }
@@ -667,6 +667,11 @@ body:has(#modal-game-confirm:not(.hidden)) > .upgrade-save-alert { visibility:hi
 }
 
 .story-chapter-labels { min-width: 0; }
+.story-chapter-context { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.6rem; }
+.story-chapter-heading .story-chapter-scroll-hint {
+  color: var(--chapter-accent);
+  font-size: 0.8125rem;
+}
 .story-chapter-heading > button { flex: none; }
 .story-chapter-progress {
   display: block;
@@ -1253,6 +1258,7 @@ body:not(.is-mobile) #modal-settings .settings-panel .settings-grid { grid-templ
 }
 .shell-help-header h2 { color: #f4cf87; margin: 0; font: 750 1.15rem/1.25 var(--upgrade-font); }
 #help-text { overflow: auto; overscroll-behavior: contain; padding: 12px 16px 16px; min-height: 0; }
+#help-text:focus-visible { outline: 2px solid var(--game-gold); outline-offset: -2px; }
 #help-text :first-child { margin-top: 0; }
 #help-text :last-child { margin-bottom: 0; }
 #help-text dl { display: grid; grid-template-columns: minmax(0, min(36%, 10rem)) minmax(0, 1fr); gap: 9px 10px; }
@@ -1330,8 +1336,18 @@ body:not(.is-mobile) #modal-settings .settings-panel .settings-grid { grid-templ
   font: .8125rem/1.4 var(--upgrade-font);
   overflow-wrap: anywhere;
 }
-#modal-summary .sum-tabs .sum-tab { font-family: var(--upgrade-font); font-size: .875rem; }
+#modal-summary { --summary-immunity-text: #a6bdca; }
+#modal-summary .sum-header-name { font: 750 1rem/1.2 var(--upgrade-font); }
+#modal-summary :is(.sum-tabs .sum-tab, .sum-reorder-row > button) {
+  font-family: var(--upgrade-font) !important;
+  font-size: .875rem;
+}
 #modal-summary .sum-tab { min-width: 0; }
+#modal-summary .sum-page { font-family: var(--upgrade-font); }
+#modal-summary :is(.sum-note, .sum-move-stats, .sum-move-eff, .sum-matchup-row, .sum-cov-row) {
+  font-size: .8125rem;
+  overflow-wrap: anywhere;
+}
 
 /* Battle chrome uses the same brass and teal cues as the field lighting. */
 #screen-battle {
@@ -1596,9 +1612,6 @@ body:has(#screen-battle:not(.hidden)) #modal-party .party-slot.active-mon { bord
     height: 11px !important;
   }
   #screen-battle[data-battle-layout="stack"] .party-ball-hp { height: 2px !important; bottom: -3px !important; }
-}
-@media (max-height: 480px) and (orientation: landscape) {
-  #modal-summary .sum-header-name { font: 750 1rem/1.2 var(--upgrade-font); }
 }
 @media (max-height: 390px) and (orientation: landscape) {
   #modal-settings .settings-header { padding-block: 2px 4px; }
@@ -1960,7 +1973,6 @@ body:has(#screen-battle:not(.hidden)) #modal-party .party-slot.active-mon { bord
 .story-bag-training-target strong { overflow-wrap: anywhere; }
 .story-bag-training-target:disabled { opacity: .58; }
 .story-bag-training-target:focus-visible { outline: 2px solid #f8dfa6; outline-offset: 2px; }
-.modal.story-bag-training-confirm { z-index: calc(var(--sn-z-scrim) + 1); }
 #story-bag-grid > button.story-bag-item,
 #story-bag-targets .party-slot { min-height: 44px; text-align: start; }
 #story-bag-grid > button.story-bag-item { min-width: 0; }
@@ -1993,6 +2005,8 @@ body:has(#screen-battle:not(.hidden)) #modal-party .party-slot.active-mon { bord
   padding: 6px 8px;
   font: 650 .9rem/1.3 system-ui, sans-serif;
 }
+.upgrade-dialog--practice { padding-block-start: 0; }
+.upgrade-dialog--practice .upgrade-header { top: 0; padding-block-start: clamp(12px, 3vw, 28px); }
 .upgrade-dialog--practice > button { width: 100%; margin-block-end: 4px; }
 .pc-split-roster { display: grid; gap: 16px; }
 .pc-split-roster section { min-inline-size: 0; }
@@ -2157,6 +2171,8 @@ body:has(#screen-story-tutor:not(.hidden) .tx-confirm-bar:not(.tx-confirm-bar--i
 }
 #pdex-search::placeholder { font: inherit; color: #9cb0c2; }
 .pdex-more-filters { display: contents; }
+/* Let the expanded controls span both toolbar columns in disclosure layouts. */
+.pdex-more-filters::details-content { display: contents; }
 .pdex-more-filters:not([open]) .pdex-filter-options { display: none; }
 .pdex-more-filters > summary {
   grid-column: 2;

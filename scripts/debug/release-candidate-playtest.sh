@@ -5,6 +5,12 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 output="${BATTLE_CANDIDATE_OUT:-agent-state/playthrough/ci}"
 port="${BATTLE_CANDIDATE_PORT:-5177}"
+shards="${BATTLE_CANDIDATE_SHARDS:-1}"
+shard="${BATTLE_CANDIDATE_SHARD:-1}"
+if ! [[ "$shards" =~ ^[1-9][0-9]*$ && "$shard" =~ ^[1-9][0-9]*$ ]] || (( shard > shards )); then
+  printf 'Expected a candidate shard from 1 through the total shard count.\n' >&2
+  exit 2
+fi
 export BATTLE_TEST_URL="http://127.0.0.1:$port/dist/battle.html"
 export BATTLE_EXPECT_STORY_ENGINE=showdown
 export BATTLE_EXPECT_NATIVE_MODES=quick-vs-ai,quick-battle,battle-party,quick-draft,local-pvp,gauntlet
@@ -27,9 +33,13 @@ if ! kill -0 "$server_pid" 2>/dev/null; then
 fi
 
 failures=()
+case_index=0
 run_case() {
   local label="$1"
   shift
+  local assigned_shard=$(( case_index % shards + 1 ))
+  case_index=$(( case_index + 1 ))
+  if (( assigned_shard != shard )); then return 0; fi
   if "$@" > "$output/$label.log" 2>&1; then
     printf 'PASS %s\n' "$label"
   else
@@ -67,6 +77,13 @@ run_case battle-motion-catalog node tests/visual/battle-motion-catalog.mjs
 run_case combat-detail node tests/visual/combat-detail-regression.mjs
 run_case native-room-mock env BATTLE_TEST_ROOM_PIVOT=1 node tests/visual/online-native-room.mjs
 run_case native-room-reconnect env BATTLE_TEST_ROOM_RECONNECT=1 node tests/visual/online-native-room.mjs
+run_case native-room-slow-subscribe env BATTLE_TEST_ROOM_SLOW_SUBSCRIBE=1 node tests/visual/online-native-room.mjs
+run_case native-room-join-recovery env BATTLE_TEST_ROOM_JOIN_RECOVERY=1 node tests/visual/online-native-room.mjs
+run_case native-room-legacy-join env BATTLE_TEST_ROOM_LEGACY_JOIN=1 node tests/visual/online-native-room.mjs
+run_case native-room-mobile-ux env BATTLE_TEST_ROOM_MOBILE_UX=1 BATTLE_TEST_ROOM_SERIES=1 node tests/visual/online-native-room.mjs
+for failure in read write receipt retry; do
+  run_case "native-room-opening-$failure" env BATTLE_TEST_ROOM_OPENING_FAILURE="$failure" node tests/visual/online-native-room.mjs
+done
 run_case native-room-setup-timeout env BATTLE_TEST_ROOM_SETUP_TIMEOUT=1 node tests/visual/online-native-room.mjs
 run_case native-room-host-rules env BATTLE_TEST_ROOM_HOST_RULES=1 node tests/visual/online-native-room.mjs
 run_case native-room-series env BATTLE_TEST_ROOM_SERIES=1 node tests/visual/online-native-room.mjs
@@ -86,7 +103,8 @@ for visual in deferred-startup classic-native-pivot story-retry-save story-exact
   story-starter-parity story-cinematic-hierarchy story-boss-phases story-audio story-side-activities \
   story-first-gym-coach story-north-road-world story-signature-encounters story-gym-intermission story-dialogue battle-motion \
   story-raid-ordinary-win battle-long-session app-shell-controls crucible-field-tools field-tools-integrity; do
-  run_case "$visual" env BATTLE_PLAYTEST_OUT="$output/$visual" node "tests/visual/$visual.mjs"
+  run_case "$visual" env BATTLE_PLAYTEST_OUT="$output/$visual" BATTLE_QA_OUT="$output/$visual/steps" \
+    node "tests/visual/$visual.mjs"
 done
 run_case battle-motion-webkit env BATTLE_TEST_ENGINE=webkit node tests/visual/battle-motion.mjs
 run_case battle-motion-firefox env BATTLE_TEST_ENGINE=firefox node tests/visual/battle-motion.mjs

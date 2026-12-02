@@ -20,6 +20,12 @@ const expireDraft = process.env.BATTLE_TEST_ROOM_DRAFT_TIMEOUT === '1';
 const recoverDraft = process.env.BATTLE_TEST_ROOM_DRAFT_RECOVERY === '1';
 const hostRules = process.env.BATTLE_TEST_ROOM_HOST_RULES === '1';
 const setupTimeout = process.env.BATTLE_TEST_ROOM_SETUP_TIMEOUT === '1';
+const slowSubscribe = process.env.BATTLE_TEST_ROOM_SLOW_SUBSCRIBE === '1';
+const openingFailure = process.env.BATTLE_TEST_ROOM_OPENING_FAILURE || '';
+const recoverJoin = process.env.BATTLE_TEST_ROOM_JOIN_RECOVERY === '1';
+const legacyJoin = process.env.BATTLE_TEST_ROOM_LEGACY_JOIN === '1';
+const mobileUx = process.env.BATTLE_TEST_ROOM_MOBILE_UX === '1';
+const seriesHostName = mobileUx ? 'W'.repeat(24) : 'Test Host';
 const departure = process.env.BATTLE_TEST_ROOM_DEPARTURE || '';
 const latencyMs = Number(process.env.BATTLE_TEST_ROOM_LATENCY_MS || 0);
 const out = process.env.BATTLE_TEST_ROOM_SHOTS;
@@ -31,26 +37,53 @@ assert.ok(!recoverDraft || (pivot && !parallelDraft), 'The recovery fixture requ
 assert.ok(!hostRules || (!pivot && !reconnect), 'Opposed room rules use a normal or best-of-three draft');
 assert.ok(Number.isFinite(latencyMs) && latencyMs >= 0 && latencyMs <= 1000);
 assert.ok(!departure || /^(host|guest)-(run|settings|back|draft|replacement|series|rejected|reconnect)$/.test(departure) || departure === 'host-waiting');
+assert.ok(['', 'read', 'write', 'receipt', 'retry'].includes(openingFailure));
+assert.ok(!recoverJoin || !legacyJoin, 'Legacy room APIs cannot recover an ambiguous reservation');
 if (out) await mkdir(out, { recursive: true });
 const partySize = hostRules && !series ? 6 : pivot ? 2 : 1;
 const timed = pivot || reconnect;
 let room;
 let draftFixtureRound = 0;
+let initialDraftWrites = 0;
 const publishedTurns = [];
 let rejectNextGuestDraft = false;
 let blockGuestReads = false;
 let rejectDeparture = departure.endsWith('-rejected');
 let departureWrites = 0;
+let openingFaultInjected = false;
+let openingWrites = 0;
+let guestToken;
+const v2JoinAttempts = [];
+let guestSeatWrites = 0;
 let heldRoomRequest;
 
-function holdRoomRequest(name) {
-  const hold = { name, entered: false };
+function holdRoomRequest(...names) {
+  const hold = { names, entered: false };
   hold.wait = new Promise(resolve => { hold.release = resolve; });
   heldRoomRequest = hold;
   return hold;
 }
 
 const entry = (name, a, m) => ({ name, build: { a, m, n: 'Hardy', i: 'No Item' } });
+
+function fixtureDraftPools(patch, round) {
+  if (!(pivot || reconnect || series || hostRules) || patch.phase !== 'draft' || !patch.p1_pool ||
+      draftFixtureRound === round) return;
+  const bulky = [entry('Snorlax', 'Immunity', ['Tackle', 'Amnesia'])];
+  if (pivot) bulky.push(entry('Lapras', 'Water Absorb', ['Water Gun']));
+  const other = reconnect ? [entry('Chansey', 'Natural Cure', ['Tackle', 'Growl'])]
+    : [entry('Scizor', 'Swarm', ['U-turn', 'Protect']), entry('Chansey', 'Natural Cure', ['Tackle'])];
+  if (series) {
+    patch.p1_pool = [entry('Garchomp', 'Rough Skin', ['Earthquake'])];
+    patch.p2_pool = [entry('Magnemite', 'Magnet Pull', ['Thunder Shock'])];
+  } else if (hostRules) {
+    // Keep the rule-filtered pools and choose two bulky leads that can play a full turn.
+    const guestLead = entry('Lapras', 'Water Absorb', ['Water Gun']);
+    patch.p1_pool = [...bulky, ...patch.p1_pool.filter(member => member.name !== bulky[0].name)];
+    patch.p2_pool = [guestLead, ...patch.p2_pool.filter(member => member.name !== guestLead.name)];
+  } else [patch.p1_pool, patch.p2_pool] = hostPivot ? [other, bulky] : [bulky, other];
+  draftFixtureRound = round;
+}
 
 function patchRoom(patch) {
   room.data = { ...room.data, ...patch, seq: room.data.seq + 1 };
@@ -63,16 +96,28 @@ function execute(request) {
   }
   const { args, name } = request;
   if (name === 'try_create_pvp_room') {
+    fixtureDraftPools(args.p_data, args.p_data.round_number);
+    guestToken = undefined;
     room = { id: 'local-room', code: args.p_code, data: args.p_data };
     return { data: { ok: true, id: room.id, host_token: 'local-host-token' } };
   }
-  if (name === 'try_join_pvp_room') {
-    if (room?.id !== args.p_room_id || room.data.guest_joined) return { data: { ok: false } };
+  if (name === 'try_join_pvp_room' || name === 'try_join_pvp_room_v2') {
+    const v2 = name.endsWith('_v2');
+    if (v2 && legacyJoin) return { data: null, error: { code: 'PGRST202', message: 'Mock legacy deployment' } };
+    if (room?.id !== args.p_room_id) return { data: { ok: false, error: 'not_found' } };
+    if (v2) {
+      assert.match(args.p_guest_token, /^[a-f0-9]{48}$/);
+      v2JoinAttempts.push(args.p_guest_token);
+    }
+    if (room.data.guest_joined) return { data: v2 && args.p_guest_token === guestToken
+      ? { ok: true, data: room.data, guest_token: guestToken } : { ok: false, error: 'full' } };
+    guestToken = v2 ? args.p_guest_token : 'local-guest-token';
+    guestSeatWrites++;
     patchRoom({ guest_joined: true, guest_display_name: args.p_guest_name });
-    return { data: { ok: true, data: room.data, guest_token: 'local-guest-token' } };
+    return { data: { ok: true, data: room.data, guest_token: guestToken } };
   }
   if (name === 'pvp_push_data') {
-    if (room?.id !== args.p_room_id || !['local-host-token', 'local-guest-token'].includes(args.p_token)) {
+    if (room?.id !== args.p_room_id || !args.p_token || !['local-host-token', guestToken].includes(args.p_token)) {
       return { data: { ok: false } };
     }
     const patch = args.p_patch;
@@ -83,32 +128,28 @@ function execute(request) {
         return { data: { ok: false, error: 'mock_departure_rejected' } };
       }
     }
-    if ((pivot || reconnect || series || hostRules) && patch.phase === 'draft' && patch.p1_pool && draftFixtureRound !== room.data.round_number) {
-      const bulky = [entry('Snorlax', 'Immunity', ['Tackle', 'Amnesia'])];
-      if (pivot) bulky.push(entry('Lapras', 'Water Absorb', ['Water Gun']));
-      const other = reconnect ? [entry('Chansey', 'Natural Cure', ['Tackle', 'Growl'])]
-        : [entry('Scizor', 'Swarm', ['U-turn', 'Protect']), entry('Chansey', 'Natural Cure', ['Tackle'])];
-      if (series) {
-        patch.p1_pool = [entry('Garchomp', 'Rough Skin', ['Earthquake'])];
-        patch.p2_pool = [entry('Magnemite', 'Magnet Pull', ['Thunder Shock'])];
-      } else if (hostRules) {
-        // Keep the real rule-filtered pools and choose two legal, bulky leads so
-        // the settings fixture reaches a full turn without a random first-turn KO or pivot.
-        const { p1_pool: p1, p2_pool: p2 } = args.p_patch;
-        const guestLead = entry('Lapras', 'Water Absorb', ['Water Gun']);
-        patch.p1_pool = [...bulky, ...p1.filter(member => member.name !== bulky[0].name)];
-        patch.p2_pool = [guestLead, ...p2.filter(member => member.name !== guestLead.name)];
-      } else [patch.p1_pool, patch.p2_pool] = hostPivot ? [other, bulky] : [bulky, other];
-      draftFixtureRound = room.data.round_number;
-    }
+    if (room.data.round_number === 1 && patch.phase === 'draft' && patch.p1_pool && patch.p2_pool) initialDraftWrites++;
+    fixtureDraftPools(patch, room.data.round_number);
     if (patch.battle?.resolved_turn) publishedTurns.push(patch.battle.resolved_turn);
+    if (patch.phase === 'battle' && patch.battle_start_blob) {
+      openingWrites++;
+      if ((!openingFaultInjected && openingFailure === 'write') || (openingFailure === 'retry' && openingWrites <= 4)) {
+        openingFaultInjected = true;
+        return { data: { ok: false, error: 'mock_opening_rejected' } };
+      }
+      if (!openingFaultInjected && openingFailure === 'receipt') {
+        openingFaultInjected = true;
+        patchRoom(patch);
+        return { data: null, error: { message: 'mock opening acknowledgement lost' } };
+      }
+    }
     patchRoom(patch);
     return { data: { ok: true, data: room.data } };
   }
   return { data: { ok: false, error: 'unrecognized_mock_rpc' } };
 }
 
-function installTransport(endpoint) {
+function installTransport({ endpoint, slowSubscribe }) {
   const invoke = payload => fetch(endpoint, { method: 'POST', body: JSON.stringify(payload) }).then(result => result.json());
   let transport;
   window.__roomTransport = {
@@ -116,12 +157,13 @@ function installTransport(endpoint) {
     subscribeAgain: () => transport.status('SUBSCRIBED'),
     catchUp: row => transport.deliver(row),
     restore: () => transport.resume(),
+    finishInitialSubscribe: seq => transport.finishInitialSubscribe(seq),
   };
   function from() {
-    let column, value;
-    const read = () => invoke({ kind: 'read', column, value });
+    let column, value, selection;
+    const read = () => invoke({ kind: 'read', column, value, selection });
     return {
-      select() { return this; },
+      select(fields) { selection = fields; return this; },
       eq(key, expected) { column = key; value = expected; return this; },
       maybeSingle: read,
       single: read,
@@ -139,14 +181,16 @@ function installTransport(endpoint) {
         subscribe(callback) {
           let seen = 0;
           let reading = false;
+          let connected = !slowSubscribe;
           transport = {
             pause() { paused = true; callback('CHANNEL_ERROR'); },
             status: callback,
             resume() { paused = false; },
             deliver(row) { listener({ new: row }); },
+            finishInitialSubscribe(seq) { seen = seq; connected = true; callback('SUBSCRIBED'); },
           };
           timer = setInterval(async () => {
-            if (reading || paused) return;
+            if (!connected || reading || paused) return;
             reading = true;
             try {
               const { data } = await from().eq('id', name.slice('room-'.length)).single();
@@ -158,7 +202,7 @@ function installTransport(endpoint) {
               reading = false;
             }
           }, 60);
-          callback('SUBSCRIBED');
+          if (connected) callback('SUBSCRIBED');
           return this;
         },
         stop() { clearInterval(timer); },
@@ -220,12 +264,12 @@ async function waitForRoom(predicate) {
 
 async function openPlayer(options, side) {
   const context = await browser.newContext({ ...options, serviceWorkers: 'block' });
-  await context.addInitScript(installTransport, endpoint);
+  await context.addInitScript(installTransport, { endpoint, slowSubscribe: slowSubscribe && side !== 'guest' });
   await context.route('**/*', route => new URL(route.request().url()).origin === url.origin ? route.fallback() : route.abort());
   await context.route(endpoint, async route => {
     if (latencyMs) await new Promise(resolve => setTimeout(resolve, latencyMs));
     const request = route.request().postDataJSON();
-    if (heldRoomRequest && request.name === heldRoomRequest.name) {
+    if (heldRoomRequest?.names.includes(request.name)) {
       const hold = heldRoomRequest;
       heldRoomRequest = null;
       hold.entered = true;
@@ -239,6 +283,12 @@ async function openPlayer(options, side) {
         rejectNextGuestDraft = false;
         return route.fulfill({ json: { data: { ok: false, error: 'mock_draft_rejected' } } });
       }
+    }
+    if (side !== 'guest' && openingFailure === 'read' && !openingFaultInjected && request.kind === 'read' &&
+        request.selection === 'data' && room?.data.phase === 'draft' &&
+        room.data.p1_draft.length === partySize && room.data.p2_draft.length === partySize) {
+      openingFaultInjected = true;
+      return route.fulfill({ json: { data: null, error: { message: 'mock opening read failed' } } });
     }
     await route.fulfill({ json: execute(request) });
   });
@@ -290,17 +340,24 @@ async function assertPendingRoomForm(page, form, hold) {
   await page.waitForFunction(id => document.getElementById(id)?.querySelector('[data-room-cancel]')?.disabled, id, { timeout: 30000 });
   await waitForRoom(() => hold.entered);
   assert.equal(await form.getAttribute('aria-busy'), 'true');
+  if (mobileUx) {
+    assert.equal(await form.locator('input:enabled, select:enabled').count(), 0,
+      'inputs cannot diverge from the request already sent');
+  }
   await page.keyboard.press('Escape');
   assert.ok(await form.isVisible(), 'Escape keeps a pending room request on its form');
 }
 
 roomPlaythrough: try {
-  const desktop = { viewport: { width: 1366, height: 900 } };
-  const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+  const desktop = mobileUx
+    ? { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true }
+    : { viewport: { width: 1366, height: 900 } };
+  const phone = { viewport: mobileUx ? { width: 568, height: 260 } : { width: 390, height: 844 },
+    isMobile: true, hasTouch: true };
   const host = await openPlayer(swapDevices ? phone : desktop);
   const guest = await openPlayer(swapDevices ? desktop : phone, 'guest');
-  const hostPress = locator => swapDevices ? locator.tap() : locator.click();
-  const guestPress = locator => swapDevices ? locator.click() : locator.tap();
+  const hostPress = locator => mobileUx || swapDevices ? locator.tap() : locator.click();
+  const guestPress = locator => swapDevices && !mobileUx ? locator.click() : locator.tap();
   const leavingGuest = departure.startsWith('guest-');
   const leaving = leavingGuest ? guest : host;
   const remaining = leavingGuest ? host : guest;
@@ -390,7 +447,7 @@ roomPlaythrough: try {
   if (timed) await hostForm.getByLabel('Time limit').selectOption('fast');
   if (series) {
     await hostForm.getByLabel('Match format').selectOption('3');
-    await hostForm.getByLabel('Display name').fill('Test Host');
+    await hostForm.getByLabel('Display name').fill(seriesHostName);
   }
   const create = hostForm.getByRole('button', { name: 'Create room', exact: true });
   if (setupTimeout) {
@@ -453,12 +510,60 @@ roomPlaythrough: try {
 
   await guestPress(mode(guest, /Join online/i));
   const form = guest.locator('#modal-online-pvp');
-  await form.getByLabel('Room code').fill(room.code);
-  const guestReply = holdRoomRequest('try_join_pvp_room');
+  if (mobileUx) await form.getByLabel('Display name').fill('M'.repeat(24));
+  const code = form.getByLabel('Room code');
+  if (mobileUx) {
+    const status = form.getByRole('status');
+    await code.fill('Z');
+    await guestPress(form.getByRole('button', { name: 'Join', exact: true }));
+    await status.getByText('Enter the code your host shared.').waitFor();
+    assert.equal(await code.getAttribute('aria-invalid'), 'true');
+    await code.fill(room.code === 'ABCDEF' ? 'ZZZZZZ' : 'ABCDEF');
+    await guestPress(form.getByRole('button', { name: 'Join', exact: true }));
+    await status.getByText('Room not found. Check the code or ask the host for a new one.').waitFor();
+    await guest.waitForFunction(() => document.activeElement.id === 'online-join-code');
+    assert.equal(await code.getAttribute('aria-invalid'), 'true');
+    assert.equal(await code.isEnabled(), true);
+    assert.ok(await form.locator('.match-dialog-actions').evaluate(actions => {
+      const panel = actions.closest('.modal-content').getBoundingClientRect();
+      const bounds = actions.getBoundingClientRect();
+      return bounds.top >= panel.top && bounds.bottom <= panel.bottom;
+    }), 'Join and Cancel remain fully visible with the room lookup error');
+    await screenshot(guest, 'guest-invalid-room');
+  }
+  await code.fill(room.code);
+  if (mobileUx) assert.equal(await code.getAttribute('aria-invalid'), null);
+  const guestReply = recoverJoin ? holdRoomRequest('try_join_pvp_room_v2')
+    : legacyJoin ? holdRoomRequest('try_join_pvp_room')
+      : holdRoomRequest('try_join_pvp_room_v2', 'try_join_pvp_room');
   await guestPress(form.getByRole('button', { name: 'Join', exact: true }));
   await assertPendingRoomForm(guest, form, guestReply);
+  if (recoverJoin) {
+    await form.getByRole('status').getByText(/request timed out/i).waitFor({ timeout: 20000 });
+    assert.equal(await guest.evaluate(() => window.OnlineBattle.isActive()), false);
+  }
   guestReply.release();
+  if (recoverJoin) {
+    await waitForRoom(() => room.data.guest_joined);
+    assert.equal(await guest.evaluate(() => window.OnlineBattle.isActive()), false);
+    await guestPress(form.getByRole('button', { name: 'Join', exact: true }));
+  }
   await guest.locator('#screen-draft').waitFor({ state: 'visible' });
+  if (recoverJoin) {
+    assert.equal(v2JoinAttempts.length, 2);
+    assert.equal(v2JoinAttempts[0] === v2JoinAttempts[1], true, 'same guest proof used on retry');
+    assert.equal(guestSeatWrites, 1, 'retry did not reserve or rewrite the seat twice');
+    console.log('A guest recovered the original seat after the first join timed out.');
+  }
+  if (slowSubscribe) {
+    const waiting = host.locator('#online-waiting-overlay');
+    assert.ok(await waiting.isVisible(), 'host has not received the early join via Realtime');
+    assert.equal(initialDraftWrites, 0, 'the invitation does not rewrite a room draft that is already open');
+    await host.evaluate(seq => window.__roomTransport.finishInitialSubscribe(seq), room.data.seq);
+    await waiting.waitFor({ state: 'hidden', timeout: 4500 });
+    assert.ok(await host.evaluate(() => window.OnlineBattle.canUseNativeBattle()));
+    console.log('The host found the guest who joined before the first Realtime subscription.');
+  }
   await host.waitForFunction(() => window.OnlineBattle.canUseNativeBattle());
   if (leaveCase === 'draft') {
     await verifyDeparture();
@@ -549,9 +654,23 @@ roomPlaythrough: try {
     }
   }
 
+  if (openingFailure === 'retry') {
+    const retry = host.getByRole('button', { name: 'Retry starting the battle' });
+    await retry.waitFor();
+    assert.equal(await host.evaluate(() => state.isLocked), true);
+    assert.ok(await fight(host).isHidden());
+    assert.ok(await guest.locator('#screen-draft').isVisible());
+    await hostPress(retry);
+  }
   for (const peer of [host, guest]) {
-    await peer.waitForFunction(() => state.battleEngine === 'showdown' && state._onlineNativeRevision === 1 && !state.isLocked);
+    await peer.waitForFunction(() => state.battleEngine === 'showdown' && state._onlineNativeRevision === 1 && !state.isLocked, null,
+      openingFailure ? { timeout: 9000 } : undefined);
     await fight(peer).waitFor();
+  }
+  if (openingFailure) {
+    assert.equal(openingFaultInjected, true, 'the initial opening read/write actually failed');
+    const attempts = { read: 1, receipt: 1, write: 2, retry: 5 };
+    assert.equal(openingWrites, attempts[openingFailure], 'the room commits its opening board once');
   }
   assert.equal(room.data.battle.engine, 'showdown');
   if (hostRules) {
@@ -594,13 +713,41 @@ roomPlaythrough: try {
       await waitForRoom(() => room.data.phase === 'done' && room.data.p1_wins === round);
       assert.equal(room.data.p2_wins, 0);
       for (const peer of [host, guest]) {
-        await peer.locator('#modal-end-screen').waitFor();
+        const result = peer.locator('#modal-end-screen');
+        await result.waitFor();
         await peer.waitForFunction(score => document.querySelector('#online-p1-wins').textContent === String(score), round);
         assert.equal(await peer.evaluate(() => state.battleEngine), 'showdown');
+        if (mobileUx) {
+          const overflows = await result.locator(':is(#end-desc, #online-match-result):visible').evaluateAll(lines =>
+            lines.some(line => line.scrollWidth > line.clientWidth + 1));
+          assert.equal(overflows, false, 'long player names wrap within the online result');
+          const actions = result.getByRole('button', { name: /Start Round|Return to Main Menu/ });
+          for (const action of await actions.all()) {
+            assert.ok(await action.evaluate(button => {
+              const rect = button.getBoundingClientRect();
+              const x = rect.left + rect.width / 2;
+              return rect.height >= 44 && [rect.top + 2, rect.bottom - 2].every(y =>
+                button.contains(document.elementFromPoint(x, y)));
+            }), 'online result actions are fully tappable on first paint');
+          }
+        }
       }
       await Promise.all([screenshot(host, `host-round-${round}`), screenshot(guest, `guest-round-${round}`)]);
     };
     await verifyRound(1);
+    if (mobileUx) {
+      for (const peer of [host, guest]) {
+        const end = peer.locator('#modal-end-screen');
+        await peer.waitForFunction(() => document.getElementById('modal-end-screen').contains(document.activeElement));
+        await peer.keyboard.press('Escape');
+        assert.ok(await end.isVisible(), 'Escape keeps the active series result open');
+        await peer.evaluate(() => new Promise(resolve => {
+          window.addEventListener('popstate', resolve, { once: true });
+          window.history.back();
+        }));
+        assert.ok(await end.isVisible(), 'browser Back keeps the active series result open');
+      }
+    }
     if (leaveCase === 'series') {
       await verifyDeparture();
       break roomPlaythrough;
@@ -631,7 +778,7 @@ roomPlaythrough: try {
     await move(guest, 'Thunder Shock');
     await verifyRound(2);
     for (const peer of [host, guest]) {
-      assert.equal(await peer.locator('#online-match-result').textContent(), 'Test Host wins the match!');
+      assert.equal(await peer.locator('#online-match-result').textContent(), `${seriesHostName} wins the match!`);
       assert.ok(await peer.locator('#btn-online-rematch').isHidden());
     }
     assert.deepEqual(publishedTurns, [1, 1], 'each round resolves and scores exactly once');

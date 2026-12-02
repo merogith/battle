@@ -1,5 +1,7 @@
 # Full-scale playtesting plan for Battle
 
+Begin with the [step-by-step QA playbooks](qa/README.md) when assigning a test loop. They define the action-level checks, evidence and first rotation of player goals for this plan.
+
 ## Scope and evidence
 
 For a Story-only review, use the [Story experience audit](STORY_EXPERIENCE_AUDIT.md) for the Pallet-to-Crucible worklist, v2.0.8 evidence and tests of player motivation, presentation, pacing and consequences.

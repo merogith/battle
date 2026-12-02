@@ -7,7 +7,7 @@ const url = new URL(process.env.BATTLE_TEST_URL || 'http://localhost:5173/battle
 const out = process.env.BATTLE_CITY_OUT;
 if (out) await mkdir(out, { recursive: true });
 const profiles = [
-  { touch: true, sizes: [[320, 568], [568, 320], [390, 844], [844, 390], [820, 1180], [1180, 820]] },
+  { touch: true, sizes: [[320, 568], [568, 260], [568, 320], [390, 844], [844, 390], [820, 1180], [1180, 820]] },
   { touch: false, sizes: [[1024, 600], [1600, 900]] },
 ];
 const browser = await chromium.launch({ executablePath: process.env.BATTLE_TEST_CHROMIUM });
@@ -51,9 +51,23 @@ try {
           scroller.scrollWidth <= scroller.clientWidth + 1;
       });
       assert.ok(fit, `Objective fits ${width} × ${height}`);
-      await more.click();
+      if (touch) await more.tap();
+      else await more.click();
+      const clippedMenuActions = await city.locator('.story-hud-menu button').evaluateAll(buttons => buttons.filter(button => {
+        const { x, y, width, height, right, bottom } = button.getBoundingClientRect();
+        const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+        return x < 0 || y < 0 || right > innerWidth + 1 || bottom > innerHeight + 1 || !button.contains(hit);
+      }).map(button => button.textContent.trim()));
+      assert.deepEqual(clippedMenuActions, [], `More actions fit and receive input at ${width}×${height}`);
       await notices.click({ trial: true, timeout: 5000 });
-      await more.press('Escape');
+      if (height === 260) {
+        await more.focus();
+        for (let step = 0; step < 4; step++) await page.keyboard.press('Tab');
+        const deleteRun = city.getByRole('button', { name: 'Delete this run', exact: true });
+        assert.ok(await deleteRun.evaluate(button => button === document.activeElement &&
+          button.getBoundingClientRect().bottom <= innerHeight), 'Tab reaches the full Delete Run target');
+      }
+      await page.keyboard.press('Escape');
       assert.equal(await notices.isVisible(), false);
       console.log(`City ${width} × ${height}`);
     }
@@ -163,6 +177,59 @@ try {
       assert.match(await alert.locator('#modal-game-alert-text').innerText(), /A second local lead[\s\S]*A local lead from town/);
       await alert.getByRole('button', { name: 'OK', exact: true }).click();
       console.log('Town leads stay in history and clear from the Tutor');
+
+      await item.waitFor({ state: 'detached' });
+      await page.setViewportSize({ width: 390, height: 844 });
+      const achievement = '🏅 First Catch — Capture your first wild Pokémon.';
+      await page.evaluate(async achievement => {
+        window.__classicSimulationModule = await import('./competitive/classic-simulation.js');
+        settings.animations = false;
+        settings.battleSpeed = 'instant';
+        const story = window.__storyTest;
+        const eventIndex = story.STORY_EVENTS_RAW.findIndex(row => row[2] === 'Basic Trainer');
+        Object.assign(story.sm, { eventIndex, inventory: { potion: 1 },
+          team: [{ id: 'toast-dragon', name: 'Dratini', build: { a: 'Shed Skin', m: ['Wrap', 'Twister'] } }] });
+        window.showToast(achievement, 10000);
+        await story.launchBattle([{ name: 'Snover', build: { a: 'Snow Warning', m: ['Powder Snow'] } }],
+          story.STORY_EVENTS_RAW[eventIndex][0]);
+      }, achievement);
+      const battle = page.locator('#screen-battle[data-battle-engine="showdown"]');
+      const fight = battle.locator('#command-menu [data-cmd="fight"]');
+      const notice = item.filter({ hasText: achievement });
+      await fight.waitFor();
+      await notice.waitFor();
+      const clearOfControls = (controls, viewport) => controls.evaluateAll((elements, viewport) => {
+        const toast = document.querySelector('#toast-host .toast-item').getBoundingClientRect();
+        const covered = elements.filter(el => {
+          const control = el.getBoundingClientRect();
+          return control.top < toast.bottom && control.bottom > toast.top &&
+            control.left < toast.right && control.right > toast.left;
+        }).map(el => el.textContent.trim());
+        const screen = document.getElementById('screen-battle').getBoundingClientRect();
+        return { covered, fits: toast.top >= screen.top && toast.bottom <= viewport[1] &&
+          toast.left >= screen.left && toast.right <= screen.right };
+      }, viewport);
+      for (const viewport of [[390, 844], [568, 260], [844, 390]]) {
+        const [width, height] = viewport;
+        await page.setViewportSize({ width, height });
+        const labels = battle.locator('#command-menu .battle-cmd-label:visible');
+        assert.equal(await labels.count(), 4);
+        assert.deepEqual(await clearOfControls(labels, viewport), { covered: [], fits: true },
+          `The achievement remains visible and clears all four commands at ${width}×${height}`);
+        await fight.tap({ trial: true });
+      }
+      await fight.tap();
+      const moveMenu = battle.locator('#move-menu');
+      await moveMenu.waitFor();
+      assert.deepEqual(await clearOfControls(moveMenu.locator('button:visible'), [844, 390]),
+        { covered: [], fits: true }, 'The achievement also clears the move buttons and their Back action');
+      await moveMenu.locator('.move-menu-back').tap();
+      const settings = battle.getByRole('button', { name: 'Settings', exact: true });
+      await settings.tap();
+      await notice.waitFor({ state: 'hidden' });
+      await page.keyboard.press('Escape');
+      await notice.waitFor({ state: 'visible' });
+      console.log('Battle notification leaves commands visible and pauses behind Settings');
     }
     assert.deepEqual(errors, []);
     await context.close();

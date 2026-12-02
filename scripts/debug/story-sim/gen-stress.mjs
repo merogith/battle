@@ -3,6 +3,7 @@
 //
 //   node scripts/debug/story-sim/gen-stress.mjs --seeds 30 --out agent-state/story-sim/gen-stress
 //   node scripts/debug/story-sim/gen-stress.mjs --configs 1,9,1-3,1-9 --seeds 40
+//   node scripts/debug/story-sim/gen-stress.mjs --configs all-masks --seeds 1 --wildsPerCity 0
 //
 // Gen locks shrink the pool, which forces gym-leader signatures out of range (they get filtered
 // and replaced by generic filler) and can degrade type theming or leave teams undersized. This
@@ -30,7 +31,11 @@ const rate = (n, d) => d ? n / d : 0;
 
 async function main() {
   const A = parseArgs(process.argv.slice(2));
-  const configs = String(A.configs).split(',').map(s => s.trim()).filter(Boolean);
+  const generations = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  const configs = A.configs === 'all-masks'
+    ? Array.from({ length: 2 ** generations.length - 1 }, (_, i) =>
+      generations.filter(gen => (i + 1) & (1 << (gen - 1))).join(','))
+    : String(A.configs).split(',').map(s => s.trim()).filter(Boolean);
   mkdirSync(A.out, { recursive: true });
 
   const _l = console.log; console.log = () => {};

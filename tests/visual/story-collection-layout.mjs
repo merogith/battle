@@ -48,6 +48,23 @@ try {
       const dex = collection.getByRole('tab', { name: 'Pokédex', exact: true });
       const achievements = collection.getByRole('tab', { name: 'Achievements', exact: true });
       const memorial = collection.getByRole('tab', { name: 'Memorial', exact: true });
+      const hall = collection.getByRole('tab', { name: 'Hall of Fame', exact: true });
+      const rivalry = collection.getByRole('tab', { name: 'Rivalry', exact: true });
+      const hasFocus = control => control.evaluate(button => button === document.activeElement);
+      if (touch) {
+        await hall.focus();
+        await page.keyboard.press('Enter');
+      } else {
+        await hall.click();
+      }
+      assert.equal(await hasFocus(hall), true, 'activating a Collection tab preserves its focus');
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await hasFocus(rivalry), true);
+      assert.equal(await rivalry.getAttribute('aria-selected'), 'true');
+      assert.equal(await rivalry.evaluate(tab => tab.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'ArrowLeft', altKey: true, bubbles: true, cancelable: true,
+      }))), true, 'the Collection leaves browser Back shortcuts available');
+      assert.equal(await hasFocus(rivalry), true);
 
       for (const [width, height] of sizes) {
         const size = `${width}x${height}`;
@@ -57,6 +74,26 @@ try {
         await generation.selectOption('0');
         if (await caught.getAttribute('aria-pressed') === 'true') await activate(caught);
         assert.equal(await generation.locator('option').count(), 10);
+        const filterLayout = await filters.locator('.pdex-filter-options').evaluate(drawer => {
+          const toolbar = drawer.closest('.pdex-filter-bar').getBoundingClientRect();
+          const box = drawer.getBoundingClientRect();
+          const clipped = [...drawer.querySelectorAll('button')].filter(button => {
+            const range = document.createRange();
+            range.selectNodeContents(button);
+            const text = range.getBoundingClientRect();
+            const bounds = button.getBoundingClientRect();
+            return text.right > bounds.right - 2 || text.left < bounds.left + 2;
+          }).map(button => button.textContent.trim());
+          return { aligned: Math.abs(box.left - toolbar.left) <= 1 && Math.abs(box.right - toolbar.right) <= 1, clipped };
+        });
+        assert.deepEqual(filterLayout, { aligned: true, clipped: [] }, `Expanded Pokédex filters fit at ${size}`);
+        assert.ok(await generation.evaluate(select => {
+          const style = getComputedStyle(select);
+          const text = document.createElement('canvas').getContext('2d');
+          text.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+          const padding = parseFloat(style.paddingInlineStart) + parseFloat(style.paddingInlineEnd);
+          return select.clientWidth - padding - 16 >= text.measureText(select.selectedOptions[0].textContent).width;
+        }), `Selected generation label fits beside its dropdown arrow at ${size}`);
         await activate(filtersToggle);
         assert.equal(await generation.isVisible(), false);
         if (height === 260) {
@@ -117,7 +154,7 @@ try {
         assert.equal(await caught.getAttribute('aria-pressed'), 'true');
         assert.equal(await search.inputValue(), 'horse');
         await search.fill('no-match');
-        await panel.getByText('No entries match this search.').waitFor();
+        await panel.getByText('No entries match this search. Search by Pokédex number for Pokémon you haven’t seen.', { exact: true }).waitFor();
         await search.fill('');
 
         await activate(achievements);

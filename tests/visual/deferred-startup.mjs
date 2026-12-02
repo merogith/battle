@@ -86,6 +86,20 @@ try {
     await page.locator('#menu-more-play-summary').click();
     await battleOptions.click();
     await page.getByRole('radio', { name: 'Custom…', exact: true }).click();
+    const customOptions = page.locator('#menu-custom-options');
+    const initialViewport = page.viewportSize();
+    for (const [width, height] of [[320, 568], [568, 260], [1280, 800]]) {
+      await page.setViewportSize({ width, height });
+      const clipped = await customOptions.evaluate(panel => {
+        const container = panel.getBoundingClientRect();
+        return [...panel.querySelectorAll('label, select, button')].filter(control => {
+          const box = control.getBoundingClientRect();
+          return box.width > 0 && (box.left < container.left - 1 || box.right > container.right + 1);
+        }).map(control => control.id || control.textContent.trim());
+      });
+      assert.deepEqual(clipped, [], `Custom battle controls fit horizontally at ${width}×${height}`);
+    }
+    await page.setViewportSize(initialViewport);
     await page.getByRole('button', { name: 'Gen 1 only', exact: true }).click();
     await page.locator('#grade-4-cb').uncheck();
     assert.match(await page.locator('#classic-battle-summary').innerText(), /Gen 1 pool/);

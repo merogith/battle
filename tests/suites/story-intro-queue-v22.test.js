@@ -187,6 +187,36 @@ test('a legacy completion remains completed even when its consumables were spent
     assert.equal(writes.length, 0);
 });
 
+test('denied Mart and Fan Club welcome gifts roll back and retry once', t => {
+    const { storage, writes, play, rejectNextSave } = tutorialFixture(t);
+    const alerts = [];
+    W.showGameAlert = message => alerts.push(message);
+    const cases = [
+        ['firstMart', MART_TUTORIAL, run => run.balls.poke],
+        ['firstFanClub', 'tutorial-first-fan-club', run => run.inventory.hpUp || 0],
+    ];
+    for (const [id, key, count] of cases) {
+        const before = writes.length;
+        rejectNextSave();
+        assert.equal(play(id), true);
+        W.document.querySelector('.story-tutorial-continue').click();
+        assert.equal(writes.length, before);
+        assert.equal(ST.sm.scenesShown[key], undefined);
+        assert.equal(count(ST.sm), 0, `${id} keeps its gift until the save succeeds`);
+        assert.equal(JSON.parse(storage.get('pbs_story_meta') || '{}').tutorialsSeen?.[key], undefined);
+        assert.deepEqual(alerts, [], 'a denied gift shows no success message');
+
+        assert.equal(play(id), true);
+        W.document.querySelector('.story-tutorial-continue').click();
+        assert.equal(writes.length, before + 1);
+        assert.equal(writes.at(-1).scenesShown[key], true);
+        assert.equal(count(writes.at(-1)), 5);
+        assert.equal(play(id), false);
+        assert.equal(count(ST.sm), 5);
+    }
+    assert.equal(alerts.length, 1);
+});
+
 test('Center, Fan Club, Daycare, and Hidden Power persist their reward with completion', t => {
     const { writes, play } = tutorialFixture(t);
     const cases = [
@@ -258,7 +288,7 @@ test('regression: enterShop no longer contains inline 5-ball toast block', async
     );
 });
 
-test('regression: firstMart tutorial scene grants 5 balls in onContinue (source check)', async () => {
+test('regression: firstMart tutorial scene offers 5 balls (source check)', async () => {
     const battleHtmlText = await (await import('node:fs/promises')).readFile(
         new URL('../../battle.html', import.meta.url), 'utf8'
     );
@@ -266,8 +296,8 @@ test('regression: firstMart tutorial scene grants 5 balls in onContinue (source 
     assert.ok(idx > 0, 'firstMart scene block should exist');
     const block = battleHtmlText.slice(idx, battleHtmlText.indexOf('firstDept: {', idx));
     assert.ok(
-        block.includes("_storyGrantBundle({ pokeBall: 5 })"),
-        'firstMart onContinue should grant 5 Poké Balls'
+        block.includes('reward: { pokeBall: 5 }'),
+        'firstMart should offer 5 Poké Balls'
     );
     assert.match(block, /five Poké Balls/);
     assert.doesNotMatch(block, /showGameAlert/, 'the welcome itself explains the gift');

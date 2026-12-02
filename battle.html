@@ -11,7 +11,7 @@
     <link rel="icon" href="icons/app-icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-180.png">
     <meta name="theme-color" content="#0a0a0a">
-    <meta name="battle-version" content="2.0.9">
+    <meta name="battle-version" content="2.0.10">
     <link rel="preload" href="fonts/press-start-2p.woff2" as="font" type="font/woff2" crossorigin>
     <title>Pokémon Arena</title>
     <style>
@@ -299,7 +299,8 @@
         /* Modals live inside #app-root (desktop: fixed 720px tall). Cap height to the game frame, not the browser viewport, so panels stay scrollable and actions are not clipped.
            z-index must stay above .icon-btn (500) and #move-tooltip.sticky-open (450) so settings/help cover the full frame. */
         .modal {
-            position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); z-index: var(--sn-z-scrim);
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9);
+            z-index: calc(var(--sn-z-scrim) + var(--app-modal-depth, 0));
             display: flex; justify-content: center; align-items: flex-start;
             padding: 10px 8px; box-sizing: border-box;
             overflow-y: auto; -webkit-overflow-scrolling: touch;
@@ -321,6 +322,20 @@
         }
         #modal-game-alert button { flex: none; min-height: 44px; font-family: system-ui, sans-serif !important; }
         .upgrade-large-text #modal-game-alert { --alert-text-size: 1.125rem; }
+        #modal-story-run-summary > .modal-content {
+            display: flex; flex-direction: column; gap: 10px; max-width: 500px;
+            padding: clamp(10px, 3vw, 16px); overflow: hidden; scrollbar-gutter: auto;
+        }
+        #modal-story-run-summary header, #modal-story-run-summary button { flex: none; }
+        #modal-story-run-summary button { min-height: 44px; }
+        #story-run-summary-title { color: var(--accent); margin: 0 0 4px; text-align: center; font-size: 15px; }
+        #modal-story-run-summary header p {
+            color: var(--text-muted); margin: 0; text-align: center; font-size: 11px; line-height: 1.45;
+        }
+        #story-run-summary-body {
+            min-height: 0; overflow: auto; overscroll-behavior: contain;
+            padding: 2px 4px; font-size: 12px; line-height: 1.55; color: var(--text-dim);
+        }
         /* Sticky header bar so the close "×" is always reachable on long, scrolling modals
            (party / summary / settings on a phone). Negative margins + matching padding pull it
            to the edges of the 16px-padded .modal-content and cover the content scrolling under it. */
@@ -404,8 +419,11 @@
         /* Party */
         .party-slot { display: flex; align-items: center; padding: 10px; border: 1px solid #333; background: var(--surface); cursor: pointer; border-radius: var(--radius-sm); gap: 10px; transition: all 0.15s; box-sizing: border-box; max-width: 100%; }
         .party-slot > div:not(.party-actions) { flex: 1; min-width: 0; }
-        .party-slot:hover { border-color: var(--text-muted); background: var(--surface2); } .party-slot.active-mon { border-color: var(--accent); background: #1a1800; } .party-slot.fainted { opacity: 0.45; cursor: not-allowed; pointer-events: none; position: relative; }
-        .party-slot.fainted::after { content: 'KO'; position: absolute; top: 50%; right: 12px; transform: translateY(-50%); color: var(--hp-red); font-size: 11px; font-weight: bold; letter-spacing: 1px; border: 1px solid var(--hp-red); padding: 1px 5px; background: rgba(0,0,0,0.4); pointer-events: none; }
+        .party-slot:hover { border-color: var(--text-muted); background: var(--surface2); }
+        .party-slot.active-mon { border-color: var(--accent); background: #1a1800; }
+        #modal-party .party-slot.fainted { cursor: default; }
+        #modal-party .party-slot.fainted > .mini-sprite { opacity: 0.45; }
+        .party-slot.fainted:disabled { opacity: 0.45; cursor: not-allowed; }
         .party-actions { display: flex; gap: 8px; flex-shrink: 0; }
         /* Battle party modal — narrow phones: stack actions so Summary/Switch stay fully tappable */
         @media (max-width: 520px) {
@@ -744,9 +762,10 @@
         .tx-fb-hsval { min-width:44px; text-align:center; }
         .tx-fb-total { display:flex; justify-content:space-between; font-weight:bold; color:var(--accent); border-top:1px solid rgba(255,203,71,0.35); margin-top:6px; padding-top:6px; font-size:12px; }
         .tx-fb-actions { display:flex; gap:8px; margin-top:8px; }
+        .tx-fb-actions button, .tx-fb-advanced { line-height:1.5; }
         .tx-fb-advanced { display:block; margin:4px 0 0; padding:4px 8px; min-height:44px; border:0; background:transparent; color:var(--accent); text-decoration:underline; font-size:12px; cursor:pointer; }
         .tx-fb-note { color:var(--text-dim); font-size:11px; line-height:1.4; margin:6px 0 0; }
-        .tx-fb-apply { flex:1 1 auto; min-height:44px; font-family:inherit; font-size:12px; font-weight:bold; cursor:pointer; color:#1a1200;
+        .tx-fb-apply { flex:1 1 auto; min-height:44px; padding:6px 10px; font-family:inherit; font-size:12px; font-weight:bold; cursor:pointer; color:#1a1200;
             background:linear-gradient(180deg,#ffd769,#ffbf3d); border:1px solid #d99a1e; border-radius:9px; }
         .tx-fb-apply:disabled { background:#3a3f4a; color:#8b909b; border-color:#2c3038; cursor:not-allowed; }
         .tx-fb-cancel { flex:0 0 auto; min-height:44px; padding:0 14px; font-family:inherit; font-size:12px; cursor:pointer; color:#cfd8dc; background:rgba(120,144,156,0.18); border:1px solid #78909c; border-radius:9px; }
@@ -3366,6 +3385,9 @@
             width: var(--hof-width);
             margin-top: 10px;
         }
+        .story-hof-save-recovery { flex: 0 0 100%; min-width: 0; }
+        .story-hof-save-recovery:empty { display: none; }
+        .story-hof-save-recovery .upgrade-save-alert--inline { margin: 0; }
         .story-hof-gb-btn {
             flex: 1 1 7.5rem;
             min-width: 44px;
@@ -3453,6 +3475,10 @@
            The interactive pre-battle exchange and the static marquee title card
            share the VS splash's stage/fighter/accent system above. Buttons are
            input-armed in JS (~400ms) against buffered taps. */
+        .vs2-choice-help {
+            margin: 0; max-width: 480px; color: var(--text-color); text-align: center;
+            font: 0.8125rem/1.4 var(--upgrade-font, system-ui);
+        }
         .vs2-pick-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: 560px; width: 100%; }
         .vs2-pick-btn {
             flex: 1 1 240px; display: flex; align-items: center; gap: 10px; padding: 11px 14px;
@@ -4054,9 +4080,10 @@
             appearance:none; -webkit-appearance:none; border:0; margin:0 0 1px; padding:3px 0;
             width:100%; height:16px; display:flex; align-items:center; justify-content:center;
             background:transparent; color:#5b6172; cursor:grab; border-radius:var(--radius-sm);
-            touch-action:none; -webkit-tap-highlight-color:transparent;
+            -webkit-tap-highlight-color:transparent;
             transition:color .12s, background-color .12s;
         }
+        #story-pc-body .pc-drag-handle { touch-action: none; }
         .pc-drag-handle:hover { color:var(--accent); background-color:rgba(255,255,255,0.05); }
         .pc-drag-handle:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
         .pc-drag-handle:active { cursor:grabbing; color:var(--accent); }
@@ -4214,6 +4241,7 @@
             gap: 10px;
         }
         .story-featured-section h4 { margin: 0; color: #ffb74d; }
+        [data-shop-featured-heading]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
         .story-shop-item h4 { margin:0; font-size:12px; color:var(--accent); line-height:1.3; }
         .story-shop-item .price { color:var(--accent); font-size:12px; font-weight:bold; letter-spacing:0.3px; }
         .story-shop-item .price.cant-afford { color:#ef5350; }
@@ -4408,6 +4436,28 @@
         #modal-end-screen .battle-result-actions { display: grid; gap: 6px; margin-top: 14px; }
         #modal-end-screen .battle-result-actions button { min-height: 44px; }
         #modal-end-screen .battle-result-next { border-color: transparent; background: #f1c87f; color: #26190f; font-weight: 750; }
+        #online-round-score { margin: 0 0 14px; }
+        #online-match-result,
+        #modal-end-screen > .modal-content:has(> #online-round-score:not(.hidden)) > #end-desc {
+            overflow-wrap: anywhere;
+        }
+        .online-round-teams { max-width: 100%; }
+        .online-round-teams > div { min-width: 0; }
+        @media (orientation: landscape) and (min-width: 480px) and (max-height: 380px) {
+            #modal-end-screen > .modal-content:has(> #online-round-score:not(.hidden)) {
+                width: min(560px, 100%);
+                display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+                grid-template-areas: "score title" "score description" "score actions";
+                align-items: center; gap: 6px 12px;
+            }
+            #online-round-score { grid-area: score; margin: 0; }
+            #modal-end-screen #end-title { grid-area: title; }
+            #modal-end-screen #end-desc { grid-area: description; }
+            #modal-end-screen .battle-result-actions { grid-area: actions; }
+            #modal-end-screen > .modal-content:has(> #online-round-score:not(.hidden)) > :is(#end-desc, .battle-result-actions) {
+                margin-top: 0;
+            }
+        }
         #screen-battle[class*="battle-tint-"] #battle-field::after {
             background:
                 radial-gradient(ellipse at 85% 4%, var(--arena-tint-strong, transparent), transparent 62%),
@@ -6369,6 +6419,12 @@
         }
         .story-tutorial-scene > * { flex-shrink: 0; }
         .story-tutorial-scene:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+        .story-tutorial-footer {
+            display: flex; flex-shrink: 0; flex-wrap: wrap;
+            align-items: center; justify-content: center; gap: 4px 12px;
+            max-width: 100%; cursor: auto;
+        }
+        .story-tutorial-scroll-hint { color: var(--accent); font: 0.8125rem/1.35 system-ui, sans-serif; }
         .story-tutorial-overlay--lesson .story-tutorial-continue { min-height: 44px; flex-shrink: 0; }
         @media (max-height: 480px) {
             .story-tutorial-overlay--lesson { gap: 8px; padding-block: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom)); }
@@ -8453,6 +8509,18 @@
             box-shadow: none; overflow-wrap: anywhere; transform: none;
             transition: opacity var(--dur-med) var(--ease-out-quart);
         }
+        #screen-battle > .battle-toast-dock { grid-area: notice; pointer-events: none; }
+        #screen-battle > .battle-toast-dock:not(:has(.toast-item)) { display: none; }
+        #screen-battle[data-battle-layout="arena"]:has(> .battle-toast-dock .toast-item) {
+            grid-template-rows: minmax(0, 1fr) var(--battle-ui-h) auto;
+            grid-template-areas: "arena" "command" "notice";
+        }
+        #screen-battle[data-battle-layout="stack"]:has(> .battle-toast-dock .toast-item) {
+            grid-template-rows: auto minmax(0, 1fr) auto auto;
+            grid-template-areas: "foehead" "arena" "command" "notice";
+        }
+        #screen-battle:has(> .battle-toast-dock .toast-item) .battle-bottom-stack { padding-bottom: 0; }
+        .battle-toast-dock .toast-item { padding-bottom: calc(3px + env(safe-area-inset-bottom, 0px)); }
         #app-loading-overlay {
             position: fixed;
             inset: 0;
@@ -8573,6 +8641,11 @@
         }
         #online-join-code { text-transform: uppercase; }
         .match-dialog .match-form-pair { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 8px; }
+        @media (orientation: landscape) and (max-height: 380px) {
+            .match-dialog .match-form-join-fields {
+                display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+            }
+        }
         .match-dialog p { margin: 7px 0 0; font: 500 13px/1.4 system-ui, sans-serif; color: var(--text-dim); }
         .match-dialog summary { min-height: 36px; align-content: center; cursor: pointer; font: 650 13px/1.35 system-ui, sans-serif; }
         .match-dialog .match-form-error, #gauntlet-swap-status { color: var(--hp-red); }
@@ -8610,6 +8683,7 @@
         #gauntlet-swap-status { margin: 6px 0; font: 500 13px/1.35 system-ui, sans-serif; }
         #gauntlet-swap-status:empty { display: none; }
         #btn-confirm-swap { width: 100%; min-height: 44px; margin-top: 8px; }
+        #gauntlet-end-run { width: 100%; min-height: 44px; margin-top: 6px; font: 650 14px/1.2 system-ui, sans-serif; }
         .relic-rule, .frontier-ladder p { margin: 6px 0 10px; color: var(--text-dim); font: 500 14px/1.45 system-ui, sans-serif; }
         .relic-state { color: var(--text-dim); font: 650 13px/1.4 system-ui, sans-serif; }
         [data-relic-toggle] { min-height: 44px; }
@@ -9211,12 +9285,10 @@
         }
         #modal-story-party .party-lead-btn { grid-column:1; grid-row:1 / span 2; width:30px; min-height:0; height:auto; font-size:14px; }
         #modal-story-party .party-sort-btn { grid-column:2; width:30px; min-height:25px; font-size:11px; }
-        /* Touch: widen the reorder controls to a 40px column and give each ▲/▼ a taller hit
-           band. Placed AFTER the sizing above (matching id-specificity) so it wins on coarse
-           pointers, where the single-class coarse minimum could not. */
+        /* Keep each reorder action independently tappable. */
         @media (hover: none) and (pointer: coarse) {
-            #modal-story-party .party-lead-btn { width: 40px; min-height: 44px; align-self: stretch; }
-            #modal-story-party .party-sort-btn { width: 40px; min-height: 34px; }
+            #modal-story-party :is(.party-lead-btn,.party-sort-btn) { width: 44px; min-height: 44px; }
+            #modal-story-party .party-lead-btn { align-self: stretch; }
         }
 
         /* --- Main menu: Pokemon title styling --- */
@@ -10368,7 +10440,7 @@
     <div id="screen-menu" class="screen active home-screen" role="region" aria-label="Main menu">
         <div class="home-menu">
             <h1>Pokémon <span>Arena</span></h1>
-            <p class="game-version">Version 2.0.9</p>
+            <p class="game-version">Version 2.0.10</p>
             <nav class="home-actions" aria-label="Story">
                 <div id="menu-continue-slot">
                     <button type="button" class="home-choice home-primary menu-btn-quickplay--continue" onclick="window.StoryMode.continueRun()" hidden>
@@ -10724,11 +10796,13 @@
     </div>
 
     <div id="modal-story-run-summary" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="story-run-summary-title" onclick="if (event.target === event.currentTarget) window.closeModal('modal-story-run-summary')">
-        <div class="modal-content white-outline" style="max-width: 500px;" onclick="event.stopPropagation()">
-            <h2 id="story-run-summary-title" style="color: var(--accent); margin-top: 0; text-align: center; font-size: 15px;">Run Summary</h2>
-            <p style="font-size: 11px; color: var(--text-muted); margin: -4px 0 12px; line-height: 1.45; text-align: center;">Settings locked in when this run started.</p>
-            <div id="story-run-summary-body" style="font-size: 12px; line-height: 1.55; color: var(--text-dim);"></div>
-            <button type="button" onclick="window.closeModal('modal-story-run-summary')" style="width: 100%; margin-top: 14px;">Close</button>
+        <div class="modal-content white-outline">
+            <header>
+                <h2 id="story-run-summary-title">Run Summary</h2>
+                <p>Settings locked in when this run started.</p>
+            </header>
+            <div id="story-run-summary-body" role="region" aria-label="Run rules and relics" tabindex="0"></div>
+            <button type="button" data-modal-autofocus onclick="window.closeModal('modal-story-run-summary')">Close</button>
         </div>
     </div>
 
@@ -10809,10 +10883,16 @@
         <div class="modal-content white-outline match-dialog">
             <h2 id="online-join-title">Join online battle</h2>
             <form onsubmit="event.preventDefault(); window.submitOnlineJoin()">
-                <label for="online-join-code">Room code</label>
-                <input id="online-join-code" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="6 characters" aria-describedby="online-join-err" data-modal-autofocus>
-                <label for="online-join-name">Display name</label>
-                <input id="online-join-name" maxlength="24" placeholder="Trainer">
+                <div class="match-form-join-fields">
+                    <div>
+                        <label for="online-join-code">Room code</label>
+                        <input id="online-join-code" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="6 characters" aria-describedby="online-join-err" data-modal-autofocus>
+                    </div>
+                    <div>
+                        <label for="online-join-name">Display name</label>
+                        <input id="online-join-name" maxlength="24" placeholder="Trainer">
+                    </div>
+                </div>
                 <p id="online-join-err" role="status" class="match-form-error"></p>
                 <div class="match-dialog-actions">
                     <button type="button" data-room-cancel onclick="window.closeModal('modal-online-pvp')">Cancel</button>
@@ -10828,7 +10908,7 @@
                 <h2 id="help-title">Help Guide</h2>
                 <button type="button" onclick="window.closeModal('modal-help')" aria-label="Close guide">×</button>
             </header>
-            <div id="help-text"></div>
+            <div id="help-text" role="region" aria-label="Help topics" tabindex="0"></div>
         </div>
     </div>
 
@@ -10858,15 +10938,16 @@
                 <summary>Change your lead</summary>
                 <div id="reorder-party-list"></div>
             </details>
+            <button type="button" id="gauntlet-end-run" onclick="window.endGauntletAfterWin()">End Gauntlet run</button>
         </div>
     </div>
 
     <div id="modal-end-screen" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="end-title" aria-describedby="end-desc">
         <div class="modal-content white-outline">
             <!-- Online PvP score panel -->
-            <div id="online-round-score" class="hidden" style="background:rgba(255,255,255,0.05);border:1px solid #444;border-radius:var(--radius-md);padding:10px 14px;margin:0 0 14px;display:flex;flex-direction:column;gap:6px;align-items:center;">
+            <div id="online-round-score" class="hidden" style="background:rgba(255,255,255,0.05);border:1px solid #444;border-radius:var(--radius-md);padding:10px 14px;display:flex;flex-direction:column;gap:6px;align-items:center;">
                 <div id="online-round-label" style="font-size:11px;color:var(--text-muted);letter-spacing:1px;text-transform:uppercase;"></div>
-                <div style="display:flex;align-items:center;gap:12px;font-size:22px;font-weight:bold;">
+                <div class="online-round-teams" style="display:flex;align-items:center;gap:12px;font-size:22px;font-weight:bold;">
                     <div style="text-align:center;">
                         <div id="online-p1-name" style="font-size:11px;color:var(--text-dim);margin-bottom:2px;max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Host</div>
                         <span id="online-p1-wins" style="color:var(--hp-green);">0</span>
@@ -11812,6 +11893,7 @@
             <div id="battle-log" class="white-outline scrollable" role="log" aria-label="Battle log" tabindex="0"></div>
             <div class="ui-bottom-menus">
             <button type="button" id="battle-skip-motion" class="hidden" onclick="window.skipBattleMotion()">Skip animation</button>
+            <button type="button" id="battle-retry-online-start" class="hidden">Retry starting the battle</button>
             <div id="command-menu" class="command-grid white-outline hidden">
                 <button type="button" class="battle-cmd-btn" data-cmd="fight" data-shortcut="F" onclick="window.showMoves()" title="Fight (keyboard: F)" aria-label="Fight — choose a move (shortcut: F)"><span class="battle-cmd-ico" aria-hidden="true"><svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" focusable="false" aria-hidden="true"><path fill="#5d4037" d="M1 12h2v2H1v-2zm0-3h2v2H1V9zm0-3h2v2H1V6z"/><path fill="#ffecb3" d="M3 2h2v10H3V2zm1 0h1v1H4V2zm0 8h1v1H4v-1z"/><path fill="#ffe082" d="M5 1h1v1H5V1zm0 2h1v1H5V3zm0 2h1v1H5V5zm0 2h1v1H5V7zm0 2h1v1H5V9z"/><path fill="#8d6e63" d="M11 3h2v8h-2V3zm-1-1h2v1h-2V2zm0 9h2v1h-2v-1z"/><path fill="#d7ccc8" d="M10 1h1v1h-1V1zm0 2h1v1h-1V3zm0 2h1v1h-1V5zm0 2h1v1h-1V7zm0 2h1v1h-1V9z"/><path fill="#eceff1" d="M6 2h4v1H6V2zm0 2h3v1H6V4zm0 2h2v1H6V6z"/></svg></span><span class="battle-cmd-label">Fight</span></button>
                 <button type="button" class="battle-cmd-btn" data-cmd="party" data-shortcut="P" onclick="window.openParty(false)" title="Pokémon (keyboard: P)" aria-label="Pokémon — switch a party member (shortcut: P)"><span class="battle-cmd-ico" aria-hidden="true"><svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" focusable="false" aria-hidden="true"><path fill="#1a1a1a" d="M1 1h14v14H1V1z"/><path fill="#c62828" d="M2 2h12v5H2V2z"/><path fill="#212121" d="M2 7h12v1H2V7z"/><path fill="#f5f5f5" d="M2 8h12v6H2V8z"/><rect fill="#424242" x="6" y="6" width="4" height="1"/><rect fill="#eceff1" x="7" y="7" width="2" height="2"/></svg></span><span class="battle-cmd-label">Pokémon</span></button>
@@ -12048,11 +12130,16 @@
             if (!host) return;
             const screen = document.querySelector('.screen:not(.hidden)');
             const isStory = screen?.id.startsWith('screen-story-') || screen?.id === 'screen-collection';
-            let dock = screen?.querySelector('.story-toast-dock');
-            if (isStory && !dock) {
+            const isStoryBattle = screen?.id === 'screen-battle' && state.mode === 'story';
+            const usesDock = isStory || isStoryBattle;
+            let dock = usesDock ? screen.querySelector('.story-toast-dock') : null;
+            if (usesDock && !dock) {
                 dock = document.createElement('div');
                 dock.className = 'story-toast-dock';
-                screen.prepend(dock);
+                if (isStoryBattle) {
+                    dock.classList.add('battle-toast-dock');
+                    screen.appendChild(dock);
+                } else screen.prepend(dock);
             }
             const parent = dock || document.body;
             if (host.parentElement !== parent) parent.appendChild(host);
@@ -18642,6 +18729,10 @@
         }
         function _syncAppDialogBackground() {
             const dialogs = [..._appDialogs.keys()].filter(el => el.isConnected && !el.closest('.hidden,[hidden]'));
+            // Match paint order to the focus stack for dialogs in the shared modal layer.
+            dialogs.forEach((dialog, depth) => {
+                if (dialog.classList.contains('modal')) dialog.style.setProperty('--app-modal-depth', String(depth));
+            });
             const active = dialogs.pop();
             const underlying = new Set(active ? [
                 ...document.querySelectorAll('#game-stage > :is(.screen,.modal,.settings-btn)'),
@@ -18664,16 +18755,27 @@
             window._pbsHistoryArmDialog?.();
             return function({ restoreFocus = true } = {}) {
                 if (!_appDialogs.delete(el)) return;
+                if (el.classList.contains('modal')) el.style.removeProperty('--app-modal-depth');
                 _syncAppDialogBackground();
                 if (restoreFocus) _restoreDialogFocus(target);
             };
         };
         function _dismissAppDialog(el) {
-            if (el.id === 'modal-end-screen' && el.dataset.onlineClosed === 'true') {
+            if (el.id === 'modal-gauntlet-swap') {
+                window.endGauntletAfterWin();
+                return;
+            }
+            if (el.id === 'modal-end-screen' && state.mode === 'gauntlet' && state.gauntletPendingDraw) {
+                window.exitCurrentContext();
+                return;
+            }
+            if (el.id === 'modal-end-screen' &&
+                (el.dataset.onlineClosed === 'true' || !window.OnlineBattle?.isActive?.())) {
                 window.returnToHome();
                 return;
             }
             if (el.dataset.noEscape === 'true') return;
+            if (el.id === 'modal-story-bag' && window.StoryMode?.backFromFieldBagPicker?.()) return;
             if (_appDialogs.has(el) && !_dialogPortals.has(el)) {
                 _appDialogs.get(el)?.();
             } else if (el.id) {
@@ -19392,10 +19494,7 @@
         }
 
         function isOpposingNativeDisguise(mon, isP1) {
-            if (!mon?._nativeAppearance) return false;
-            const online = state.mode === 'pvp' && window.OnlineBattle?.isActive();
-            const ownsP1 = state.mode !== 'pvp' || (online ? window.OnlineBattle.isHost() : state.currentPlayer === 1);
-            return ownsP1 !== isP1;
+            return !!mon?._nativeAppearance && isOpposingBattleSummary(isP1);
         }
 
         function publicNativeSummary(mon) {
@@ -20383,9 +20482,11 @@
             const wantFs = _isFullscreen();
             const finish = function() { _reenterFullscreenIfNeeded(wantFs); };
             try {
+                const result = document.getElementById('modal-end-screen');
                 const glOpt = document.getElementById('gauntlet-lb-optin');
                 const glRow = document.getElementById('gauntlet-lb-row');
-                if (glOpt && glRow && !glRow.classList.contains('hidden') && glOpt.checked && state && state.mode === 'gauntlet' && typeof window.submitGauntletLeaderboardRun === 'function') {
+                if (result?.matches(':not(.hidden)') && glOpt?.checked && glRow?.matches(':not(.hidden)') &&
+                    state?.mode === 'gauntlet' && typeof window.submitGauntletLeaderboardRun === 'function') {
                     await window.submitGauntletLeaderboardRun();
                 }
             } catch (e) { console.warn('[GauntletLB]', e); }
@@ -20439,7 +20540,12 @@
                 const mode = (typeof state !== 'undefined' && state && state.mode) || '';
                 if (mode === 'frontier-challenge') return { label: 'Forfeit Seed Challenge', confirm: 'Forfeit this battle? This ends the current seed challenge.', danger: true };
                 if (mode === 'story') return { label: 'Forfeit Battle (counts as a loss)', confirm: 'Forfeit this battle? It counts as a loss — same as being defeated.', danger: true };
-                if (mode === 'gauntlet') return { label: 'Forfeit — End Gauntlet Run', confirm: 'Forfeit? This ends your whole Gauntlet run.', danger: true };
+                if (mode === 'gauntlet') {
+                    if (state.gauntletPendingDraw && vis('modal-end-screen')) {
+                        return { label: 'End Gauntlet run', confirm: 'End this Gauntlet run and return to the main menu?', danger: true };
+                    }
+                    return { label: 'Forfeit — End Gauntlet Run', confirm: 'Forfeit? This ends your whole Gauntlet run.', danger: true };
+                }
                 if (mode === 'pvp' && window.OnlineBattle?.isActive?.()) {
                     return { label: 'Forfeit & Leave Match', confirm: 'Forfeit the match and return to the main menu?', danger: true };
                 }
@@ -20463,16 +20569,27 @@
         (function _installHistoryIntegration() {
             if (typeof history === 'undefined' || typeof history.pushState !== 'function') return;
             if (typeof window !== 'undefined' && window.__testHarness === true) return; // keep the jsdom harness deterministic
+            let historyDepth = history.state?.pbsDepth ?? 0;
+            try { history.replaceState({ ...history.state, pbsDepth: historyDepth }, '', location.href); } catch (e) {}
+            const pushGameHistory = tag => {
+                const nextDepth = (history.state?.pbsDepth ?? 0) + 1;
+                try {
+                    history.pushState({ pbs: tag, pbsDepth: nextDepth }, '', location.href);
+                    historyDepth = nextDepth;
+                } catch (e) {}
+            };
             window._pbsHistoryPush = function(tag) {
                 if (!tag || tag === 'screen-menu' || history.state?.pbs === tag || window.__pbsNavGuard) return;
-                try { history.pushState({ pbs: tag }, '', location.href); } catch (e) {}
+                pushGameHistory(tag);
             };
             window._pbsHistoryArmDialog = function() {
                 if (history.state?.pbs || window.__pbsNavGuard) return;
-                try { history.pushState({ pbs: 'dialog' }, '', location.href); } catch (e) {}
+                pushGameHistory('dialog');
             };
             const vis = id => { const el = document.getElementById(id); return !!(el && !el.classList.contains('hidden')); };
-            window.addEventListener('popstate', function() {
+            window.addEventListener('popstate', function(event) {
+                const previousDepth = historyDepth;
+                historyDepth = event.state?.pbsDepth ?? 0;
                 window.__pbsNavGuard = true;
                 try {
                     // 1) An open modal? Back closes it (one layer per Back).
@@ -20480,14 +20597,21 @@
                     if (dialog) {
                         _dismissAppDialog(dialog);
                         if (_topAppDialog() || !vis('screen-menu')) {
-                            try { history.pushState({ pbs: 'modal-pop' }, '', location.href); } catch (e) {}
+                            pushGameHistory('modal-pop');
+                        }
+                        return;
+                    }
+                    if (vis('screen-menu')) {
+                        // Back at home skips old visits within this document, including its initial entry.
+                        if (Number.isInteger(event.state?.pbsDepth) && historyDepth < previousDepth) {
+                            history.go(-historyDepth - 1);
                         }
                         return;
                     }
                     // 2) Mid-battle or mid-draft: don't silently forfeit — re-arm the
                     // entry and open the context-aware exit confirm instead.
                     if (vis('screen-battle') || vis('screen-draft')) {
-                        try { history.pushState({ pbs: 'exit-guard' }, '', location.href); } catch (e) {}
+                        pushGameHistory('exit-guard');
                         try { window.exitCurrentContext(); } catch (e) {}
                         return;
                     }
@@ -20496,8 +20620,17 @@
                     if (vis('screen-collection') && typeof SM?.backCollection === 'function') {
                         SM.backCollection();
                         if (vis('screen-collection')) {
-                            try { history.pushState({ pbs: 'screen-collection' }, '', location.href); } catch (e) {}
+                            pushGameHistory('screen-collection');
                         }
+                        return;
+                    }
+                    if (vis('screen-story-trainercreate') && typeof SM?.cancelTrainerCreate === 'function') {
+                        SM.cancelTrainerCreate();
+                        return;
+                    }
+                    if (vis('screen-story-catch') && typeof SM?.backFromCatch === 'function') {
+                        pushGameHistory('screen-story-catch');
+                        SM.backFromCatch();
                         return;
                     }
                     const facilityVisible = Array.prototype.some.call(
@@ -20505,20 +20638,19 @@
                         el => el.id !== 'screen-story-city' && el.id !== 'screen-story-crucible');
                     if (SM && facilityVisible && typeof SM.enterCity === 'function') {
                         SM.enterCity();
-                        try { history.pushState({ pbs: 'screen-story-city' }, '', location.href); } catch (e) {}
+                        pushGameHistory('screen-story-city');
                         return;
                     }
-                    if (SM && (vis('screen-story-city') || vis('screen-story-crucible')) && typeof SM.saveAndQuitToMenu === 'function') {
+                    const storyExitScreen = ['screen-story-city', 'screen-story-crucible', 'screen-story-gameover'].find(vis);
+                    if (storyExitScreen && typeof SM?.saveAndQuitToMenu === 'function') {
                         SM.saveAndQuitToMenu();
-                        try { history.pushState({ pbs: 'screen-story-menu' }, '', location.href); } catch (e) {}
+                        const tag = vis('screen-story-menu') ? 'screen-story-menu' : storyExitScreen;
+                        pushGameHistory(tag);
                         return;
                     }
-                    // 4) Everything else (story menu, trainer create,
-                    // tester…) → main menu. At the menu, the next Back exits the page.
-                    if (!vis('screen-menu')) {
-                        if (SM && typeof SM.showMenu === 'function') SM.showMenu(false);
-                        else { _hideGameViews(); const m = document.getElementById('screen-menu'); if (m) m.classList.remove('hidden'); }
-                    }
+                    // 4) Everything else goes to the main menu. The next Back exits the page.
+                    if (SM && typeof SM.showMenu === 'function') SM.showMenu(false);
+                    else { _hideGameViews(); const m = document.getElementById('screen-menu'); if (m) m.classList.remove('hidden'); }
                 } catch (e) {} finally {
                     window.__pbsNavGuard = false;
                 }
@@ -21523,7 +21655,7 @@
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { try { window.refreshHomeHero(); } catch (e) {} });
         else { try { window.refreshHomeHero(); } catch (e) {} }
         window.addEventListener('storage', event => {
-            if (event.key === GameStorage.storyKey || event.key === null) window.refreshHomeHero();
+            if ([GameStorage.storyKey, GameStorage.restoreJournalKey, null].includes(event.key)) window.refreshHomeHero();
         });
 
         const battlePresetGroup = document.querySelector('.menu-preset-row');
@@ -21974,7 +22106,9 @@
             if (button.disabled) return;
             const dialog = button.closest('.modal');
             const cancel = dialog.querySelector('[data-room-cancel]');
+            const fields = dialog.querySelectorAll('input:enabled, select:enabled');
             const initialText = button.textContent;
+            let controller;
             const request = {
                 isCurrent: () => dialog._pendingRoomForm === request && !dialog.classList.contains('hidden'),
                 async commit(send) {
@@ -21982,16 +22116,18 @@
                     // Once the server can reserve a seat, wait for its bounded reply.
                     cancel.disabled = true;
                     dialog.dataset.noEscape = 'true';
-                    const controller = new AbortController();
+                    controller = new AbortController();
                     const timer = setTimeout(() => controller.abort(), 15000);
                     try { return await send(controller.signal); }
-                    finally { clearTimeout(timer); }
+                    finally { clearTimeout(timer); controller = null; }
                 },
                 release() {
                     if (dialog._pendingRoomForm !== request) return;
+                    controller?.abort();
                     delete dialog._pendingRoomForm;
                     delete dialog.dataset.noEscape;
                     dialog.removeAttribute('aria-busy');
+                    fields.forEach(field => { field.disabled = false; });
                     cancel.disabled = false;
                     button.disabled = false;
                     button.textContent = initialText;
@@ -21999,13 +22135,15 @@
             };
             dialog._pendingRoomForm = request;
             dialog.setAttribute('aria-busy', 'true');
+            fields.forEach(field => { field.disabled = true; });
             button.disabled = true;
             button.textContent = busyText;
             try { await run(request); }
             finally {
-                const restoreFocus = request.isCurrent() && _topAppDialog() === dialog && !dialog.contains(document.activeElement);
+                const topmost = request.isCurrent() && _topAppDialog() === dialog;
                 request.release();
-                if (restoreFocus) button.focus({ preventScroll: true });
+                if (topmost && request.focusTarget) request.focusTarget.focus();
+                else if (topmost && !dialog.contains(document.activeElement)) button.focus({ preventScroll: true });
             }
         }
 
@@ -22083,9 +22221,6 @@
                 document.getElementById('screen-draft').classList.remove('hidden');
                 window._pbsHistoryPush?.('screen-draft');
                 renderDraft();
-                const roomState = state;
-                await window.OnlineBattle.pushDraftState(state);
-                if (roomState !== state || !window.OnlineBattle.isActive()) return;
                 window.startOnlinePvPWatchdogs();
                 const code = window.OnlineBattle.getCode();
                 const link = location.origin + location.pathname + '?online=' + encodeURIComponent(code);
@@ -22116,15 +22251,21 @@
             return submitOnlineRoomForm(document.getElementById('online-join-submit'), 'Joining…', submitOnlineRoomJoin);
         };
 
+        document.getElementById('online-join-code').addEventListener('input', event => {
+            if (!event.target.hasAttribute('aria-invalid')) return;
+            event.target.removeAttribute('aria-invalid');
+            document.getElementById('online-join-err').textContent = '';
+        });
+
         async function submitOnlineRoomJoin(request) {
             const ne = document.getElementById('online-join-err');
             const codeInput = document.getElementById('online-join-code');
             const code = codeInput.value.trim().toUpperCase();
             const name = (document.getElementById('online-join-name').value || '').trim() || 'Guest';
             if (code.length < 4) {
-                ne.textContent = 'Enter a valid room code.';
+                ne.textContent = 'Enter the code your host shared.';
                 codeInput.setAttribute('aria-invalid', 'true');
-                codeInput.focus();
+                request.focusTarget = codeInput;
                 return;
             }
             codeInput.removeAttribute('aria-invalid');
@@ -22149,7 +22290,7 @@
                 window.__onlineRoundNumber = d.round_number || 1;
                 window.__onlineGuestRematchApplied = 0;
                 window.__onlineHostName = d.host_display_name || 'Host';
-                window.__onlineGuestName = (window.OnlineBattle && window.OnlineBattle.getDisplayName()) || 'Guest';
+                window.__onlineGuestName = d.guest_display_name || window.OnlineBattle.getDisplayName() || 'Guest';
                 let joinedGens = (Array.isArray(d.enabledGens) && d.enabledGens.length)
                     ? normalizeEnabledGens(d.enabledGens)
                     : rangeToEnabledGens(typeof d.minGen === 'number' ? d.minGen : 1, typeof d.maxGen === 'number' ? d.maxGen : 9);
@@ -22171,9 +22312,17 @@
                 window.startOnlinePvPWatchdogs();
                 window.closeModal('modal-online-pvp');
                 logMsg('Joined online room as Player 2. When the host finishes setup, you both pick from your pools in the same time window.', 'info');
+                if (d.phase === 'battle' || d.phase === 'done') {
+                    await window.onOnlineRoomData(d, { role: 2, roomCode: window.OnlineBattle.getCode() });
+                }
             } catch (e) {
                 console.error(e);
-                if (request.isCurrent()) ne.textContent = e?.message || 'Could not join the room. Try again.';
+                if (!request.isCurrent()) return;
+                ne.textContent = e?.message || 'Could not join the room. Try again.';
+                if (e?.cause === 'not_found' || e?.cause === 'closed') {
+                    codeInput.setAttribute('aria-invalid', 'true');
+                    request.focusTarget = codeInput;
+                }
             }
         }
 
@@ -22214,7 +22363,7 @@
                     const n = (d.match_options && d.match_options.partySize) || settings.partySize;
                     if (window.OnlineBattle.isHost() && (d.p1_draft || []).length === n && (d.p2_draft || []).length === n && !window.__hostOnlineBattleStarted) {
                         window.__hostOnlineBattleStarted = true;
-                        await startBattle();
+                        void startBattle().catch(error => console.error('[OnlinePvP] start battle', error));
                     }
                 }
                 if ((d.phase === 'battle' || d.phase === 'done') && d.battle_start_blob && ctx.role === 2 && !window.__guestBattleStartApplied) {
@@ -22875,6 +23024,9 @@
 
         function prepareBattleSprites() {
             const screen = setBattlePreparing(true);
+            const retryOnlineStart = document.getElementById('battle-retry-online-start');
+            retryOnlineStart.classList.add('hidden');
+            retryOnlineStart.onclick = null;
             setBattleTurnState('Preparing battle…');
             document.getElementById('terrain-overlay').className = 'terrain-overlay';
             const weather = document.getElementById('weather-overlay');
@@ -23172,7 +23324,9 @@
                 window.StoryMode?.renderBossStatusIndicator?.(state);
             }
             state.turnNumber = Math.max(0, view.turn - (view.phase === 'ended' ? 0 : 1));
-            state.revealedFoe?.add(state.fActive._nativeAppearance || state.fActive.name);
+            if (state.fActive._nativeOnField && !state.fActive._nativeAppearance) {
+                state.revealedFoe?.add(state.fActive.name);
+            }
             if (state.mode === 'story') window._battleActiveStoryIdxSet?.add(state.playerParty.indexOf(state.pActive));
             const events = [];
             for (const event of view.events || []) {
@@ -23936,7 +24090,8 @@
             if (!usesNativeBattle) {
                 try { applySwitchInAbilities(state.pActive, state.fActive); applySwitchInAbilities(state.fActive, state.pActive); } catch (e) { console.warn('[startBattle] applySwitchInAbilities:', e); }
             }
-            state.isLocked = false;
+            const publishingOnlineOpening = owner.mode === 'pvp' && window.OnlineBattle?.isHost();
+            if (!publishingOnlineOpening) state.isLocked = false;
             try { updateUI(); } catch (e) { console.warn('[startBattle] updateUI (post-anim) threw:', e); }
             if (state.resumedStoryTurn) {
                 const view = nativeBattle.view();
@@ -23947,22 +24102,40 @@
                 window.showToast?.(`Battle resumed · Turn ${state.turnNumber + 1}`, 1800);
             }
 
-            // Always show the command menu — this is the only thing standing between the
-            // user and a usable battle screen.
-            try { document.getElementById('move-menu').classList.add('hidden'); } catch (e) {}
-            try { document.getElementById('command-menu').classList.remove('hidden'); } catch (e) {}
-            try { if (window.syncBattlePhaseClass) window.syncBattlePhaseClass(); } catch (e) {}
-            try { syncBattleActiveHighlight(); } catch (e) {}
-            if (usesNativeBattle) refreshNativeBattleUi();
-            // Focus continuity at battle START (C2): the turn loop delivers focus to the
-            // command menu on every subsequent turn, but the very first reveal after the
-            // intro left focus on <body>, so a keyboard player pressed Enter into nothing.
-            try { requestAnimationFrame(() => { try { window._battleFocusCommandMenu && window._battleFocusCommandMenu(); } catch (e) {} }); } catch (e) {}
-            if (typeof window.applyBattleLogDockClass === 'function') window.applyBattleLogDockClass();
-            if (typeof window.updateOnlineBattleScoreOverlay === 'function') window.updateOnlineBattleScoreOverlay();
-            if (typeof window.OnlineBattle !== 'undefined' && window.OnlineBattle.isHost && window.OnlineBattle.isHost()) {
-                try { await window.OnlineBattle.afterHostStartBattle(state); } catch (e) { console.warn('[OnlinePvP] afterHostStartBattle', e); }
+            const activateBattleCommands = () => {
+                state.isLocked = false;
+                try { document.getElementById('move-menu').classList.add('hidden'); } catch (e) {}
+                try { document.getElementById('command-menu').classList.remove('hidden'); } catch (e) {}
+                try { if (window.syncBattlePhaseClass) window.syncBattlePhaseClass(); } catch (e) {}
+                try { syncBattleActiveHighlight(); } catch (e) {}
+                if (usesNativeBattle) refreshNativeBattleUi();
+                requestAnimationFrame(() => { try { window._battleFocusCommandMenu?.(); } catch (e) {} });
+                if (typeof window.applyBattleLogDockClass === 'function') window.applyBattleLogDockClass();
+                if (typeof window.updateOnlineBattleScoreOverlay === 'function') window.updateOnlineBattleScoreOverlay();
+            };
+            if (publishingOnlineOpening) {
+                const retry = document.getElementById('battle-retry-online-start');
+                const syncOpening = async () => {
+                    retry.classList.add('hidden');
+                    retry.onclick = null;
+                    document.getElementById('command-menu').classList.add('hidden');
+                    setBattleTurnState('Sharing the starting board…');
+                    const published = await window.OnlineBattle.afterHostStartBattle(owner);
+                    if (state !== owner || entry !== battleSpriteEntry || owner.isOver || window.OnlineBattle.getDeparture()) return;
+                    if (published) {
+                        setBattleTurnState('');
+                        activateBattleCommands();
+                        return;
+                    }
+                    setBattleTurnState('Could not start the online battle. Retry or use Settings to leave.');
+                    retry.classList.remove('hidden');
+                    retry.onclick = syncOpening;
+                    retry.focus();
+                };
+                await syncOpening();
+                return;
             }
+            activateBattleCommands();
         }
 
         /** Skip draft/save: instant 1v1 for testing Outrage vs Protect (open battle.html?locktest=1). */
@@ -24402,8 +24575,7 @@
         }
 
         function isOpposingBattleSummary(isP1) {
-            if (state.mode === 'pvp' && !window.OnlineBattle?.isActive?.() && state.currentPlayer === 2 &&
-                !document.getElementById('modal-party').classList.contains('hidden')) return isP1;
+            if (state.mode === 'pvp' && !window.OnlineBattle?.isActive?.() && state.currentPlayer === 2) return isP1;
             return isP1 === isGuestPerspective();
         }
 
@@ -24612,7 +24784,7 @@
                 runCommand.title = `${runLabel} (keyboard: R)`;
                 runCommand.setAttribute('aria-label', `${runLabel} (shortcut: R)`);
             }
-            if (state.mode === 'pvp' && window.OnlineBattle?.isActive?.() && state.pActive &&
+            if (state.mode === 'pvp' && state.pActive &&
                 state.pActive._nativeOnField !== false && !state.pActive._nativeAppearance) {
                 (state.revealedHost ||= new Set()).add(state.pActive.name);
             }
@@ -25145,7 +25317,10 @@
                 return;
             }
             const online = !!window.OnlineBattle?.isActive?.();
-            delete document.getElementById('modal-end-screen').dataset.onlineClosed;
+            const result = document.getElementById('modal-end-screen');
+            delete result.dataset.onlineClosed;
+            if (online) result.dataset.noEscape = 'true';
+            else delete result.dataset.noEscape;
             const gauntletDraw = state.mode === 'gauntlet' && state.gauntletPendingDraw === true;
             const localPlayers = state.mode === 'pvp' && !online;
             const localWinner = localPlayers && !String(title).includes('DRAW') && title !== 'FORFEIT' && typeof storyPlayerWon === 'boolean';
@@ -25193,14 +25368,14 @@
                 window.updateOnlineEndScreenScore();
             }
             endDescription.hidden = !endDescription.textContent;
-            document.getElementById('modal-end-screen').classList.remove('hidden');
+            window.openModal('modal-end-screen');
             if (gauntletDraw) drawContinue.focus({ preventScroll: true });
         }
         // Reuse each mode's standard setup and keep its current options.
         window.playAgainFromEndScreen = function () {
             const modal = document.getElementById('modal-end-screen');
             if (modal.classList.contains('hidden') || window.OnlineBattle?.isActive?.()) return;
-            modal.classList.add('hidden');
+            window.closeModal('modal-end-screen', { restoreFocus: false });
             try { return state.mode === 'pvp' ? window.initDraft('pvp') : window.startQuickBattle(); }
             catch (error) { return window.returnToHome(); }
         };
@@ -25701,7 +25876,7 @@
                 ${x2.length ? `<div class="sum-matchup-row"><span class="sum-matchup-label" style="color:#ff9800;">2× Weak</span><div class="sum-matchup-types">${typeList(x2)}</div></div>` : ''}
                 ${x05.length ? `<div class="sum-matchup-row"><span class="sum-matchup-label" style="color:#8bc34a;">½ Resist</span><div class="sum-matchup-types">${typeList(x05)}</div></div>` : ''}
                 ${x025.length ? `<div class="sum-matchup-row"><span class="sum-matchup-label" style="color:var(--hp-green);">¼ Resist</span><div class="sum-matchup-types">${typeList(x025)}</div></div>` : ''}
-                ${x0.length ? `<div class="sum-matchup-row"><span class="sum-matchup-label" style="color:#607d8b;">Immune</span><div class="sum-matchup-types">${typeList(x0)}</div></div>` : ''}
+                ${x0.length ? `<div class="sum-matchup-row"><span class="sum-matchup-label" style="color:var(--summary-immunity-text);">Immune</span><div class="sum-matchup-types">${typeList(x0)}</div></div>` : ''}
                 ${(!x4.length && !x2.length && !x05.length && !x025.length && !x0.length) ? '<div style="color:var(--text-muted);font-size:11px;padding:4px 0;">Balanced — no notable weaknesses or resistances.</div>' : ''}
             </div>`;
         }
@@ -26279,7 +26454,7 @@
                         <div class="sum-cov-move-name">${getTypeHTML(m.type, null)} <span>${m.name}</span> <span style="color:var(--text-muted);font-size:10px;">${m.pow} BP</span></div>
                         ${se.length ? `<div class="sum-cov-row"><span class="sum-cov-label" style="color:var(--hp-green);">Super Eff.</span><div style="display:flex;flex-wrap:wrap;gap:2px;">${typeList(se)}</div></div>` : ''}
                         ${res.length ? `<div class="sum-cov-row"><span class="sum-cov-label" style="color:#ff9800;">Resisted</span><div style="display:flex;flex-wrap:wrap;gap:2px;">${typeList(res)}</div></div>` : ''}
-                        ${immune.length ? `<div class="sum-cov-row"><span class="sum-cov-label" style="color:#607d8b;">No Effect</span><div style="display:flex;flex-wrap:wrap;gap:2px;">${typeList(immune)}</div></div>` : ''}
+                        ${immune.length ? `<div class="sum-cov-row"><span class="sum-cov-label" style="color:var(--summary-immunity-text);">No Effect</span><div style="display:flex;flex-wrap:wrap;gap:2px;">${typeList(immune)}</div></div>` : ''}
                     </div>`;
                 }).join('');
 
@@ -37832,8 +38007,8 @@
             order.open = false;
             order.hidden = state.playerParty.length < 2;
             document.getElementById('gauntlet-swap-status').textContent = '';
-            document.getElementById('modal-gauntlet-swap').classList.remove('hidden');
             renderReorderParty(); renderSwapGrid();
+            window.openModal('modal-gauntlet-swap');
             document.getElementById('gauntlet-swap-title').focus({ preventScroll: true });
         }
         function renderSwapGrid() {
@@ -37887,13 +38062,24 @@
             state.playerParty[slotIdx] = newMon;
             state.pActive = state.playerParty[0];
             logMsg(`You swapped ${oldName} for the foe's ${newMon.name}${newMon.isShiny ? ' ✨' : ''}!`, 'heal');
-            modal.classList.add('hidden'); return nextGauntletRound();
+            window.closeModal('modal-gauntlet-swap', { restoreFocus: false });
+            return nextGauntletRound();
         }
         window.skipSwap = function() {
             const modal = document.getElementById('modal-gauntlet-swap');
             if (state.mode !== 'gauntlet' || modal.classList.contains('hidden')) return;
-            modal.classList.add('hidden');
+            window.closeModal('modal-gauntlet-swap', { restoreFocus: false });
             return nextGauntletRound();
+        };
+        window.endGauntletAfterWin = async function() {
+            const modal = document.getElementById('modal-gauntlet-swap');
+            const owner = state;
+            if (owner.mode !== 'gauntlet' || modal.classList.contains('hidden')) return;
+            const end = await window.showGameConfirm('End this Gauntlet run? Your cleared-round score will be final.');
+            if (!end || state !== owner || modal.classList.contains('hidden')) return;
+            window.closeModal('modal-gauntlet-swap', { restoreFocus: false });
+            const score = ++owner.score;
+            showEndScreen('GAUNTLET OVER!', `You cleared ${score} round${score === 1 ? '' : 's'}.`, false);
         };
         function showGauntletDraw() {
             state.isOver = true;
@@ -37905,7 +38091,7 @@
             const modal = document.getElementById('modal-end-screen');
             if (state.mode !== 'gauntlet' || !state.isOver || !state.gauntletPendingDraw || modal.classList.contains('hidden')) return;
             state.gauntletPendingDraw = false;
-            modal.classList.add('hidden');
+            window.closeModal('modal-end-screen', { restoreFocus: false });
             return nextGauntletRound(true);
         };
         async function nextGauntletRound(draw = false) {
@@ -48677,8 +48863,8 @@
                     const rank = _storyAchievementSetProgress(meta, id, value);
                     if (rank) awards.push([STORY_ACHIEVEMENTS_BY_ID[id], rank]);
                 }
-                awards.push(..._storyDexAchievementAwards(meta));
             }
+            if (receipt || acquisition === 'hatch') awards.push(..._storyDexAchievementAwards(meta));
             if (!writeStoryMeta(meta)) return false;
             for (const [def, rank] of awards) _storyAchievementToast(def, rank);
             if (isWildCatch && !receipt) {
@@ -48689,7 +48875,7 @@
                     _storyAchievementBumpCount('shinies', 1);
                 }
             }
-            if (!receipt) _storyRecomputeCollectionAchievements();
+            if (!receipt && acquisition !== 'hatch') _storyRecomputeCollectionAchievements();
             return true;
         }
 
@@ -49537,7 +49723,7 @@
         let _unsavedStoryDefeat = null;
 
         function save(options = {}) {
-            if (window.__storyExternalSave) {
+            if (window.__storyExternalSave && options.reviewedSave === undefined) {
                 window.__storySaveError='Another game tab changed this save. Back up this session, then reload to load the other tab’s progress.';
                 if (window.GameUpgrades) window.GameUpgrades.saveResult(false);
                 return false;
@@ -49545,7 +49731,16 @@
             if (window.__storyRestoreReady) return false; // The restored run must load before any new writes.
             const savedAt = Date.now();
             try {
+                if (GameStorage.hasPendingRestore()) {
+                    window.__storySaveError = GameStorage.storyProblem('recovering');
+                    if (!options.inlineError) window.GameUpgrades?.saveResult(false);
+                    return false;
+                }
                 const previous = localStorage.getItem(SAVE_KEY);
+                if (options.reviewedSave !== undefined && previous !== options.reviewedSave) {
+                    window.__storySaveError = 'The save changed in another tab. Review it again before starting a new adventure.';
+                    return false;
+                }
                 if (previous !== lastKnownStoryBytes && GameStorage.inspectStory(previous).status === 'newer') {
                     window.__storySaveError = GameStorage.storyProblem('newer');
                     window.GameUpgrades?.saveResult(false);
@@ -49570,6 +49765,7 @@
                 const saved = JSON.stringify({ ...sm, _lastSave: savedAt, _titleLocation });
                 localStorage.setItem(SAVE_KEY, saved);
                 lastKnownStoryBytes = saved;
+                if (options.reviewedSave !== undefined) window.__storyExternalSave = false;
                 sm._lastSave = savedAt;
                 window.__storySaveError = null;
                 if (window.GameUpgrades) window.GameUpgrades.saveResult(true);
@@ -49577,7 +49773,9 @@
                 return true;
             } catch(e) {
                 console.warn('[Story] Save failed', e);
-                window.__storySaveError = 'Progress could not be saved. Back up your current progress or retry.';
+                window.__storySaveError = options.reviewedSave !== undefined
+                    ? 'Could not save the new adventure. Check your browser storage and try again.'
+                    : 'Progress could not be saved. Back up your current progress or retry.';
                 if (!options.inlineError && window.GameUpgrades) window.GameUpgrades.saveResult(false);
                 return false;
             }
@@ -49662,6 +49860,9 @@
                 }
                 sm.adventureRunId = typeof d.adventureRunId === 'string' ? d.adventureRunId : null;
                 sm.catchRecovery = d.catchRecovery || null;
+                sm.pendingHatchDex = Array.isArray(d.pendingHatchDex) ? d.pendingHatchDex.filter(
+                    entry => typeof entry?.shiny === 'boolean' && Object.hasOwn(baseStats, entry.name)
+                ) : [];
                 sm.pendingBattleResult = d.pendingBattleResult || null;
                 sm.postgameBattleCredits = {
                     mystery: d.postgameBattleCredits?.mystery,
@@ -49689,12 +49890,13 @@
                 if (!sm.artifactsDisabled) sm.artifactsDisabled = [];
                 sm.currentEnemyLock = d.currentEnemyLock ?? null;
                 if (!('storyCityVisit' in sm)) sm.storyCityVisit = null;
-                if (!sm.citiesArrived || typeof sm.citiesArrived !== 'object') sm.citiesArrived = {};
+                // Older saves may lack arrival history. A current save may
+                // already point at a town while its road discovery is still open.
+                if (!d.citiesArrived || typeof d.citiesArrived !== 'object' || Array.isArray(d.citiesArrived)) {
+                    sm.citiesArrived = {};
+                    try { _storyBackfillCitiesArrived(); } catch (e) { console.warn('[Story] arrival backfill', e); }
+                }
                 if (!sm.wanderByEventIdx || typeof sm.wanderByEventIdx !== 'object') sm.wanderByEventIdx = {};
-                // Back-fill arrival flags for cities the player has already passed through.
-                // Without this, every previously visited city would pop a fresh welcome
-                // overlay the next time the player returns to it on a migrated save.
-                try { _storyBackfillCitiesArrived(); } catch (e) { console.warn('[Story] arrival backfill', e); }
                 if (!sm.deptArtifactOffersByCity || typeof sm.deptArtifactOffersByCity !== 'object') sm.deptArtifactOffersByCity = {};
                 if (!sm.artifactShopOffersByCity || typeof sm.artifactShopOffersByCity !== 'object') sm.artifactShopOffersByCity = {};
                 if (!sm.artifactShopPurchasedByCity || typeof sm.artifactShopPurchasedByCity !== 'object') sm.artifactShopPurchasedByCity = {};
@@ -49973,6 +50175,18 @@
                 } catch (e) {
                     console.warn('[Story] currentEnemyLock validation threw — nulling lock', e);
                     sm.currentEnemyLock = null;
+                }
+                // An injected scene can save before the fight is locked. Its entry
+                // guard belongs to the interrupted visit so the scene can resume.
+                if (sm._activeBeatBattleKey && !_hasStoryEnemyLock() && !_currentStoryBattleCheckpoint()
+                    && !_hasPendingStoryDefeat() && !sm.pendingBattleResult) {
+                    const prior = sm._priorTrainerAssignment;
+                    if (prior && sm.trainerAssignments) {
+                        if (prior.prev != null) sm.trainerAssignments[prior.rowId] = prior.prev;
+                        else delete sm.trainerAssignments[prior.rowId];
+                    }
+                    delete sm._priorTrainerAssignment;
+                    delete sm._activeBeatBattleKey;
                 }
                 // A legacy final Rival retreat had no resume marker. The Champion
                 // victory snapshot and the last opponent identify that League visit.
@@ -53523,7 +53737,7 @@
             }
         }
         function openTrainerCreate() {
-            if (['newer', 'unavailable'].includes(GameStorage.readStory().status)) {
+            if (['newer', 'unavailable', 'recovering'].includes(GameStorage.readStory().status)) {
                 window.GameUpgrades?.openData();
                 return;
             }
@@ -53695,7 +53909,10 @@
             }
             // Save-overwrite guard — a fresh adventure replaces the only save
             // slot, so prompt explicitly if there's work to lose.
-            if (hasSave()) {
+            let reviewedSave;
+            try { reviewedSave = localStorage.getItem(SAVE_KEY); }
+            catch (_) { window.GameUpgrades?.openData(); return; }
+            if (reviewedSave !== null) {
                 let ok = false;
                 try {
                     if (typeof window.showGameConfirm === 'function') {
@@ -53706,15 +53923,15 @@
                 } catch (e) { ok = false; }
                 if (!ok) return;
             }
-            // Stash pending profile so startNewRun can read it without going
-            // back through the (now-removed) story-menu inputs.
-            sm._trainerProfilePending = {
+            const profile = {
                 name: v.value,
                 sprite: _tcState.sprite,
                 difficulty: _tcState.difficulty,
                 seed
             };
-            startNewRun();
+            if (!startNewRun({ profile, reviewedSave }) && warn) {
+                warn.textContent = window.__storySaveError || 'The new run could not be saved. Check your browser storage and try again.';
+            }
         }
 
         // ── COLLECTION SCREEN — Pokédex / Achievements / Hall of Fame ────
@@ -53762,14 +53979,15 @@
             const _body = document.getElementById('collection-body');
             if (_body) _body.setAttribute('aria-label', okTab + ' panel');
             document.getElementById('screen-collection').dataset.collectionView = okTab;
-            showScreen('screen-collection');
+            if (visible?.id !== 'screen-collection') showScreen('screen-collection');
             _renderCollectionBody();
         }
         // Roving-tabindex keyboard nav across the collection tablist (WAI-ARIA
         // Authoring Practices: Left/Right cycle, Home/End jump to the ends).
         const _COLLECTION_TAB_ORDER = ['pokedex', 'achievements', 'hof', 'rival', 'signatures', 'memorial'];
         function _collectionTabsKeydown(e) {
-            const key = e && e.key;
+            if (!e || e.altKey || e.ctrlKey || e.metaKey) return;
+            const key = e.key;
             if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End') return;
             const order = _COLLECTION_TAB_ORDER;
             const cur = Math.max(0, order.indexOf(_collectionTab));
@@ -54015,9 +54233,11 @@
             }
 
             if (!filtered.length) {
-                const message = query ? 'No entries match this search.' : _collectionDexCaughtOnly
-                    ? (shinyView ? 'No shiny Pokémon caught in this view yet.' : 'No Pokémon caught in this view yet.')
-                    : 'No Pokémon data available for this filter.';
+                const message = query
+                    ? 'No entries match this search.' + (searchNumber ? '' : ' Search by Pokédex number for Pokémon you haven’t seen.')
+                    : _collectionDexCaughtOnly
+                        ? (shinyView ? 'No shiny Pokémon caught in this view yet.' : 'No Pokémon caught in this view yet.')
+                        : 'No Pokémon data available for this filter.';
                 return header + '<p class="ach-empty">' + message + '</p>';
             }
             const cells = filtered.map(s => {
@@ -54353,15 +54573,14 @@
         }
 
         // ── START / CONTINUE ─────────────────────────────────────────────
-        function startNewRun() {
-            if (['newer', 'unavailable'].includes(GameStorage.readStory().status)) {
+        function startNewRun({ profile: _pending, reviewedSave } = {}) {
+            if (['newer', 'unavailable', 'recovering'].includes(GameStorage.readStory().status)) {
                 window.GameUpgrades?.openData();
-                return;
+                return false;
             }
             const enabledGens = getStoryEnabledGensFromUI();
             const minGen = Math.min(...enabledGens);
             const maxGen = Math.max(...enabledGens);
-            const _pending = sm && sm._trainerProfilePending ? sm._trainerProfilePending : null;
             // Difficulty comes from the trainer-create screen if it was just used;
             // otherwise fall back to any inline #story-difficulty control.
             const _diffEl = document.getElementById('story-difficulty');
@@ -54371,6 +54590,7 @@
             // 2000 base + bonus (see _storyStartingGoldBonus). Tier totals: VeryEasy 10K /
             // Easy 6K / Normal 4.5K / Hard 3K / Very Hard 2K (no bonus).
             const _startingGoldBonus = _storyStartingGoldBonus(_storyDiff);
+            const previousRun = sm;
             sm = {
                 active:true, eventIndex:0, badges:0, gold:2000 + _startingGoldBonus, casinoStats:{}, team:[],
                 starterMemory: null,
@@ -54468,8 +54688,13 @@
             sm._strngState = null;
             // Roll the hidden story tracks after the new run and its seed are live.
             sm.tracks = { main: 'classic_v2', villain: _pickTrack(VILLAIN_TRACKS), extra: _newExtraTrack() };
+            assignTrainers(enabledGens);
+            normalizeRivalStandingState();
+            if (!save({ reviewedSave, inlineError: true })) {
+                sm = previousRun;
+                return false;
+            }
             _storyBattleInventorySnapshot = null;
-            try { delete sm._trainerProfilePending; } catch (e) {}
             // Persist trainer profile cross-run so the next New Adventure
             // remembers the name and sprite.
             try { _storySaveTrainerProfile(sm.trainerProfile); } catch (e) {}
@@ -54478,11 +54703,9 @@
             if (typeof AudioSystem !== 'undefined' && typeof AudioSystem.onStoryNewJourney === 'function') {
                 try { AudioSystem.onStoryNewJourney(); } catch (e) {}
             }
-            assignTrainers(enabledGens);
-            normalizeRivalStandingState();
-            save();
             persistStoryMenuDefaultsFromRun();
             processNextEvent();
+            return true;
         }
 
         function continueRun() {
@@ -54505,6 +54728,7 @@
                 window.GameUpgrades?.openData();
                 return;
             }
+            _flushStoryHatchDex();
             _recordLoopChoice(sm.storyChoices?.['main.loop.remember'], sm.loopChoiceCommittedAt);
             resetProfessorPickSession();
             applyMechanicsToSettings();
@@ -54864,9 +55088,7 @@
                     'Oak said you’d be along. Take five Poké Balls for the road.',
                     'Your team gets a rest in town for free. I’d keep a Potion for the stretch between here and the next stop.'
                 ],
-                onContinue: function () {
-                    _storyGrantBundle({ pokeBall: 5 });
-                }
+                reward: { pokeBall: 5 }
             },
             firstDept: {
                 metaKey: 'tutorial-first-dept',
@@ -54875,9 +55097,7 @@
                     'I’ve set aside a Great Ball and a Revive for you. Better in your pocket than here after closing.',
                     'The featured shelf sells out for each town. The regular stock gets refilled.'
                 ],
-                onContinue: function () {
-                    _storyGrantBundle({ greatBall: 1, revive: 1 });
-                }
+                reward: { greatBall: 1, revive: 1 }
             },
             firstSafari: {
                 metaKey: 'tutorial-first-safari',
@@ -54897,8 +55117,8 @@
                     'We bet gold here. Put your fare home in a different pocket before you sit down.',
                     'Take a Lucky Chip. It covers 500 G on your first bet. Read the prize table before you put money down.'
                 ],
-                onContinue: function () {
-                    _storyGrantBundle({ casinoChip500: 1 });
+                reward: { casinoChip500: 1 },
+                onReward() {
                     _refreshCasinoGoldPill();
                     _casinoRefreshBetCaps();
                 }
@@ -54910,9 +55130,7 @@
                     'You can move partners between your party and the PC over there. And take a Full Restore. I keep an extra for the road.',
                     'If someone sends you downstairs, take your time before you agree to anything.'
                 ],
-                onContinue: function () {
-                    _storyGrantBundle({ fullRestore: 1 });
-                }
+                reward: { fullRestore: 1 }
             },
             firstBattleMentor: {
                 metaKey: 'tutorial-first-battle-mentor',
@@ -54929,9 +55147,7 @@
                     'Choose a partner and a move slot. Pick a move, then Teach. More badges open up stronger moves.',
                     'I’ll put a Heart Scale here for you. That pays for your first lesson.'
                 ],
-                onContinue: function () {
-                    _storyGrantBundle({ heartScale: 1 });
-                }
+                reward: { heartScale: 1 }
             },
             hiddenPowerMentor: {
                 metaKey: 'tutorial-hidden-power-mentor',
@@ -54941,9 +55157,17 @@
                     'That’s their Hidden Power. Ask the Move Tutor to read the type before you pay for the lesson.',
                     'Tell the Tutor I sent you if you want the type changed. They owe me one favor. You can save it.'
                 ],
-                onContinue: function () {
+                commitReward(key) {
+                    const previous = {
+                        hiddenPowerUnlocked: sm.hiddenPowerUnlocked,
+                        hiddenPowerChoosePending: sm.hiddenPowerChoosePending,
+                        hpChooseGranted: sm.hpChooseGranted,
+                    };
                     sm.hiddenPowerUnlocked = true;
                     _hpEnsureUnlockState(false);
+                    if (_storyRunSceneMark(key)) return true;
+                    Object.assign(sm, previous);
+                    return false;
                 }
             },
             firstRelic: {
@@ -54964,9 +55188,7 @@
                     'Come round where your partner can see you. A nature raises one stat by ten percent and lowers another. A neutral one leaves them alone.',
                     'Look at both numbers in the preview. If you find a change you like, I’ve got a Mint for you.'
                 ],
-                onContinue: function () {
-                    _storyGrantBundle({ mint: 1 });
-                }
+                reward: { mint: 1 }
             },
             firstBattleDojo: {
                 metaKey: 'tutorial-first-battle-dojo',
@@ -54975,9 +55197,7 @@
                     'Shoes by the mat. Pick a partner and we’ll look at a held item or a different ability.',
                     'Take this Emblem of Honor for one free item swap and this Ability Capsule for one free ability change. Hidden Abilities and heavier gear come later.'
                 ],
-                onContinue: function () {
-                    _storyGrantBundle({ emblemHonor: 1, abilityCapsule: 1 });
-                }
+                reward: { emblemHonor: 1, abilityCapsule: 1 }
             },
             firstEVTrainer: {
                 metaKey: 'tutorial-first-ev-trainer',
@@ -54986,9 +55206,7 @@
                     'Your partners earn EVs in battle. Pick a partner and move those points between stats, or try my recommendation.',
                     'Take an EV Voucher. It’ll cover a full training session once that opens up.'
                 ],
-                onContinue: function () {
-                    _storyGrantBundle({ vitamin: 1 });
-                }
+                reward: { vitamin: 1 }
             },
             firstFanClub: {
                 metaKey: 'tutorial-first-fan-club',
@@ -54997,7 +55215,7 @@
                     'Please sit. That’s my Rapidash in the picture. Three blue ribbons and a lifelong fear of the vacuum.',
                     'A vitamin adds three IV points to one stat, up to thirty-one. I’ll give you five of each kind. Any Fan Club can help you use them.'
                 ],
-                onContinue: _grantFanClubWelcome
+                commitReward: _grantFanClubWelcome
             },
             firstDaycare: {
                 metaKey: 'tutorial-first-daycare',
@@ -55037,8 +55255,8 @@
                     'Some Pokémon only evolve through a trade. Use a Cable Link in any city, then see the Evolution Tutor. They can use the signal for the evolution.',
                     'Half off one job. Reroll, Upgrade, or Rebuild. Keep the card away from the socket. It’s only made of paper.',
                 ],
-                onContinue: function () {
-                    _storyGrantBundle({ linkDiscount50: 1 });
+                reward: { linkDiscount50: 1 },
+                onReward() {
                     try { window.showGameAlert && window.showGameAlert('Received Bill\'s Discount Card — 50% off one Cable Link action!'); } catch (e) {}
                 }
             },
@@ -55050,8 +55268,8 @@
                     'Stones and Beyond has what you need for stone evolutions. If the form needs a trade, visit the Cable Link Station before you come back.',
                     'Give the shopkeeper this Stonewise Token. One item off the shelf, free. Tell them I sent you if they give you any trouble.',
                 ],
-                onContinue: function () {
-                    _storyGrantBundle({ stoneToken: 1 });
+                reward: { stoneToken: 1 },
+                onReward() {
                     try { window.showGameAlert && window.showGameAlert('Received Stonewise Token — redeem for 1 free item (stone or trade item) at Stones and Beyond!'); } catch (e) {}
                 }
             },
@@ -55061,7 +55279,7 @@
                 lines: [
                     'Everything on that shelf is the same price. Ask before you touch the Fire Stone. It holds the heat.',
                     'A Fire Stone for Vulpix or a Metal Coat for Onix. Bring the item to the Evolution Tutor. Granny will check it’s the right one.',
-                    'Got one of her tokens? Put it on the counter. The first item is free with the token. Otherwise, gold up front.',
+                    'Got a Stonewise Token? Put it on the counter. One token covers one item. Otherwise, gold up front.',
                 ],
             }
         };
@@ -55121,34 +55339,46 @@
                         <div class="story-dialog-box">${linesHtml}</div>
                     </div>
                 </div>
-                <button type="button" class="story-tutorial-continue">Continue →</button>
+                <div class="story-tutorial-footer">
+                    <span class="story-tutorial-scroll-hint" hidden>Scroll for more</span>
+                    <button type="button" class="story-tutorial-continue">Continue →</button>
+                </div>
             `;
             const reader = ov.querySelector('.story-tutorial-scene');
+            const hint = ov.querySelector('.story-tutorial-scroll-hint');
             const continueBtn = ov.querySelector('.story-tutorial-continue');
             const needsScroll = () => reader.scrollHeight > reader.clientHeight + 1;
-            const escListener = function (e) {
-                if (e.key === 'Enter' && !ov.contains(document.activeElement)) return;
-                if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); dismiss(); }
-                if (e.key === 'Tab') {
-                    e.preventDefault();
-                    const next = needsScroll() && document.activeElement !== reader ? reader : continueBtn;
-                    next.focus({ preventScroll: true });
-                }
+            const updateScrollHint = () => {
+                hint.hidden = !needsScroll();
+                hint.style.visibility = reader.scrollHeight > reader.scrollTop + reader.clientHeight + 1 ? '' : 'hidden';
             };
+            const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(updateScrollHint) : null;
             let dismissed = false;
             const dismiss = function () {
                 if (dismissed) return;
                 dismissed = true;
-                document.removeEventListener('keydown', escListener);
-                try { ov.remove(); } catch (e) {}
+                resize?.disconnect();
+                ov.remove();
+                releaseDialog();
                 try { onDone && onDone(); } catch (e) { console.error('[StoryTutorial] onDone threw:', e); }
             };
-            document.addEventListener('keydown', escListener);
+            reader.addEventListener('keydown', event => {
+                if (event.key !== 'Enter' || event.defaultPrevented) return;
+                event.preventDefault();
+                dismiss();
+            });
             continueBtn.onclick = function (e) { e.stopPropagation(); dismiss(); };
             ov.onclick = function (e) { if (e.target === ov) dismiss(); };
             document.body.appendChild(ov);
+            reader.addEventListener('scroll', updateScrollHint, { passive: true });
+            resize?.observe(reader);
+            resize?.observe(ov.querySelector('.story-tutorial-dialog-host'));
+            const releaseDialog = window._registerAppDialog(ov, dismiss);
             setTimeout(() => {
-                if (!dismissed) (needsScroll() ? reader : continueBtn).focus({ preventScroll: true });
+                if (!dismissed) {
+                    updateScrollHint();
+                    (needsScroll() ? reader : continueBtn).focus({ preventScroll: true });
+                }
             }, 0);
         }
 
@@ -55176,20 +55406,21 @@
                 if (openStoryTutorials.get(key) !== visit) return;
                 try {
                     if (sm === run && sm.runSeed === seed && !_storyRunSceneSeen(key)) {
-                        // Apply the reward before marking the tutorial finished.
-                        // Both changes reach the same story save. Leaving the
-                        // overlay open keeps the lesson eligible after reload.
+                        // The lesson and its reward reach the same save. On failure
+                        // the visit can be reopened to claim the reward again.
                         if (scene.commitReward) {
                             if (!scene.commitReward(key)) return;
+                        } else if (scene.reward) {
+                            if (!_commitStoryTutorialBundle(key, scene.reward)) return;
                         } else {
-                            if (typeof scene.onContinue === 'function') scene.onContinue();
-                            _storyRunSceneMark(key);
+                            if (!_storyRunSceneMark(key)) return;
                         }
                         const meta = readStoryMeta();
                         if (!meta.tutorialsSeen[key]) {
                             meta.tutorialsSeen[key] = true;
                             writeStoryMeta(meta);
                         }
+                        scene.onReward?.();
                     }
                 } catch (e) {
                     console.error('[StoryTutorial] completion failed:', e);
@@ -57969,7 +58200,10 @@
             renderCityActions(ev);
             _renderStoryWorldContext(cidx);
             syncStoryCityBackground(cidx);
+            const fromMenu = document.querySelector('#screen-menu:not(.hidden), #screen-story-menu:not(.hidden)');
             showScreen('screen-story-city');
+            // Start or Continue at the objective after the reused city scroller becomes visible.
+            if (fromMenu) document.getElementById('story-city-actions').scrollTop = 0;
             const place = window.WorldPresentation?.city(cidx);
             if (place) window.WorldPresentation.setAmbience(place);
             _renderAdventureChapter(document.getElementById('story-adventure-city'), cidx);
@@ -59476,7 +59710,7 @@
             return (indexed && STORY_TOWN_NAMES[Number(indexed[1])]) || rawName || 'Town';
         }
 
-        function openJourneyAtlas(onClose) {
+        function openJourneyAtlas({ host = document.body, onProceed } = {}) {
             if (!sm.active || document.querySelector('.world-atlas')) return;
             const city = cityIndexFromEventIndex(sm.eventIndex);
             const atCrucible = sm.atCrucible && !sm.crucibleBattleSource;
@@ -59517,13 +59751,12 @@
                 <ol aria-label="Journey stops">${nodes.join('')}</ol>
             </section>`;
             let release;
-            const close = (restore = true) => {
+            const close = (restoreFocus = true) => {
                 if (!overlay.isConnected) return;
                 overlay.remove();
-                release?.();
-                if (restore && typeof onClose === 'function') onClose();
+                release?.({ restoreFocus });
             };
-            document.body.append(overlay);
+            host.append(overlay);
             release = window._registerAppDialog(overlay, close);
             const back = overlay.querySelector('[data-atlas-close]');
             back.onclick = () => close();
@@ -59531,6 +59764,7 @@
             if (returnToRoad) returnToRoad.onclick = () => {
                 if (!sm.campReturnPoint || !routeAction.isConnected || routeAction.disabled) return;
                 close(false);
+                onProceed?.();
                 routeAction.click();
             };
             back.focus({ preventScroll: true });
@@ -59761,9 +59995,18 @@
             if (!b.bonus || typeof b.bonus !== 'object') b.bonus = { hp:0, atk:0, def:0, spa:0, spd:0, spe:0 };
             return b;
         }
+        function _flushStoryHatchDex() {
+            const pending = sm.pendingHatchDex;
+            if (!pending?.length || window.__storyExternalSave || window.__storyRestoreReady) return;
+            const remaining = pending.filter(({ name, shiny }) => !_storyMarkDexCaught(name, shiny, false, 'hatch'));
+            if (remaining.length === pending.length) return;
+            sm.pendingHatchDex = remaining;
+            save({ quiet: true, inlineError: true });
+        }
         // Party eggs hatch into the PC when the fighter cap is full. If both
         // destinations are full, leave the egg intact until space is available.
         async function _storyHatchEligibleEggs(onHatch) {
+            _flushStoryHatchDex();
             const run = sm;
             const eventIndex = sm.eventIndex;
             const curCity = cityIndexFromEventIndex(eventIndex | 0);
@@ -59792,6 +60035,7 @@
                     if (overflow && sm.pcBox.length >= PC_BOX_CAP) continue;
                     const egg = { ...slot };
                     const previousDex = sm.pokedex;
+                    const pendingHatchDex = sm.pendingHatchDex;
                     sm.pokedex = { ...previousDex,
                         seen: Array.isArray(previousDex?.seen) ? previousDex.seen.slice() : [],
                         caught: Array.isArray(previousDex?.caught) ? previousDex.caught.slice() : [],
@@ -59804,6 +60048,9 @@
                     slot.name = sp;
                     delete slot.isEgg; delete slot.eggSpecies; delete slot.eggLaidAt; delete slot.eggLaidAtCity;
                     _storyRememberCaughtThisRun(sp);
+                    // Commit the hatch and its collection record together. The
+                    // lifetime Pokédex is stored separately and can be retried.
+                    sm.pendingHatchDex = [...(pendingHatchDex || []), { name: sp, shiny: !!build._isShiny }];
                     if (!save()) {
                         Object.assign(slot, egg);
                         if (!Object.hasOwn(egg, 'build')) delete slot.build;
@@ -59812,10 +60059,11 @@
                             sm.team.splice(partyIndex, 0, slot);
                         }
                         sm.pokedex = previousDex;
+                        sm.pendingHatchDex = pendingHatchDex;
                         if (sm._strngState === hatchRng) sm._strngState = previousRng;
                         break;
                     }
-                    try { _storyMarkDexCaught(sp, build._isShiny, false, 'hatch'); } catch (e) {}
+                    _flushStoryHatchDex();
                     hatched.push(sp);
                     onHatch?.({ name: sp, shiny: !!build._isShiny, destination: partyIndex >= 0 && !overflow ? 'Party' : 'PC' });
                 } finally {
@@ -61316,6 +61564,7 @@
             const scroller = () => panel.closest('.story-party-modal-scroll') || document.getElementById('story-party-modal-scroll');
             let fromIdx = -1;   // index of the picked-up row
             let insAt = -1;     // current insertion gap, 0..n
+            let dragPointerId = null;
             let lastY = 0;      // last pointer Y (kept current so auto-scroll can re-target)
             let autoRAF = 0;    // edge auto-scroll rAF handle
             let autoVel = 0;    // px/frame; sign = direction
@@ -61366,7 +61615,7 @@
             // gesture keeps tracking even if the pointer leaves the handle or the list
             // repaints — more robust than setPointerCapture across touch + mouse.
             const onMove = (ev) => {
-                if (fromIdx < 0) return;
+                if (ev.pointerId !== dragPointerId || fromIdx < 0) return;
                 if (ev.cancelable) ev.preventDefault();
                 lastY = ev.clientY;
                 insAt = insertionAt(lastY);
@@ -61374,18 +61623,21 @@
                 updateAuto(lastY);
             };
             const onUp = (ev) => {
+                if (ev.pointerId !== dragPointerId) return;
                 document.removeEventListener('pointermove', onMove, true);
                 document.removeEventListener('pointerup', onUp, true);
                 document.removeEventListener('pointercancel', onUp, true);
                 stopAuto();
                 const from = fromIdx;
-                const ins = (insAt >= 0) ? insAt : insertionAt(ev.clientY);
+                const ins = insAt;
+                dragPointerId = null;
                 fromIdx = -1; insAt = -1;
                 clearMarks();
-                if (from < 0) return;
+                if (ev.type !== 'pointerup' || from < 0 || panel.closest('.hidden,[inert]')) return;
                 // partyReorder's `to` is the post-removal index, so shift the gap down
                 // by one when the row moves downward past its own slot.
-                const to = ins > from ? ins - 1 : ins;
+                const gap = ins >= 0 ? ins : insertionAt(ev.clientY);
+                const to = gap > from ? gap - 1 : gap;
                 if (to === from || to < 0) return;
                 if (!_reorderTeam(from, to)) return;
                 // Settle flash on the landed row (DOM is freshly repainted).
@@ -61393,11 +61645,13 @@
                 if (landed) { landed.classList.add('party-just-moved'); setTimeout(() => landed.classList.remove('party-just-moved'), 600); }
             };
             panel.addEventListener('pointerdown', (ev) => {
+                if (dragPointerId !== null || ev.button !== 0) return;
                 const handle = ev.target.closest('.party-drag-handle');
                 if (!handle) return;
                 const card = handle.closest('.party-row[data-party-idx]');
                 if (!card) return;
                 ev.preventDefault();
+                dragPointerId = ev.pointerId;
                 fromIdx = parseInt(card.getAttribute('data-party-idx'), 10);
                 insAt = -1; lastY = ev.clientY;
                 card.classList.add('party-dragging');
@@ -62594,7 +62848,21 @@
                 }
             } catch (e) {}
         }
-        function _storyGrantBundle(r) {
+        function _commitStoryTutorialBundle(key, reward) {
+            const previous = { balls: sm.balls, inventory: sm.inventory, gold: sm.gold, _strngState: sm._strngState };
+            _storyEnsureBalls();
+            _storyEnsureInventory();
+            sm.balls = { ...sm.balls };
+            sm.inventory = { ...sm.inventory };
+            _storyGrantBundle(reward, { refresh: false });
+            if (!(key ? _storyRunSceneMark(key) : save())) {
+                Object.assign(sm, previous);
+                return false;
+            }
+            _storyRefreshInventoryScreens();
+            return true;
+        }
+        function _storyGrantBundle(r, { refresh = true } = {}) {
             if (!r) return [];
             _storyEnsureBalls();
             _storyEnsureInventory();
@@ -62623,7 +62891,7 @@
             if (r.revive)     sm.inventory.revive   = (sm.inventory.revive   | 0) + r.revive;
             if (r.fullRestore) sm.inventory.fullRestore = (sm.inventory.fullRestore | 0) + r.fullRestore;
             if (r.gold)       sm.gold = (sm.gold | 0) + r.gold;
-            try { _storyRefreshInventoryScreens(); } catch (e) {}
+            if (refresh) _storyRefreshInventoryScreens();
             return _rolled;
         }
         function _storyApplyVictoryReward(eventName) {
@@ -66102,30 +66370,48 @@
         // the caller). A flow-sensitive helper — kept deliberately minimal.
         function _storyResolveBeatBySkip(beatKey, ev, _onDone) {
             const _done = (typeof _onDone === 'function') ? _onDone : function () { processNextEvent(); };
+            const run = sm;
             try {
-                const row = sm.eventIndex | 0;
+                const row = run.eventIndex | 0;
+                const before = {
+                    eventIndex: run.eventIndex,
+                    flags: run.flags,
+                    trainerAssignments: run.trainerAssignments,
+                    storyEventsFired: run.storyEventsFired,
+                    storyEventHostRows: run.storyEventHostRows,
+                    _priorTrainerAssignment: run._priorTrainerAssignment,
+                    _activeBeatBattleKey: run._activeBeatBattleKey,
+                };
                 // Consume the skip flag so it can't replay or leak to another row.
-                try { if (sm.flags) delete sm.flags['mgSkipBattle:' + row]; } catch (e) {}
+                run.flags = { ...run.flags };
+                delete run.flags['mgSkipBattle:' + row];
                 // Undo any canon-trainer swap stamped on the way in — there was no fight.
-                try {
-                    if (sm._priorTrainerAssignment) {
-                        const r = sm._priorTrainerAssignment;
-                        if (sm.trainerAssignments) {
-                            if (r.prev != null) sm.trainerAssignments[r.rowId] = r.prev;
-                            else delete sm.trainerAssignments[r.rowId];
-                        }
-                        delete sm._priorTrainerAssignment;
+                const prior = run._priorTrainerAssignment;
+                if (prior) {
+                    if (run.trainerAssignments) {
+                        run.trainerAssignments = { ...run.trainerAssignments };
+                        if (prior.prev != null) run.trainerAssignments[prior.rowId] = prior.prev;
+                        else delete run.trainerAssignments[prior.rowId];
                     }
-                } catch (e) {}
+                    delete run._priorTrainerAssignment;
+                }
                 // Mark the beat fired (mirrors the onBattleEnd victory hook) so the
                 // arc doesn't re-offer this battle, and clear the in-flight key.
                 if (beatKey) {
-                    try { delete sm._activeBeatBattleKey; } catch (e) {}
+                    run.storyEventsFired = { ...run.storyEventsFired };
+                    run.storyEventHostRows = { ...run.storyEventHostRows };
+                    delete run._activeBeatBattleKey;
                     _markStoryBeatFired(beatKey);
                 }
                 // Advance the timeline exactly as the win tail does (clamped).
-                sm.eventIndex = Math.min(STORY_EVENTS_RAW.length - 1, (sm.eventIndex | 0) + 1);
-                try { save(); } catch (e) { console.warn('[Story] skip-beat save', e); }
+                run.eventIndex = Math.min(STORY_EVENTS_RAW.length - 1, row + 1);
+                if (!save({ inlineError: true })) {
+                    Object.assign(run, before);
+                    _showStoryBattleSaveRetry(() => {
+                        if (sm === run && run.eventIndex === row) _storyResolveBeatBySkip(beatKey, ev, _onDone);
+                    }, 'Story progress needs saving', 'Your choice was recorded. Retry saving before continuing down the road.');
+                    return;
+                }
                 // Hide battle/menu surfaces, then play the beat's aftermath (if any)
                 // and continue the run — no victory overlay, no combat loot.
                 try { _hideGameViews(); } catch (e) {}
@@ -66674,6 +66960,7 @@
                     const overlay = document.createElement('div');
                     overlay.className = 'story-vs-intro';
                     overlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.92);z-index:var(--sn-z-spotlight);display:flex;flex-direction:column;align-items:center;gap:14px;box-sizing:border-box;';
+                    const percent = Math.round(BANTER_MOD * 100);
                     const opener = _banterOpenerForRow(arrIdx, eventType);
                     const persona = (sm && sm.banterPersona) || { id: 'wildcard', tier: 0 };
                     const PERSONA_LABEL = { flirty: '💘 The Heartbreaker', positive: '🤝 The Ray of Sunshine', negative: '💢 The Menace', stoic: '🗿 The Quiet One' };
@@ -66688,13 +66975,13 @@
                             <div class="story-dialog-nameplate">${roleLabel}</div>
                             <div class="story-dialog-box"><p class="story-dialog-text" data-vs2-line="1">"${_esc(opener)}"</p></div>
                         </div>
-                        <div class="vs2-pick-row" data-vs2-picks="1">
+                        <p id="story-vs-reply-effects" class="vs2-choice-help" data-vs2-stakes>A reply can raise or lower your damage by ${percent}% this battle and shape your reputation. Silence leaves damage unchanged.</p>
+                        <div class="vs2-pick-row" data-vs2-picks="1" role="group" aria-label="Replies" aria-describedby="story-vs-reply-effects">
                             <button type="button" class="vs2-pick-btn" data-vs2-pick="flirty"><span class="vs2-pick-ico">💘</span><span class="vs2-pick-label">Flirt</span></button>
                             <button type="button" class="vs2-pick-btn" data-vs2-pick="positive"><span class="vs2-pick-ico">🤝</span><span class="vs2-pick-label">Encourage</span></button>
                             <button type="button" class="vs2-pick-btn" data-vs2-pick="negative"><span class="vs2-pick-ico">💢</span><span class="vs2-pick-label">Trash-talk</span></button>
                             <button type="button" class="vs2-pick-btn" data-vs2-pick="stoic"><span class="vs2-pick-ico">🗿</span><span class="vs2-pick-label">Battle without replying</span></button>
                         </div>
-                        <div style="font-size:10px;color:var(--text-muted);">Your reply affects how trainers see you. Silence leaves this battle’s damage unchanged.</div>
                         <p data-vs2-error role="alert" hidden></p>`;
                     _openVsDialog(overlay, profile, motion, tier, announcement);
                     const armAt = Date.now() + choiceArm;
@@ -66720,24 +67007,25 @@
                                 _startBattleFrom(overlay);
                                 return;
                             }
+                            overlay.querySelector('[data-vs2-stakes]').hidden = true;
                             let reaction = '…';
                             try { reaction = _banterReactionLine(arrIdx, foeVibe, pick); } catch (e) {}
                             const line = overlay.querySelector('[data-vs2-line="1"]');
                             if (line) line.textContent = `"${reaction}"`;
                             const BADGE = {
-                                buff:    '⚡ Your team deals 5% more damage this battle.',
-                                debuff:  '💢 Your team deals 5% less damage this battle.',
+                                buff:    `⚡ Your team deals ${percent}% more damage this battle.`,
+                                debuff:  `💢 Your team deals ${percent}% less damage this battle.`,
                                 neutral: 'No battle effect.',
                             };
                             const picks = overlay.querySelector('[data-vs2-picks="1"]');
                             if (picks) picks.outerHTML = `
-                                <div class="vs2-outcome-badge ${outcome}">${BADGE[outcome]}</div>
+                                <div id="story-vs-reply-outcome" class="vs2-outcome-badge ${outcome}">${BADGE[outcome]}</div>
                                 <button type="button" class="vs2-battle-btn" data-vs2-battle="1">⚔ Battle!</button>`;
                             const armAt2 = Date.now() + choiceArm;
                             const bb = overlay.querySelector('button[data-vs2-battle="1"]');
                             if (bb) {
                                 bb.onclick = () => { if (Date.now() < armAt2) return; _startBattleFrom(overlay); };
-                                bb.setAttribute('aria-describedby', 'story-vs-description');
+                                bb.setAttribute('aria-describedby', 'story-vs-reply-outcome story-vs-description');
                                 bb.focus();
                             }
                         };
@@ -67511,8 +67799,27 @@
         }
         function retreatToLastPokemonCenter() {
             if (!sm.active) return;
+            const before = {
+                team: sm.team.map(slot => slot && { ...slot }),
+                gold: sm.gold,
+                eventIndex: sm.eventIndex,
+                storyRetreatBattleRowId: sm.storyRetreatBattleRowId,
+                currentEnemyLock: sm.currentEnemyLock,
+                storyBattleCheckpoint: sm.storyBattleCheckpoint,
+                inventory: sm.inventory,
+                storyRetryInventorySnapshot: sm.storyRetryInventorySnapshot,
+            };
+            const battleInventory = _storyBattleInventorySnapshot;
             _storyApplyRetreatToCity();
-            try { save(); } catch (e) { console.warn('[Story] retreat save', e); }
+            if (!save({ inlineError: true })) {
+                Object.assign(sm, before);
+                _storyBattleInventorySnapshot = battleInventory;
+                const detail = window.__storyRestoreReady ? 'Reload to start playing the restored save.'
+                    : window.__storyExternalSave ? window.__storySaveError
+                        : 'Check your browser storage, then choose Return to last city again.';
+                window.showGameAlert(`Could not save the return to town. ${detail}`);
+                return;
+            }
             _hideGameViews();
             enterCity();
         }
@@ -68407,6 +68714,17 @@
 
         // One roster card (party slot or PC slot), styled to match the summary modal.
         // where: 'party' (Deposit) | 'pc' (Withdraw + Release). ctx carries the gate flags.
+        function _pcReleaseBlockReason(slot) {
+            if (slot.favorite) return 'This partner is protected. Unprotect it in the Notebook before releasing it.';
+            if (slot.unsellable) return 'This partner is protected by the story.';
+            return '';
+        }
+        function _pcReleaseAction(slot, idEsc) {
+            const reason = _pcReleaseBlockReason(slot);
+            if (reason) return `<span class="pc-card-sub">${_esc(reason)}</span>`;
+            const name = _esc(slot.isEgg ? 'this Egg' : slot.name);
+            return `<button type="button" class="pc-card-btn pc-card-btn--release" onclick="event.stopPropagation();window.StoryMode.pcRelease('${idEsc}')" title="Release ${name}">Release</button>`;
+        }
         function _pcCardHtml(slot, where, ctx) {
             if (!slot) return '';
             const id = slot.id || '';
@@ -68428,7 +68746,7 @@
                 const actions = where === 'party'
                     ? `<button type="button" class="pc-card-btn pc-card-btn--deposit" onclick="event.stopPropagation();window.StoryMode.pcDeposit('${idEsc}')" ${can ? '' : 'disabled'} title="${_esc(reason)}">Deposit</button>`
                     : `<button type="button" class="pc-card-btn pc-card-btn--withdraw" onclick="event.stopPropagation();window.StoryMode.pcWithdraw('${idEsc}')" ${can ? '' : 'disabled'} title="${_esc(reason)}">Withdraw</button>`
-                      + `<button type="button" class="pc-card-btn pc-card-btn--release" onclick="event.stopPropagation();window.StoryMode.pcRelease('${idEsc}')" title="Release this egg">Release</button>`;
+                      + _pcReleaseAction(slot, idEsc);
                 return `<div class="pc-card pc-card--egg" data-pc-row="${where}" data-pc-id="${idEsc}">
                     ${_dragHandle}
                     <div class="pc-card-hit" role="button" tabindex="0" data-pc-open="1" aria-label="Mystery Egg" title="It's an egg">
@@ -68468,7 +68786,7 @@
                 const reason = _pcWithdrawBlockReason(slot);
                 const can = !reason;
                 actions = `<button type="button" class="pc-card-btn pc-card-btn--withdraw" onclick="event.stopPropagation();window.StoryMode.pcWithdraw('${idEsc}')" ${can ? '' : 'disabled'} title="${_esc(reason)}">Withdraw</button>`
-                        + `<button type="button" class="pc-card-btn pc-card-btn--release" onclick="event.stopPropagation();window.StoryMode.pcRelease('${idEsc}')" title="Release ${_esc(slot.name)}">Release</button>`;
+                        + _pcReleaseAction(slot, idEsc);
             }
             return `<div class="pc-card tier-${g}${sh ? ' is-shiny' : ''}${where === 'sell' ? ' pc-card--sell' : ''}" data-pc-row="${rowAttr}" data-pc-id="${idEsc}">
                 ${_dragHandle}
@@ -68720,6 +69038,7 @@
             if (!body || body._pcDragBound) return;
             body._pcDragBound = true;
             let dragId = null, dragZone = null, dragName = '', dragFromIdx = -1;
+            let dragPointerId = null;
             let ghost = null, ins = -1, insZone = null, lastX = 0, lastY = 0;
             let autoRAF = 0, autoVel = 0;
             const verticalCards = window.matchMedia?.('(max-width: 640px)');
@@ -68794,7 +69113,7 @@
                 paint(z, ins, zname === dragZone);
             }
             function onMove(ev) {
-                if (!dragId) return;
+                if (ev.pointerId !== dragPointerId || !dragId) return;
                 if (ev.cancelable) ev.preventDefault();
                 lastX = ev.clientX; lastY = ev.clientY;
                 onMoveCore(lastX, lastY);
@@ -68810,12 +69129,14 @@
                 body.querySelectorAll('.pc-card.pc-dragging').forEach(c => c.classList.remove('pc-dragging'));
                 clearMarks();
             }
-            function onUp() {
+            function onUp(ev) {
+                if (ev.pointerId !== dragPointerId) return;
                 const id = dragId, fromZone = dragZone, nm = dragName;
                 const destZone = insZone, at = ins;
                 cleanup();
+                dragPointerId = null;
                 dragId = null; dragZone = null; insZone = null; ins = -1; dragFromIdx = -1;
-                if (!id || !destZone) return;
+                if (ev.type !== 'pointerup' || !id || !destZone || body.closest('.hidden,[inert]')) return;
                 let landedZone = null, msg = '';
                 if (destZone === fromZone) {
                     if (fromZone === 'pc' && !_pcManualBoxOrder()) {
@@ -68848,11 +69169,13 @@
                 });
             }
             body.addEventListener('pointerdown', (ev) => {
+                if (dragPointerId !== null || ev.button !== 0) return;
                 const handle = ev.target.closest('.pc-drag-handle');
                 if (!handle) return;
                 const card = handle.closest('.pc-card[data-pc-id]');
                 if (!card) return;
                 ev.preventDefault();
+                dragPointerId = ev.pointerId;
                 dragId = handle.getAttribute('data-pc-drag-id') || card.getAttribute('data-pc-id');
                 dragZone = handle.getAttribute('data-pc-dragzone');
                 dragName = handle.getAttribute('data-pc-name') || '';
@@ -69096,7 +69419,7 @@
             return true;
         }
         function safariLeaveEarly() {
-            if (_catchThrowInFlight || _currentCatchReceipt()) return;
+            if (_catchState?.confirmingDeparture || _catchThrowInFlight || _currentCatchReceipt()) return;
             // Always allow exit. _safariSession may be null in rare edge
             // cases (mid-encounter reload, stale handler from a previous
             // session) — falling through to enterCity() is the safe recovery
@@ -69992,7 +70315,8 @@
             _pcEnsureBoxArray();
             const found = _pcFindSlotById(monId);
             if (!found || found.where !== 'pc') return;
-            if (found.slot && found.slot.favorite) { window.showGameAlert('This partner is protected. Unprotect it in the Notebook before releasing it.'); return; }
+            const reason = _pcReleaseBlockReason(found.slot);
+            if (reason) { window.showGameAlert(reason); return; }
             const name = found.slot?.isEgg ? 'this Mystery Egg' : found.slot?.name || 'this Pokémon';
             const evNote = _slotHasTrainedEVs(found.slot) ? ' Its EV training will be lost too.' : '';
             // Extra friction for releasing a shiny — accidentally letting go
@@ -70003,14 +70327,18 @@
             const ok = await window.showGameConfirm('Release ' + name + '?' + shinyNote + ' This cannot be undone.' + evNote);
             if (!ok) return;
             const current = _pcFindSlotById(monId);
-            if (!current || current.where !== 'pc' || current.slot !== found.slot || current.slot.favorite) return;
+            if (!current || current.where !== 'pc' || current.slot !== found.slot || _pcReleaseBlockReason(current.slot)) return;
             const [released] = sm.pcBox.splice(current.index, 1);
             if (!save()) {
                 sm.pcBox.splice(current.index, 0, released);
                 return;
             }
             try { window.StoryFx && window.StoryFx.playSfx('pbTrayEmpty', 0.6); } catch (e) {}
+            if (_pcCurrentTab === 'storage' && document.activeElement?.closest('[data-pc-id]')?.dataset.pcId === monId) {
+                document.getElementById('story-pc-tab-storage-btn')?.focus({ preventScroll: true });
+            }
             _pcRefresh();
+            _pcAnnounce(`Released ${released.isEgg ? 'the Mystery Egg' : (released.nickname || name)}.`);
         }
         async function pcSell(monId) {
             _pcEnsureBoxArray();
@@ -71193,7 +71521,7 @@
                 </div>
                 <div class="safari-actions" role="group" aria-label="Safari travel">
                     <button type="button" onclick="window.StoryMode.catchRun()" style="flex:1;padding:8px;background:rgba(20,28,40,0.4);border:1px solid #5e7a90;color:#a8bccc;font-family:inherit;font-size:10px;cursor:pointer;">Skip encounter</button>
-                    <button type="button" onclick="window.StoryMode.safariLeaveEarly()" style="flex:1;padding:8px;background:rgba(20,28,40,0.4);border:1px solid #8b6b3a;color:#d7b489;font-family:inherit;font-size:10px;cursor:pointer;" title="Unused Safari Balls will be forfeited">Leave Safari</button>
+                    <button type="button" onclick="window.StoryMode.backFromCatch()" style="flex:1;padding:8px;background:rgba(20,28,40,0.4);border:1px solid #8b6b3a;color:#d7b489;font-family:inherit;font-size:10px;cursor:pointer;" title="Unused Safari Balls will be forfeited">Leave Safari</button>
                 </div>`;
                 safariStatusRow = `<div class="safari-session-strip" aria-label="Safari admission">
                     <span>Encounter ${sess.encountersUsed} of ${SAFARI_MAX_ENCOUNTERS}</span>
@@ -71748,6 +72076,26 @@
             const button = document.getElementById('story-catch-run-btn');
             if (button) { button.style.display = ''; button.disabled = false; }
         }
+        async function backFromCatch() {
+            const attempt = _catchState;
+            // A tutorial, throw, placement or result needs its own action.
+            if (!attempt || attempt.tutorialMode || attempt.ended || attempt.confirmingDeparture ||
+                _catchThrowInFlight || _pendingCaught || _currentCatchReceipt()) return;
+            if (attempt.safariMode) {
+                const run = sm;
+                const session = _safariSession;
+                attempt.confirmingDeparture = true;
+                const leave = await window.showGameConfirm('Leave Safari? Your unused Safari Balls expire when you leave.');
+                attempt.confirmingDeparture = false;
+                if (leave && _catchState === attempt && sm === run && _safariSession === session) safariLeaveEarly();
+                return;
+            }
+            if (attempt.roamingSlot && document.querySelector('#story-catch-body [data-catch-prepare]')) {
+                catchReturnToTown();
+                return;
+            }
+            return catchRun();
+        }
         function catchReturnToTown() {
             if (!_catchState?.roamingSlot || _catchState.ended || _catchState.confirmingDeparture || _catchThrowInFlight) return;
             const previous = sm.eventIndex;
@@ -71826,7 +72174,8 @@
             return Math.max(0, Math.min(SAFARI_TURN_FLEE_CAP, baseFlee * rockMult * actionMult));
         }
         function _safariAction(action) {
-            if (!_catchState?.safariMode || _catchState.ended || _catchThrowInFlight || _currentCatchReceipt() || !_safariSession) return;
+            if (!_catchState?.safariMode || _catchState.ended || _catchState.confirmingDeparture ||
+                _catchThrowInFlight || _currentCatchReceipt() || !_safariSession) return;
             const session = _safariSession;
             const counter = action === 'bait' ? 'baitCount' : 'rockCount';
             if (session[counter] >= 3) return;
@@ -72095,7 +72444,7 @@
                     : _deptItemOfferForCity(cityIdx, featuredCatalog).length === Math.min(3, featuredCatalog.length);
                 const featuredItems = _deptItemOfferForCity(cityIdx);
                 if (featuredItems.length) {
-                    const _featParts = ['<h4>⭐ Featured Items (1 of each per city)</h4>'];
+                    const _featParts = ['<h4 tabindex="-1" data-shop-featured-heading>⭐ Featured Items (1 of each per city)</h4>'];
                     for (const item of featuredItems) {
                         _featParts.push(_renderShopCard(item, { featured: true, alreadyBought: !!_deptBoughtHere[item.id] }));
                     }
@@ -72120,8 +72469,10 @@
             const retry = gridEl.querySelector('[data-shop-stock-retry]');
             if (retry) retry.onclick = () => {
                 _storyRenderShopGrid(type);
-                const focus = gridEl.querySelector('[data-shop-stock-retry], .story-featured-section [data-item-id] button:not(:disabled)');
-                focus?.focus({ preventScroll: true });
+                const focus = gridEl.querySelector('[data-shop-stock-retry]')
+                    || gridEl.querySelector('.story-featured-section .story-shop-buy-btn:not(:disabled)')
+                    || gridEl.querySelector('[data-shop-featured-heading]');
+                focus?.focus();
             };
             syncStoryShopBackground(type === 'dept' ? 'dept' : 'mart');
         }
@@ -72385,7 +72736,7 @@
                 _storyEndInteraction();
             }
         }
-        function renderStoneShop() {
+        function renderStoneShop(redeemedItem) {
             const goldEl = document.getElementById('story-stone-shop-gold');
             const gridEl = document.getElementById('story-stone-shop-grid');
             if (!gridEl) return;
@@ -72409,12 +72760,12 @@
                     : '';
                 const buyBtn = `<button type="button" class="story-shop-buy-btn" onclick="window.StoryMode.buyStoneItem('${it.id}')" ${canAfford ? '' : 'disabled'} style="${canAfford ? 'color:var(--accent);border-color:#ffb300;' : ''}">Buy ${storyGoldHtml(STONE_SHOP_PRICE.toLocaleString(), false)}</button>`;
                 const tokenBtn = tokenAvail
-                    ? `<button type="button" class="story-shop-buy-btn" onclick="window.StoryMode.redeemStoneToken('${it.id}')" style="color:var(--fac-train);border-color:#9c27b0;margin-left:6px;">Redeem Token</button>`
+                    ? `<button type="button" class="story-shop-buy-btn" data-stone-redeem onclick="window.StoryMode.redeemStoneToken('${it.id}')" style="color:var(--fac-train);border-color:#9c27b0;margin-left:6px;">Redeem Token</button>`
                     : '';
-                parts.push(`<div class="story-shop-card" style="background:rgba(20,16,30,0.45);border:1px solid #3a2f4a;border-radius:var(--radius-md);padding:8px;">
+                parts.push(`<div class="story-shop-card" data-stone-item="${_esc(it.id)}" style="background:rgba(20,16,30,0.45);border:1px solid #3a2f4a;border-radius:var(--radius-md);padding:8px;">
                     <div class="story-shop-item-row" style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
                         ${icon}
-                        <h4 style="flex:1;margin:0;font-size:12px;color:#e1bee7;">${it.name}</h4>
+                        <h4 tabindex="-1" style="flex:1;margin:0;font-size:12px;color:#e1bee7;">${it.name}</h4>
                         ${kindBadge}
                     </div>
                     <div class="desc" style="font-size:10px;color:var(--text-dim);line-height:1.35;margin-bottom:6px;min-height:26px;">${it.desc}</div>
@@ -72425,6 +72776,10 @@
                 </div>`);
             }
             gridEl.innerHTML = parts.join('');
+            if (redeemedItem) {
+                const card = gridEl.querySelector(`[data-stone-item="${CSS.escape(redeemedItem)}"]`);
+                (card?.querySelector('[data-stone-redeem]') || card?.querySelector('h4'))?.focus();
+            }
         }
         async function buyStoneItem(itemId) {
             if (!sm || !sm.active) return;
@@ -72464,7 +72819,7 @@
             _storyEnsureInventory();
             const tokens = (sm.inventory.stoneToken | 0);
             if (tokens <= 0) return;
-            const ok = await _storyConfirmTutorChange(`Redeem a Stonewise Token for one ${it.name}? (Free — the Granny's gift.)`, 0);
+            const ok = await _storyConfirmTutorChange(`Redeem a Stonewise Token for one ${it.name}? No gold is charged.`, 0);
             if (!ok || sm !== run || sm.eventIndex !== row || shop.classList.contains('hidden') || (sm.inventory.stoneToken | 0) !== tokens) return;
             const previous = sm.inventory[itemId];
             sm.inventory.stoneToken = tokens - 1;
@@ -72481,7 +72836,7 @@
                     setTimeout(function() { window.StoryFx.playSfx('shing', 0.5); }, 180);
                 }
             } catch (e) {}
-            renderStoneShop();
+            renderStoneShop(itemId);
         }
 
         // ── LINK STATION ──────────────────────────────────────────────────
@@ -75232,7 +75587,10 @@
             open.onclick = () => {
                 const grid = document.getElementById('story-bag-grid');
                 const hub = document.querySelector('.screen:not(.hidden)')?.id;
-                const origin = { run: sm, row: sm.eventIndex, hub, item, scroll: grid.scrollTop };
+                const origin = {
+                    run: sm, row: sm.eventIndex, hub, item, scroll: grid.scrollTop,
+                    bagOpener: window._modalFocusStack.get('modal-story-bag'),
+                };
                 window.closeModal('modal-story-bag');
                 const visited = upgradeVisit(key);
                 const destination = document.querySelector('.screen:not(.hidden)');
@@ -75255,6 +75613,7 @@
             if (id !== origin.hub || sm !== origin.run || sm.eventIndex !== origin.row) return;
             queueMicrotask(() => {
                 if (sm !== origin.run || sm.eventIndex !== origin.row || document.getElementById(origin.hub)?.classList.contains('hidden')) return;
+                _restoreDialogFocus(origin.bagOpener);
                 openCityBag(origin.item);
                 const grid = document.getElementById('story-bag-grid');
                 if (grid) grid.scrollTop = origin.scroll;
@@ -75804,6 +76163,14 @@
                 && !!document.querySelector('#screen-story-city:not(.hidden), #screen-story-crucible:not(.hidden)');
         }
 
+        function backFromFieldBagPicker() {
+            if (!isStoryHubBagOpen()) return false;
+            const back = document.querySelector('#story-bag-grid > .story-bag-training-back');
+            if (!back) return false;
+            back.click();
+            return true;
+        }
+
         function openEvResetPicker() {
             if (!isStoryHubBagOpen()) return;
             const qty = (sm.inventory && sm.inventory.evResetCharm) | 0;
@@ -75856,10 +76223,7 @@
             if (window.showGameConfirm) {
                 const trigger = document.activeElement;
                 const pending = window.showGameConfirm(msg);
-                const confirm = document.getElementById('modal-game-confirm');
-                confirm?.classList.add('story-bag-training-confirm');
                 pending.then(ok => {
-                    confirm?.classList.remove('story-bag-training-confirm');
                     if (_isVisibleDialogControl(trigger)) trigger.focus({ preventScroll: true });
                     if (ok) commit();
                 });
@@ -76153,7 +76517,11 @@
             };
             btnEnd.onclick = leaveHall;
             footer.appendChild(btnCont);
-            if (!preview) footer.appendChild(btnEnd);
+            if (!preview) {
+                const recovery = document.createElement('div');
+                recovery.className = 'story-hof-save-recovery';
+                footer.append(btnEnd, recovery);
+            }
 
             ov.appendChild(panel);
             ov.appendChild(footer);
@@ -76333,6 +76701,10 @@
             const el = document.getElementById(id);
             if (el) {
                 el.classList.remove('hidden');
+                const saveAlert = document.getElementById('upgrade-save-alert');
+                if (saveAlert && (id === 'screen-story-trainercreate' || saveAlert.closest('#screen-story-trainercreate'))) {
+                    window.GameUpgrades?.saveResult(false);
+                }
                 _returnFromFieldService(id);
                 // Returning to the home menu → repaint Battle Options from the live settings,
                 // so gimmick/weather/classic checkboxes reflect what the next match will use
@@ -76385,7 +76757,7 @@
             issue.hidden = !problem;
             issue.textContent = problem;
             document.getElementById('story-menu-save-recovery').hidden = !problem;
-            document.getElementById('story-menu-new-run').disabled = status === 'newer' || status === 'unavailable';
+            document.getElementById('story-menu-new-run').disabled = ['newer', 'unavailable', 'recovering'].includes(status);
             const cb = document.getElementById('story-continue-btn');
             if (cb) cb.style.display = hasSv ? '' : 'none';
             const ab = document.getElementById('story-abandon-btn');
@@ -76766,6 +77138,7 @@
                 const body = document.getElementById('story-run-summary-body');
                 if (body) body.innerHTML = buildStoryRunSummaryHtml();
                 window.openModal('modal-story-run-summary');
+                if (body) body.scrollTop = 0;
             } catch (e) {
                 console.warn('[Story] openRunSummary', e);
             }
@@ -83836,15 +84209,18 @@
                 if (sw) sw.scrollLeft = _prevSwitcherScrollLeft || 0;
             } catch (e) {}
         }
-        function _grantFanClubWelcome() {
-            if (sm.fanClubGiftClaimed) return;
-            if (!sm.inventory || typeof sm.inventory !== 'object') sm.inventory = {};
-            for (const vit of PERM_BOOST_ITEMS) {
-                sm.inventory[vit.id] = ((sm.inventory[vit.id] | 0) + FANCLUB_WELCOME_VITAMINS_PER_STAT);
-            }
+        function _grantFanClubWelcome(tutorialKey) {
+            if (sm.fanClubGiftClaimed) return !tutorialKey || _storyRunSceneMark(tutorialKey);
+            const previousClaim = sm.fanClubGiftClaimed;
+            const reward = Object.fromEntries(PERM_BOOST_ITEMS.map(vit => [vit.id, FANCLUB_WELCOME_VITAMINS_PER_STAT]));
             sm.fanClubGiftClaimed = true;
+            if (!_commitStoryTutorialBundle(tutorialKey, reward)) {
+                sm.fanClubGiftClaimed = previousClaim;
+                return false;
+            }
             try { window.showGameAlert && window.showGameAlert('The Chairman hands you a sizable case — 5 of each vitamin (HP Up, Protein, Iron, Calcium, Zinc, Carbos) to kick-start your team.'); } catch (e) {}
             try { renderFanClubRoster(); } catch (e) {}
+            return true;
         }
         function enterFanClub() {
             _markFacilitySeen('fanclub');
@@ -83857,7 +84233,6 @@
             // Older saves can prove the lesson was shown without the gift.
             if (_storyRunSceneSeen('tutorial-first-fan-club') && !sm.fanClubGiftClaimed) {
                 _grantFanClubWelcome();
-                save();
                 return;
             }
             try { playStoryTutorial('firstFanClub'); } catch (e) {}
@@ -84576,7 +84951,7 @@
             enterStoneShop, buyStoneItem, redeemStoneToken,
             pcSwitchTab, pcDeposit, pcWithdraw, pcRelease, pcSell,
             pcSetBoxSort, pcSetBoxFilterType, pcSetBoxSearch, pcToggleBoxShiny, pcClearBoxFilters, pcBoxView, pcReorderByInsertion,
-            catchThrow, catchRun, catchContinue, catchReturnToTown,
+            catchThrow, catchRun, catchContinue, catchReturnToTown, backFromCatch,
             catchResolveSendToPC, catchResolveSwap,
             safariBait, safariRock, safariLeaveEarly,
             enterSafariZone,
@@ -84592,7 +84967,7 @@
             casinoFlipPick, casinoFlipSpin,
             casinoSlotsCoins, casinoSlotsHoldToggle, casinoSlotsSpin,
             casinoRoulPlaceChip, casinoRoulClear, casinoRoulRepeat, casinoRoulSpin,
-            openBattleBag, useBagItemOn, openCityBag, sellItem, sellBall, enterJournal,
+            openBattleBag, useBagItemOn, openCityBag, backFromFieldBagPicker, sellItem, sellBall, enterJournal,
             showErrandOffer: _showErrandOffer, showErrandComplete: _showErrandComplete,
             openPermBoostPicker, applyPermBoost, removePermBoost,
             openExpShareGift, applyExpShareLevel,

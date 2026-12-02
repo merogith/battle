@@ -1,5 +1,7 @@
 # Player playtest protocol
 
+Use the [step-by-step QA playbooks](qa/README.md) to define the checks and evidence for each player action in an assigned goal.
+
 The [full-scale playtest plan](FULL_SCALE_PLAYTEST_PLAN.md) defines the complete execution sequence, player assignments and release criteria. Use its [coverage register](PLAYTEST_COVERAGE_REGISTER.csv) to assign and track individual cases. Add the [field and stress-testing methods](FULL_SCALE_PLAYTEST_PLAN.md#9-test-voluntary-play-learning-strategy-and-access) for open-ended home play, learning transfer, masked comparisons, competitive and bad-luck testing, friend invites, and gameplay accessibility.
 
 Use the same packaged build and three core passes. A scripted run proves observable game behavior. A blind run shows where a player-like decision can go wrong. A confirmed defect gets a replayable regression. The full plan defines separate participant and platform evidence for natural play, returning after a break, and gameplay with assistive technology.

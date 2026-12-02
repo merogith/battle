@@ -440,11 +440,13 @@ async function play(seed) {
       }
       await ready(catchScreen.getByRole('button', { name: /Leave Safari/ }));
       await click(catchScreen.getByRole('button', { name: /Leave Safari/ }), 'Leave Safari');
+      await decide('OK');
       await ready(city);
       assert.equal((await saveState()).safari?.session, undefined);
       return { outcome: found.length ? 'caught' : 'miss', placedInPC: found.some(slot => after.pcBox.some(member => member.id === slot.id)) };
     }
     await click(catchScreen.getByRole('button', { name: /Leave Safari/ }), 'Leave Safari');
+    await decide('OK');
     await ready(city);
     assert.equal((await saveState()).safari?.session, undefined);
     return { outcome: 'left' };

@@ -85,7 +85,7 @@ export function initRun(E, opts) {
   sm.tracks = {
     main: 'classic_v2',
     villain: S.pickTrack ? S.pickTrack(S.VILLAIN_TRACKS) : 'rocket',
-    extra: S.pickTrack ? S.pickTrack(S.EXTRA_TRACKS) : 'cubone',
+    extra: S.pickTrack(window.__storyTest.eligibleExtraTracks(gens)) ?? null,
   };
   sm.version = (window.__STORY_SAVE_VER | 0) || sm.version || 0;
   sm.stats = sm.stats || { battlesLost: 0, rivalBattlesLost: 0 };

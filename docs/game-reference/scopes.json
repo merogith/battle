@@ -88,7 +88,7 @@
       "scopes": ["city", "story", "mobile", "progression"],
       "views": ["battle.html#screen-story-menu", "battle.html#screen-story-trainercreate", "battle.html#screen-story-professor"],
       "catalogs": {"city-live-actions": ["professor"], "tutorial-scenes": "*"},
-      "checks": ["tests/visual/story-onboarding.mjs", "tests/visual/story-starter-parity.mjs"],
+      "checks": ["tests/visual/story-onboarding.mjs", "tests/visual/story-starter-parity.mjs", "tests/visual/navigation-unification.mjs"],
       "registerEntries": ["story-run-configuration", "J01", "J02", "J19", "any-player-selected-route"],
       "register": ["onboarding"]
     },
@@ -156,7 +156,7 @@
       "scopes": ["city", "story", "mobile", "progression"],
       "views": ["battle.html#screen-story-shop", "battle.html#screen-story-stone-shop"],
       "catalogs": {"shop-stock": "*", "facility-debuts": ["mart", "dept", "stoneShop"], "city-live-actions": ["dept", "mart", "stoneShop"]},
-      "checks": ["scripts/debug/player-facilities-playtest.mjs"],
+      "checks": ["scripts/debug/player-facilities-playtest.mjs", "tests/suites/story-intro-queue-v22.test.js"],
       "registerEntries": ["story-shop"],
       "register": [],
       "cases": ["facilities.mart", "facilities.department", "facilities.stone-shop"]
@@ -235,7 +235,7 @@
       "scopes": ["city", "story", "mobile", "progression"],
       "views": ["battle.html#screen-story-fanclub"],
       "catalogs": {"facility-debuts": ["fanclub"], "city-live-actions": ["fanclub"]},
-      "checks": ["scripts/debug/player-facilities-playtest.mjs", "tests/integration/story-service-transactions.test.js"],
+      "checks": ["scripts/debug/player-facilities-playtest.mjs", "tests/integration/story-service-transactions.test.js", "tests/suites/story-intro-queue-v22.test.js"],
       "register": [],
       "cases": ["facilities.fan-club", "facilities.iv-training"]
     },
@@ -370,7 +370,7 @@
       "scopes": ["city", "story", "mobile", "activities", "progression", "battles"],
       "views": ["battle.html#screen-story-catch"],
       "catalogs": {"ball-rules": "*", "facility-debuts": ["safari"], "city-live-actions": ["safari"]},
-      "checks": ["tests/visual/story-legendary-capture.mjs", "scripts/debug/player-postgame-playtest.mjs", "tests/suites/story-wild-build-diversity.test.js"],
+      "checks": ["tests/visual/story-legendary-capture.mjs", "tests/visual/story-side-activities.mjs", "scripts/debug/player-postgame-playtest.mjs", "tests/suites/story-wild-build-diversity.test.js"],
       "registerEntries": ["safari", "wild-placement", "legendary-reveal", "wild-encounters", "party-pc-final-ball", "J05"],
       "register": ["capture"],
       "cases": ["detail-closure.safari-exit-receipt", "story-singles.wild-build"]
@@ -406,9 +406,10 @@
       "scopes": ["battles", "story", "city", "mobile"],
       "views": ["battle.html#screen-battle", "battle.html#modal-party", "battle.html#modal-end-screen", "battle.html#screen-story-gameover"],
       "catalogs": {},
-      "checks": ["tests/visual/battle-long-session.mjs", "tests/visual/field-tools-integrity.mjs", "tests/visual/battle-responsive.mjs", "tests/visual/combat-detail-regression.mjs", "tests/visual/story-exact-resume.mjs"],
+      "checks": ["tests/visual/battle-long-session.mjs", "tests/visual/field-tools-integrity.mjs", "tests/visual/battle-responsive.mjs", "tests/visual/combat-detail-regression.mjs", "tests/visual/story-exact-resume.mjs", "tests/visual/story-city-notifications.mjs"],
       "registerEntries": ["first-two-battles", "battle-inspection", "motion-catch", "first-raid-telegraph", "J13"],
-      "register": ["mode", "engine", "presentation"]
+      "register": ["mode", "engine", "presentation"],
+      "cases": ["story-review.battle-notification-dock"]
     },
     {
       "id": "battle-draft",

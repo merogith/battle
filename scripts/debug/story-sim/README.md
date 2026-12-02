@@ -49,6 +49,9 @@ done; wait
 
 # Analyze whatever's in an output dir → report.json + dashboard.html
 node scripts/debug/story-sim/analyze.mjs --in agent-state/story-sim/sweep-main --out agent-state/story-sim/sweep-main
+
+# Screen one seed across all 511 generation selections
+node scripts/debug/story-sim/gen-stress.mjs --configs all-masks --seeds 1 --wildsPerCity 0 --out /tmp/story-gen-masks
 ```
 
 ## What it measures
@@ -62,5 +65,6 @@ node scripts/debug/story-sim/analyze.mjs --in agent-state/story-sim/sweep-main -
 ## Known limitations
 
 - Player battle skill is a strong **1-ply heuristic** (the game's own AI at `hard`), not optimal play — read win-rates as a *relative* ordering ("competent-heuristic win-rate"), calibrated against the ~50% mirror baseline, not an absolute "is it beatable" verdict.
+- The encounter census models the post-Hall Mystery Figure as a generic trainer. Check the real mirror battle separately in a browser.
 - The Player Agent's team-building is coverage-and-evolution driven from the real wild pool; it is a faithful *model* of a player, not a specific human. The three policies bracket the range.
 - Safari/route wild *species* picks are seeded here (via the harness) for reproducibility; in the shipped game they are deliberately non-seeded.

@@ -235,6 +235,55 @@ try {
     await capture('mart');
     await tapInView(page, item.getByRole('button', { name: 'Buy', exact: true }), `${profile} first Buy`);
     assert.equal(await quantity.innerText(), '×6');
+
+    if (height === 260) {
+      const city = page.getByRole('region', { name: 'City', exact: true });
+      const shop = page.locator('#screen-story-shop');
+      const cityBack = shop.getByRole('button', { name: 'Back to City', exact: true }).first();
+      await cityBack.press('Enter');
+      const mart = city.locator('[data-action-key="mart"]');
+      const actions = city.locator('#story-city-actions');
+      const townScroll = () => actions.evaluate(element => element.scrollTop);
+      const nextObjective = await objective.innerText();
+      const saveAndQuit = city.getByRole('button', { name: 'Save and quit to Story menu' });
+      const party = city.getByRole('button', { name: 'Party', exact: true });
+      const storyMenu = page.getByRole('region', { name: 'Story menu', exact: true });
+      const home = page.locator('#screen-menu');
+      const assertTownArrival = async (label, screenshot) => {
+        await city.waitFor();
+        const resumedScroll = await townScroll();
+        await capture(screenshot);
+        assert.equal(resumedScroll, 0, `${label} opens at the top of town after quitting from Shops`);
+        assert.equal(await objective.innerText(), nextObjective, 'Continue restores the current Story objective');
+        for (const control of [objective, party]) {
+          assert.ok(await control.evaluate(element => {
+            const rect = element.getBoundingClientRect();
+            return element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+          }), 'the next objective and Party are both hittable on arrival');
+        }
+      };
+
+      // A visit from the Shops section should return to that section and its launcher.
+      await mart.press('Enter');
+      await cityBack.waitFor();
+      await cityBack.press('Enter');
+      assert.equal(await mart.evaluate(element => element === document.activeElement), true);
+      assert.ok(await townScroll() > 0, 'return from the Pokémart keeps the scrolled Shops section');
+      await capture('town-facility-return');
+
+      await saveAndQuit.press('Enter');
+      await storyMenu.getByRole('button', { name: 'Back to Main Menu' }).press('Enter');
+      await home.getByRole('button', { name: /Story Mode/ }).press('Enter');
+      await storyMenu.getByRole('button', { name: 'Continue Run', exact: true }).press('Enter');
+      await assertTownArrival('Continue Run', 'town-continue');
+
+      await mart.focus();
+      assert.ok(await townScroll() > 0, 'keyboard focus scrolls into Shops before the second save');
+      await saveAndQuit.press('Enter');
+      await storyMenu.getByRole('button', { name: 'Back to Main Menu' }).press('Enter');
+      await home.getByRole('button', { name: /^Continue / }).press('Enter');
+      await assertTownArrival('Home Continue', 'town-home-continue');
+    }
     assert.deepEqual(errors, []);
     console.log(`Fresh touch onboarding passed at ${profile}`);
     await context.close();

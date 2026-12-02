@@ -65,7 +65,7 @@ test('the Game Corner welcome explains the gift and the tables explain play', ()
 
 test('the Fan Club explains vitamin amounts, with IV details available below the roster', () => {
   const b = sceneBlock('firstFanClub');
-  ['three IV points', 'thirty-one', 'five of each', 'onContinue: _grantFanClubWelcome']
+  ['three IV points', 'thirty-one', 'five of each', 'commitReward: _grantFanClubWelcome']
     .forEach(f => present(b, f, 'firstFanClub'));
   const roster = HTML.slice(HTML.indexOf('function renderFanClubRoster()'), HTML.indexOf('function enterFanClub()'));
   ['How vitamins work', 'Individual values (IVs)', 'up to 31', 'no vitamin back',

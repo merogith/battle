@@ -3,6 +3,13 @@
 All notable user-visible changes land here. Sessions append entries under
 `## Unreleased` and a date/branch heading.
 
+## 2.0.10 — Story recovery and mobile polish
+
+- Pokémon Details opens above Party and returns focus to the Pokémon you inspected. Short screens keep important actions reachable, including battle results, Pokédex filters and the Battle Mentor's prices. Achievement notices leave battle controls visible.
+- Continue returns to the town objective and preserves pending road decisions and scenes. Story and Archive lessons show when there is more to read, and trainer replies explain the possible 5% damage change before you choose. The Museum keypad and its receipts now agree with the clue on the Brass Plate.
+- Daycare hatches recover a missed lifetime Pokédex entry without hatching another Egg. Safari gives the same warning before leaving through either route, and trades, storage and interrupted backup restores preserve committed progress.
+- Online room forms show clearer errors, and the results screen keeps the next round and exit within reach. Servers with migration 007 can also recover the same guest seat after a lost join response.
+
 ## 2.0.9 — Story polish and smarter singles
 
 - Towns keep the next stop, Party, Bag and Trainer’s Notebook together. The League has distinct battle venues, and more raids and faction fights show what changed after the victory.

@@ -209,11 +209,15 @@ export async function mountAdventure(host, city, bridge) {
             shell = element('div', 'story-chapter-shell');
             const heading = element('header', 'story-chapter-heading');
             const labels = element('div', 'story-chapter-labels');
+            const context = element('div', 'story-chapter-context');
             location = element('p', 'story-chapter-eyebrow');
             title = element('h2', 'story-chapter-title');
             title.id = 'story-chapter-title';
             title.tabIndex = -1;
-            labels.append(location, title);
+            const scrollHint = element('p', 'story-chapter-scroll-hint', 'Scroll for more');
+            scrollHint.hidden = true;
+            context.append(location, scrollHint);
+            labels.append(context, title);
             heading.append(labels, button('Close', 'close', '', () => dialog.close()));
             pageProgress = element('progress', 'story-chapter-progress');
             pageProgress.setAttribute('aria-label', 'Scene progress');
@@ -222,6 +226,18 @@ export async function mountAdventure(host, city, bridge) {
             dialog.append(shell);
             document.body.append(dialog);
             const opened = dialog;
+            const updateScrollHint = () => {
+                scrollHint.style.visibility = opened.scrollHeight - opened.scrollTop <= opened.clientHeight + 1 ? 'hidden' : '';
+            };
+            const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+                scrollHint.hidden = true;
+                if (body.dataset.chapterPhase && opened.scrollHeight > opened.clientHeight + 1) scrollHint.hidden = false;
+                opened.style.scrollPaddingBlockStart = `${heading.offsetHeight}px`;
+                updateScrollHint();
+            }) : null;
+            resize?.observe(opened);
+            resize?.observe(shell);
+            opened.addEventListener('scroll', updateScrollHint, { passive: true });
             const dismiss = () => backWithinDialog ? backWithinDialog() : opened.close();
             const release = globalThis._registerAppDialog?.(opened, dismiss);
             opened.addEventListener('cancel', event => {
@@ -230,6 +246,7 @@ export async function mountAdventure(host, city, bridge) {
                 backWithinDialog();
             });
             opened.addEventListener('close', () => {
+                resize?.disconnect();
                 opened.remove();
                 release?.();
                 if (dialog !== opened) return;
@@ -238,7 +255,7 @@ export async function mountAdventure(host, city, bridge) {
                 stopRelayMotif?.();
                 stopRelayMotif = null;
                 updateCard();
-                if (origin?.isConnected) origin.focus({ preventScroll: true });
+                if (origin?.isConnected && !origin.closest('[inert]')) origin.focus({ preventScroll: true });
             }, { once: true });
             dialog.showModal();
         }

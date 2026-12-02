@@ -15,7 +15,7 @@ is **provisioning the Supabase backend** and **enabling Realtime**.
 - `online-config.js` holds the project URL + publishable/anon key. The anon key
   is **safe to commit** — RLS does the authorization (it's intentionally not in
   `.gitignore`).
-- All six SQL migrations live in `supabase/migrations/`.
+- All seven SQL migrations live in `supabase/migrations/`.
 - Client tests: `tests/suites/online-pvp-security.test.js`,
   `tests/suites/online-pvp-hardening.test.js`, `tests/suites/quickplay-modes.test.js`.
 
@@ -26,9 +26,10 @@ swap projects, update the URL/key there).
 
 **Option A — dashboard (easiest):** open the project → **SQL Editor** → paste the
 entire contents of [`online-pvp-combined-migrations.sql`](./online-pvp-combined-migrations.sql)
-→ **Run**. That file is migrations 001→006 concatenated in order.
+→ **Run**. That file is migrations 001→007 concatenated in order. For a project
+already on migration 006, apply only [007](../supabase/migrations/007_online_pvp_idempotent_join.sql).
 
-**Option B — CLI:** `supabase db push` (applies the six numbered files in
+**Option B — CLI:** `supabase db push` (applies the seven numbered files in
 `supabase/migrations/`).
 
 What each migration does:
@@ -41,6 +42,7 @@ What each migration does:
 | `004_online_pvp_rls_tighten.sql` | Tighter row policies |
 | `005_online_pvp_room_tokens.sql` | Per-room tokens + `try_create_pvp_room` / `pvp_push_data` SECURITY DEFINER RPCs |
 | `006_online_pvp_rls_harden.sql` | Direct INSERT/UPDATE locked off; token columns SELECT-revoked |
+| `007_online_pvp_idempotent_join.sql` | Guests can reclaim their reservation after a lost join reply using the same tab and room code |
 
 ## 2. Enable Realtime on `pvp_rooms` (required — not SQL)
 
@@ -94,10 +96,16 @@ result snapshot; the guest applies it.
 
 - **No direct writes.** Migration 006 sets `using(false)` on INSERT/UPDATE; every
   write goes through token-validated `SECURITY DEFINER` RPCs (`try_create_pvp_room`,
-  `try_join_pvp_room`, `pvp_push_data`).
+  `try_join_pvp_room`, `try_join_pvp_room_v2`, `pvp_push_data`).
 - **Per-room tokens.** Host and guest each receive a distinct token, stored in
   SELECT-revoked columns and stripped from the synced `data`. `pvp_push_data`
   takes a `for update` row lock so `seq` advances monotonically under concurrency.
+- **Retrying a guest seat.** Migration 007 accepts a cryptographically random
+  bearer in the join request and compares it against the same private guest
+  column under the row lock. A matching retry reads the saved seat without
+  advancing `seq` or changing its display name. Older clients and deployments
+  still use the original join endpoint. If an older deployment fills the seat
+  after the guest timed out, the host can share a fresh room code.
 - **Log sanitizer.** The synced battle-log HTML is run through
   `OnlineBattle.sanitizeBattleLogHtml` — an allowlist parser into an inert
   `<template>` — before it touches the DOM.

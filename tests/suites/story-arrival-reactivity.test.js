@@ -7,12 +7,13 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadEngine } from '../helpers/load-engine.js';
+import { installWritableStorage, loadEngine } from '../helpers/load-engine.js';
 
 const eng = await loadEngine();
 const W = eng.window;
 const ST = W.__storyTest;
 const document = W.document;
+installWritableStorage(W);
 assert.ok(ST, 'window.__storyTest must be exposed under the harness');
 
 const VILLAIN_ARCS = ['rocket', 'magma', 'aqua', 'galactic', 'plasma', 'skull', 'yell', 'flare', 'macroCosmos', 'star'];

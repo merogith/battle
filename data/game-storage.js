@@ -4,7 +4,9 @@
     const storyKey = 'pbs_story_save';
     const settingsKey = 'pbs_settings';
     const accessibilityKey = 'pbs_accessibility';
+    const restoreJournalKey = 'pbs_restore_pending';
     const storyVersion = 28;
+    const backupKeys = new Set([storyKey, 'pbs_story_meta', settingsKey, accessibilityKey, 'pbs_slot_1', 'pbs_slot_2', 'pbs_slot_3']);
 
     function parseRecord(raw) {
         try {
@@ -43,13 +45,43 @@
         return { status: run.active === false ? 'inactive' : 'ready', run };
     }
 
+    function hasPendingRestore() {
+        return global.localStorage.getItem(restoreJournalKey) !== null;
+    }
+
+    function parseRestoreJournal(raw) {
+        if (raw === null) return null;
+        const previous = parseRecord(raw);
+        const entries = Object.entries(previous);
+        if (!entries.length || entries.some(([key, value]) => !backupKeys.has(key) || (value !== null && typeof value !== 'string'))) {
+            throw new Error('The interrupted restore journal could not be read.');
+        }
+        return previous;
+    }
+
+    function recoverInterruptedRestore() {
+        let raw;
+        try { raw = global.localStorage.getItem(restoreJournalKey); }
+        catch (_) { return 'unavailable'; }
+        if (raw === null) return 'none';
+        try {
+            for (const [key, value] of Object.entries(parseRestoreJournal(raw))) {
+                if (value === null) global.localStorage.removeItem(key);
+                else global.localStorage.setItem(key, value);
+            }
+            global.localStorage.removeItem(restoreJournalKey);
+            return 'recovered';
+        } catch (_) { return 'failed'; }
+    }
+
     function readStory() {
-        try { return inspectStory(global.localStorage.getItem(storyKey)); }
+        try { return hasPendingRestore() ? { status: 'recovering' } : inspectStory(global.localStorage.getItem(storyKey)); }
         catch (_) { return { status: 'unavailable' }; }
     }
 
     function removeStory(reviewed) {
         try {
+            if (hasPendingRestore()) return 'unavailable';
             const current = global.localStorage.getItem(storyKey);
             if (reviewed !== undefined && current !== reviewed) return 'changed';
             if (inspectStory(current).status === 'newer') return 'newer';
@@ -63,10 +95,12 @@
             newer: 'This Story save needs a newer game version. Check for updates or review backups.',
             invalid: 'This Story save could not be read. Review a backup to recover it.',
             unavailable: 'This device did not let the game read its save. Check your browser storage settings to retry.',
+            recovering: 'An interrupted restore needs recovery. Check your browser storage settings and reload to retry.',
         }[status] || '';
     }
 
     global.GameStorage = Object.freeze({
-        storyKey, storyVersion, settingsKey, accessibilityKey, parseRecord, readRecord, updateRecord, inspectStory, readStory, removeStory, storyProblem,
+        storyKey, storyVersion, settingsKey, accessibilityKey, restoreJournalKey, hasPendingRestore, parseRestoreJournal, recoverInterruptedRestore,
+        parseRecord, readRecord, updateRecord, inspectStory, readStory, removeStory, storyProblem,
     });
 })(globalThis);

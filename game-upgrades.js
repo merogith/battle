@@ -5,7 +5,7 @@
   const RULESET = 'story-singles-2026-09';
   const { storyKey: SAVE, settingsKey: SETTINGS, accessibilityKey: PREFS } = global.GameStorage;
   const META = 'pbs_story_meta';
-  const RESTORE_JOURNAL = 'pbs_restore_pending';
+  const RESTORE_JOURNAL = global.GameStorage.restoreJournalKey;
   const SLOT_KEYS = ['pbs_slot_1', 'pbs_slot_2', 'pbs_slot_3'];
   const KEYS = [SAVE, META, SETTINGS, PREFS];
   const PORTABLE_KEYS = [...KEYS, ...SLOT_KEYS];
@@ -88,8 +88,11 @@
     panel.focus(); return panel;
   }
   function notice(text) { const n = element('p', text, 'upgrade-feedback'); n.setAttribute('role','status'); panel.appendChild(n); return n; }
+  function parseStored(raw, fallback = null) {
+    try { return raw ? JSON.parse(raw) : fallback; } catch (_) { return fallback; }
+  }
   function read(key, fallback = null) {
-    try { const raw = global.localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; } catch (_) { return fallback; }
+    try { return parseStored(global.localStorage.getItem(key), fallback); } catch (_) { return fallback; }
   }
   function currentRun(stored = read(SAVE)) {
     const state = global.StoryMode?.state;
@@ -156,10 +159,11 @@
       else if (s.discoveryHints?.length) append(p,card('Heard in town',s.discoveryHints.at(-1)));
       const shortcuts = element('div',null,'upgrade-notebook-shortcuts');
       if (s.active && global.StoryMode?.openJourneyAtlas) {
-        append(shortcuts,button('Journey Atlas',()=>{
-          close();
-          global.StoryMode.openJourneyAtlas(()=>openNotebook('next',true));
-        }));
+        const atlas = button('Journey Atlas', () => {
+          atlas.focus({ preventScroll: true });
+          global.StoryMode.openJourneyAtlas({ host: overlay, onProceed: close });
+        });
+        append(shortcuts, atlas);
       }
       append(p,append(shortcuts,button('Practice a battle concept',openPractice)));
       const available = new Set(s.availableFacilities);
@@ -211,7 +215,10 @@
       append(p,rules);
     } else {
       const archive = document.querySelector('.screen:not(.hidden) [data-adventure-archive]');
-      if (archive) append(p,button('Open the Field Archive',()=>{close();archive.click();},true));
+      if (archive) append(p,button('Open the Field Archive',event=>{
+        event.currentTarget.focus({preventScroll:true});
+        archive.click();
+      },true));
       const journal=element('div',null,'story-journal-body'); journal.innerHTML=s.journal; append(p,journal);
     }
   }
@@ -220,6 +227,7 @@
     index = Number.isInteger(index) && LESSONS[index] ? index : 0;
     const p=open('Practice lessons');
     p.classList.add('upgrade-dialog--practice');
+    const header=p.querySelector('.upgrade-header');
     const nav=element('label',null,'upgrade-practice-topic');
     append(nav,element('span','Topic'));
     const topics=element('select');
@@ -235,9 +243,14 @@
     });
     append(p,append(nav,topics));
     const lesson=LESSONS[index] || LESSONS[0]; append(p,element('h3',lesson.title),element('p',lesson.prompt));
-    const feedback=element('p',null,'upgrade-feedback'); feedback.hidden=true; feedback.setAttribute('role','status');
+    const feedback=element('p',null,'upgrade-feedback');
+    feedback.hidden=true;
+    feedback.tabIndex=-1;
+    feedback.setAttribute('role','status');
     lesson.choices.forEach((choice,i)=>append(p,button(choice,()=>{
       feedback.hidden=false; feedback.textContent=`${i===lesson.answer ? 'Correct.' : 'Try another approach.'} ${lesson.explanation}`;
+      feedback.focus({preventScroll:true});
+      p.scrollBy(0, feedback.getBoundingClientRect().top - header.getBoundingClientRect().bottom);
     })));
     append(p,feedback,append(element('div',null,'upgrade-actions'),
       button('Next lesson',()=>openPractice((index+1)%LESSONS.length)), button('Back to Notebook',()=>openNotebook('next',true))));
@@ -422,9 +435,12 @@
     return Object.keys(settings).length ? settings : null;
   }
   function makeBackup(includeSlots = true) {
+    let journalBytes = null;
+    try { journalBytes = global.localStorage.getItem(RESTORE_JOURNAL); } catch (_) { /* An active run can still be backed up. */ }
+    const previous = global.GameStorage.parseRestoreJournal(journalBytes);
     const entries={};
     for(const key of includeSlots ? PORTABLE_KEYS : KEYS) {
-      let value = read(key);
+      let value = previous && Object.hasOwn(previous, key) ? parseStored(previous[key]) : read(key);
       if (key === SETTINGS) value = portableSettings(value);
       if (value === null) continue;
       if (SLOT_KEYS.includes(key)) {
@@ -439,9 +455,11 @@
       }
       entries[key] = value;
     }
-    // On failed persistence the in-memory run is the newest recoverable progress.
-    const run = currentRun(entries[SAVE] || null);
-    if (run) entries[SAVE] = JSON.parse(JSON.stringify(run));
+    // A pending restore owns its prior saved run. Otherwise preserve newer live progress after a failed save.
+    if (!previous || !Object.hasOwn(previous, SAVE)) {
+      const run = currentRun(entries[SAVE] || null);
+      if (run) entries[SAVE] = JSON.parse(JSON.stringify(run));
+    }
     if (!Object.keys(entries).length) throw new Error('There is no game data to back up yet.');
     return {format:'battle-backup',version:1,game:VERSION,rules:RULESET,createdAt:new Date().toISOString(),entries};
   }
@@ -697,20 +715,67 @@
     append(p, append(backup, backupImport()));
     const grid=element('div',null,'upgrade-grid');
     for(const [index, key] of SLOT_KEYS.entries()) {
-      const i = index + 1, slot=read(key);
-      if (!slot && !current) continue;
+      const i = index + 1;
+      let reviewedSlot;
+      try { reviewedSlot = global.localStorage.getItem(key); } catch (_) { continue; }
+      const slot = parseStored(reviewedSlot);
+      if (reviewedSlot === null && !current) continue;
       const date = displayDate(slot?.createdAt);
-      const c=card(`Save slot ${i}`,slot ? (date ? `Saved ${date}` : 'Saved backup') : 'Empty');
-      if (current) append(c,button(slot?'Replace this slot':'Save here',async()=>{
-        if(slot && !await global.showGameConfirm('Replace this saved slot? Your active run will stay in place.'))return;
-        try{global.localStorage.setItem(key,JSON.stringify(makeBackup(false)));openData();}catch(e){notice(e.message);}
+      const detail = slot ? (date ? `Saved ${date}` : 'Saved backup') : reviewedSlot === null ? 'Empty' : 'Unreadable backup';
+      const c=card(`Save slot ${i}`,detail);
+      c.dataset.saveSlot = String(i);
+      const reopenSlot = () => openData().querySelector(`[data-save-slot="${i}"]`);
+      const reviewControl = slotCard => slotCard?.querySelector('[data-review-backup]') || slotCard?.querySelector('button');
+      if (current && saveStatus !== 'recovering') append(c,button(reviewedSlot === null ? 'Save here' : 'Replace this slot', async()=>{
+        if(reviewedSlot !== null && !await global.showGameConfirm('Replace this saved slot? Your active run will stay in place.')) return;
+        try {
+          if (global.GameStorage.hasPendingRestore()) {
+            notice('Finish recovering the earlier restore before saving to this slot.').scrollIntoView?.({ block: 'nearest' });
+            return;
+          }
+          const bytes = JSON.stringify(makeBackup(false));
+          if (global.localStorage.getItem(key) !== reviewedSlot) {
+            const refreshed = reopenSlot();
+            const changed = element('p', 'This slot changed in another tab. Review the current backup before replacing it.', 'upgrade-feedback upgrade-error');
+            changed.setAttribute('role', 'status');
+            const target = reviewControl(refreshed);
+            if (target) {
+              changed.id = `upgrade-slot-${i}-conflict`;
+              target.before(changed);
+              target.setAttribute('aria-describedby', changed.id);
+              target.focus();
+            } else {
+              append(refreshed || panel, changed);
+              changed.tabIndex = -1;
+              changed.focus();
+            }
+            return;
+          }
+          global.localStorage.setItem(key, bytes);
+          openData();
+        } catch (_) {
+          notice('Could not save to this slot. Check browser storage and try again.').scrollIntoView?.({ block: 'nearest' });
+        }
       }));
-      if(slot)append(c,button('Review and load',()=>reviewRestore(slot,`Save slot ${i}`))); append(grid,c);
+      if (slot) {
+        const review = button('Review and load', () => reviewRestore(slot, `Save slot ${i}`, {
+          onCancel: () => reviewControl(reopenSlot())?.focus(),
+        }));
+        review.dataset.reviewBackup = key;
+        append(c, review);
+      }
+      append(grid,c);
     }
     if (grid.childElementCount) append(p,element('h3','Local save slots'),grid);
     const checkpoints = element('div', null, 'upgrade-actions');
     for(const [key,labelText] of [[SAVE+'.checkpoint','Latest checkpoint'],[SAVE+'.checkpoint.previous','Earlier checkpoint']]) {
-      const run=read(key); if(run)append(checkpoints,button(`Review ${labelText.toLowerCase()}`,()=>reviewRestore(run,labelText)));
+      const run = read(key);
+      if (!run) continue;
+      const review = button(`Review ${labelText.toLowerCase()}`, () => reviewRestore(run, labelText, {
+        onCancel: () => openData().querySelector(`[data-review-backup="${key}"]`)?.focus(),
+      }));
+      review.dataset.reviewBackup = key;
+      append(checkpoints, review);
     }
     if (checkpoints.childElementCount) append(p,element('h3','Automatic checkpoints'),checkpoints);
     return p;
@@ -763,7 +828,16 @@
   }
   function saveResult(ok) {
     const existing=document.getElementById('upgrade-save-alert');
-    if(ok) {if(existing)existing.remove();return;}
+    if (ok) {
+      if (!existing) return;
+      // Hall recovery sits after Save & Quit. Return there when Retry clears the focused alert.
+      const saveQuit = existing.contains(document.activeElement)
+        ? existing.closest('.story-hof-save-recovery')?.previousElementSibling
+        : null;
+      existing.remove();
+      saveQuit?.focus();
+      return;
+    }
     const finale=document.querySelector('.story-league-finale[data-gallery-motif]:not([inert]):has([data-narr-choices])');
     if(finale?.__showFinaleSaveRecovery) {
       existing?.remove();
@@ -784,7 +858,9 @@
       return;
     }
     const inlineHost = document.querySelector('#modal-summary:not(.hidden):not([inert]) #summary-pages-scroll, '
-      + '#modal-story-bag:not(.hidden):not([inert]) .story-bag-modal-content');
+      + '#modal-story-bag:not(.hidden):not([inert]) .story-bag-modal-content, '
+      + '.story-hof-ceremony:not([inert]) .story-hof-save-recovery, '
+      + '#screen-story-trainercreate:not(.hidden) #story-create-fields');
     const host = inlineHost || document.body;
     const alert = existing || element('aside', null, 'upgrade-save-alert');
     if (!existing) {
@@ -837,15 +913,7 @@
     }
   });
   // An interrupted multi-key import is rolled back before the player continues.
-  const pending=read(RESTORE_JOURNAL);
-  if(pending && typeof pending==='object') {
-    try {
-      for(const [key,value] of Object.entries(pending)) if(PORTABLE_KEYS.includes(key)) {
-        if(value===null)global.localStorage.removeItem(key);else if(typeof value==='string')global.localStorage.setItem(key,value);
-      }
-      global.localStorage.removeItem(RESTORE_JOURNAL);
-    } catch(_) { global.__storySaveError='An interrupted restore needs recovery. Back up your data before continuing.'; }
-  }
+  if(global.GameStorage.recoverInterruptedRestore()==='failed') global.__storySaveError=global.GameStorage.storyProblem('recovering');
   applyPreferences();
   if(global.__storySaveError)saveResult(false);
 })(window);

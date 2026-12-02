@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#11151c">
-    <meta name="battle-version" content="2.0.9">
+    <meta name="battle-version" content="2.0.10">
     <title>Pokémon Arena</title>
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="icon" href="icons/app-icon.svg" type="image/svg+xml">
@@ -21,7 +21,7 @@
 <body class="home-screen">
     <main class="home-menu">
         <h1>Pokémon <span>Arena</span></h1>
-        <p class="game-version">Version 2.0.9</p>
+        <p class="game-version">Version 2.0.10</p>
         <nav class="home-actions" aria-label="Story">
             <a class="home-choice home-primary" id="title-continue" href="battle.html?entry=continue" hidden>
                 Continue <small id="title-save"></small>
@@ -77,9 +77,12 @@
                 document.getElementById('title-save').textContent = `${String(name).slice(0, 24)} · ${progress}`;
             }
         }
+        GameStorage.recoverInterruptedRestore();
         showSave();
         window.addEventListener('pageshow', showSave);
-        window.addEventListener('storage', event => { if (event.key === GameStorage.storyKey || event.key === null) showSave(); });
+        window.addEventListener('storage', event => {
+            if ([GameStorage.storyKey, GameStorage.restoreJournalKey, null].includes(event.key)) showSave();
+        });
         // Preserve older invitation and diagnostic URLs on the site root.
         if (location.search || location.hash) location.replace('battle.html' + location.search + location.hash);
         if ('serviceWorker' in navigator) {

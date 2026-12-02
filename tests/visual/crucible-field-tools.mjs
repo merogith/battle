@@ -81,8 +81,15 @@ try {
 
             await bag.getByRole('button', { name: 'Training', exact: true }).click();
             const resetUse = bag.locator('[data-bag-item="evResetCharm"] [data-bag-use]');
-            await resetUse.click();
             const resetTarget = bag.getByRole('button', { name: /48\/510 EV/ });
+            for (const dismissPicker of [() => page.keyboard.press('Escape'), () => page.goBack()]) {
+                await resetUse.click();
+                await resetTarget.waitFor();
+                await dismissPicker();
+                await resetUse.waitFor({ timeout: 3000 });
+                assert.equal(await resetUse.evaluate(node => node === document.activeElement), true);
+            }
+            await resetUse.click();
             assert.equal(await bag.getByRole('button', { name: /No EV training/ }).first().isDisabled(), true);
             const confirm = page.locator('#modal-game-confirm');
             await resetTarget.press('Enter');

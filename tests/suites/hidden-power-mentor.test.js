@@ -4,7 +4,7 @@
 // teach bare "Hidden Power" to ANY Pokémon; on teach it projects to that mon's
 // hpType, either its natural element or the type chosen with the one-time favor.
 //
-// These tests lock in: (1) the mentor scene exists and its onContinue flips the
+// These tests lock in: (1) the mentor scene exists and Continue saves the
 // flags; (2) the staged tutor pool includes "Hidden Power" only when unlocked, and
 // it is teachable (in the acceptance set) at City-1 stage; (3) "Hidden Power" is
 // priced at the pinned accessible tier, not Awakened; (4) the teach helpers project
@@ -28,11 +28,16 @@ test('the Diviner mentor scene exists and unlocks Hidden Power on continue', () 
     eng.sm.hiddenPowerUnlocked = false;
     eng.sm.hiddenPowerChoosePending = false;
     eng.sm.hpChooseGranted = false;
-    sc.onContinue();
+    const { StoryMode, document, localStorage } = E.window;
+    assert.equal(StoryMode.playTutorial('hiddenPowerMentor'), true);
+    document.querySelector('.story-tutorial-continue').click();
     assert.equal(eng.sm.hiddenPowerUnlocked, true, 'unlock flag set');
     assert.equal(eng.sm.hiddenPowerChoosePending, true, 'one-time choose token granted');
+    const saved = JSON.parse(localStorage.getItem('pbs_story_save'));
+    assert.equal(saved.hiddenPowerChoosePending, true, 'the saved run includes the favor');
+    assert.equal(saved.scenesShown[sc.metaKey], true, 'the same save records the lesson as seen');
     eng.sm.hiddenPowerChoosePending = false;
-    sc.onContinue();
+    assert.equal(StoryMode.playTutorial('hiddenPowerMentor'), false);
     assert.equal(eng.sm.hiddenPowerChoosePending, false, 'seeing the Diviner again cannot reissue a spent favor');
 });
 

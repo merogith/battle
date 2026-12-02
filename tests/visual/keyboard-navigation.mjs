@@ -239,7 +239,8 @@ async function verifyNotebookAndRecovery(page) {
   const savedSlot = entries.pbs_slot_1.entries.pbs_story_save;
   assert.equal(savedSlot.trainerProfile?.name || savedSlot.trainerName, 'Key Scout');
   assert.equal(entries.pbs_settings?.offlineDownload, undefined);
-  await activate(page, slot.getByRole('button', { name: 'Review and load' }));
+  const reviewSlot = slot.getByRole('button', { name: 'Review and load' });
+  await activate(page, reviewSlot);
   const restore = page.getByRole('dialog', { name: 'Review restoration' });
   await restore.waitFor({ state: 'visible' });
   assert.match(await restore.innerText(), /Save slot 1.*Restoring will replace your Story run.*Incoming backup.*Key Scout.*Pallet Town.*On this device.*Key Scout/s);
@@ -248,6 +249,9 @@ async function verifyNotebookAndRecovery(page) {
   assert.match(await restore.getByRole('button', { name: 'Restore this backup' }).getAttribute('class'), /upgrade-danger/);
   await page.keyboard.press('Escape');
   await restore.waitFor({ state: 'hidden' });
+  await hasFocus(reviewSlot);
+  await page.keyboard.press('Escape');
+  await recovery.waitFor({ state: 'hidden' });
   await hasFocus(entry);
   await page.keyboard.press('Escape');
   await settings.waitFor({ state: 'hidden' });

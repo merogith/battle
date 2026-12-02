@@ -5,6 +5,7 @@ const client = new ArenaBattleClient(error => {
   if (view && view.phase !== 'ended') showArenaSetup(error.message);
 });
 const $ = id => document.getElementById(id);
+const moveGuide = $('move-guide');
 const statusNames = { brn: 'Burned', frz: 'Frozen', par: 'Paralyzed', psn: 'Poisoned', tox: 'Badly poisoned', slp: 'Asleep' };
 const matchMessages = {
   preview: 'Choose your lead',
@@ -296,9 +297,22 @@ function renderMoves() {
   }));
 }
 
+function pushArenaHistory(detail) {
+  try { history.pushState({ ...history.state, ...detail }, ''); } catch { /* Explicit navigation still works. */ }
+}
+
+function armArenaMatchBack() {
+  if (!history.state?.arenaMatch) pushArenaHistory({ arenaMatch: true });
+}
+
+function clearArenaMatchHistory() {
+  const { arenaMatch, arenaMoveGuide } = history.state || {};
+  if (arenaMatch && arenaMoveGuide) history.go(-2);
+  else if (arenaMatch || arenaMoveGuide) history.back();
+}
+
 function openMoveGuide() {
-  if (busy || view?.phase !== 'move') return;
-  const guide = $('move-guide');
+  if (busy || view?.phase !== 'move' || moveGuide.open) return;
   const form = $('battle-form-toggle').checked ? view.battleForm : null;
   const formText = form?.kind === 'mega' ? `Mega Evolution · ${form.species}` : form?.label;
   $('move-guide-form').textContent = formText || '';
@@ -330,13 +344,19 @@ function openMoveGuide() {
     if (move.effect) card.append(element('p', { className: 'move-guide-effect', text: move.effect }));
     return card;
   }));
-  guide.showModal();
+  moveGuide.showModal();
+  moveGuide.scrollTop = 0;
+  // Consume one browser Back for the guide before it can leave the Arena.
+  if (!history.state?.arenaMoveGuide) pushArenaHistory({ arenaMoveGuide: true });
 }
 
 function draw(next, focus = true) {
   const opening = !view;
   const sendOut = next.turn > 0 && (!view || view.phase === 'preview');
+  const finished = view?.phase !== 'ended' && next.phase === 'ended';
   view = next;
+  if (opening && !finished) armArenaMatchBack();
+  if (finished) clearArenaMatchHistory();
   $('setup').hidden = true;
   const match = $('match');
   match.hidden = false;
@@ -504,7 +524,20 @@ $('latest-events').addEventListener('click', () => {
   $('battle-log').closest('details').querySelector('summary').focus({ preventScroll: true });
 });
 $('inspect-moves').addEventListener('click', openMoveGuide);
-$('move-guide').addEventListener('close', () => $('inspect-moves').focus({ preventScroll: true }));
+moveGuide.addEventListener('close', () => {
+  if (view && history.state?.arenaMoveGuide) history.back();
+  $('inspect-moves').focus({ preventScroll: true });
+});
+window.addEventListener('popstate', event => {
+  if (event.state?.arenaMoveGuide) openMoveGuide();
+  else if (moveGuide.open) moveGuide.close();
+  else if (!event.state?.arenaMatch && view && view.phase !== 'ended') {
+    if (window.confirm('Leave this Arena battle? Your current match will end.')) {
+      showArenaSetup();
+      history.back();
+    } else armArenaMatchBack();
+  }
+});
 
 $('download-replay').addEventListener('click', () => {
   if (!view?.replay) return;
@@ -519,6 +552,7 @@ $('download-replay').addEventListener('click', () => {
 
 function showArenaSetup(message = '') {
   matchEpoch++;
+  if (moveGuide.open) moveGuide.close();
   stopMotion();
   activeMotion = null;
   $('arena-motion-caption').textContent = '';
@@ -526,6 +560,7 @@ function showArenaSetup(message = '') {
   unlockActions();
   client.close();
   view = null;
+  clearArenaMatchHistory();
   $('battle-log').replaceChildren();
   followLatestLogEvents();
   $('setup').hidden = false;

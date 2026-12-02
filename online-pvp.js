@@ -8,6 +8,14 @@
     const STORAGE_KEY = 'pbs_online_display_name';
     const ENGINE_PROTOCOL = 1;
     const ROOM_RULE_KEYS = ['draftGrades', 'mechanics', 'classicMode', 'randomWeather', 'randomTerrain', 'partySize', 'pvpBattleItems'];
+    const JOIN_ROOM_MESSAGES = {
+        bad_code: 'Enter the code your host shared.',
+        not_found: 'Room not found. Check the code or ask the host for a new one.',
+        closed: 'This room has closed. Ask for a new code.',
+        full: 'Room is full — another player already joined.',
+        not_configured: 'Online rooms are unavailable.',
+        lookup_failed: 'Could not look up the room. Check your connection and try again.',
+    };
 
     let client = null;
     let roomId = null;
@@ -16,8 +24,8 @@
     let channel = null;
     let lastRemoteSeq = 0;
     let pendingDraftWrite = null;
+    let pendingGuestJoin = null;
     let guestRules = null;
-    let hostStartedBattle = false;
     let nativeRoomReady = false;
     let pushDataQueue = Promise.resolve();
     let remoteRowQueue = Promise.resolve();
@@ -76,6 +84,11 @@
         return s;
     }
 
+    function randomGuestToken() {
+        const bytes = global.crypto.getRandomValues(new Uint8Array(24));
+        return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    }
+
     function mergeData(prev, patch) {
         const base = prev && typeof prev === 'object' ? deepClone(prev) : {};
         return Object.assign(base, patch);
@@ -129,9 +142,18 @@
         // are SELECT-revoked for anon, and the client never needs them.
         const { data, error } = await awaitRoomRequest(
             sb.from('pvp_rooms').select('id, code, data, updated_at').eq('code', c).maybeSingle(), signal);
-        if (error) return { error: error.message };
+        if (error) {
+            console.warn('[OnlinePvP] look up room', error);
+            return { error: 'lookup_failed' };
+        }
         if (!data) return { error: 'not_found' };
         return { room: data };
+    }
+
+    function joinRoomError(code) {
+        const message = Object.hasOwn(JOIN_ROOM_MESSAGES, code) ? JOIN_ROOM_MESSAGES[code]
+            : 'Could not confirm the room. Check your connection and try again.';
+        return new Error(message, { cause: code });
     }
 
     function deepClone(o) {
@@ -655,18 +677,21 @@
             // id could clobber the row's `data` jsonb. Retry on duplicate_code
             // matches the pre-fix collision behavior.
             let rpcRes = null;
-            let lastErr = null;
             let code;
             for (let attempt = 0; attempt < 8; attempt++) {
                 code = randomCode();
                 const { data: r, error: rpcErr } = await awaitRoomRequest(
                     sb.rpc('try_create_pvp_room', { p_code: code, p_data: data }), signal);
-                if (rpcErr) { lastErr = rpcErr; throw rpcErr; }
+                if (rpcErr) {
+                    console.warn('[OnlinePvP] create room', rpcErr);
+                    throw new Error('Could not create the room. Check your connection and try again.');
+                }
                 if (r && r.ok) { rpcRes = r; break; }
-                if (r && r.error === 'duplicate_code') { lastErr = new Error('duplicate_code'); continue; }
-                throw new Error('try_create_pvp_room: ' + ((r && r.error) || 'unknown'));
+                if (r?.error === 'duplicate_code') continue;
+                console.warn('[OnlinePvP] create room rejected', r?.error);
+                throw new Error('Could not create the room. Try again.');
             }
-            if (!rpcRes) throw lastErr || new Error('Could not create room (code collision).');
+            if (!rpcRes) throw new Error('Could not get a room code. Try again.');
             roomId = rpcRes.id;
             roomCode = code;
             roomToken = rpcRes.host_token;
@@ -679,62 +704,84 @@
 
         async joinRoom(code, guestName, signal) {
             const sb = getClient();
-            if (!sb) throw new Error('Supabase not configured');
+            if (!sb) throw joinRoomError('not_configured');
             const r = await fetchRoomByCode(code, signal);
-            if (r.error) throw new Error(r.error);
+            if (r.error) throw joinRoomError(r.error);
             const prev = r.room.data || {};
-            if (readDeparture(prev)) throw new Error('This room has closed. Ask for a new code.');
-            if (prev.guest_joined) throw new Error('Room is full — another player already joined.');
+            const retry = pendingGuestJoin?.roomId === r.room.id;
+            if (readDeparture(prev)) {
+                if (retry) pendingGuestJoin = null;
+                throw joinRoomError('closed');
+            }
+            if (prev.guest_joined && !retry) throw joinRoomError('full');
             const nm = (guestName || '').trim() || 'Guest';
             global.localStorage.setItem(STORAGE_KEY, nm);
-            const { data: jr, error: jrErr } = await awaitRoomRequest(
-                sb.rpc('try_join_pvp_room', { p_room_id: r.room.id, p_guest_name: nm }), signal);
-            if (jrErr) throw jrErr;
+            const reservation = retry ? pendingGuestJoin : { roomId: r.room.id, token: randomGuestToken() };
+            pendingGuestJoin = reservation;
+            const args = { p_room_id: r.room.id, p_guest_name: nm };
+            const existingV2Request = reservation.v2MayHaveCommitted;
+            reservation.v2MayHaveCommitted = true;
+            let legacy = false;
+            let { data: jr, error: jrErr } = await awaitRoomRequest(
+                sb.rpc('try_join_pvp_room_v2', { ...args, p_guest_token: reservation.token }), signal);
+            if (jrErr?.code === 'PGRST202') {
+                reservation.v2MayHaveCommitted = existingV2Request;
+                if (!existingV2Request) {
+                    if (prev.guest_joined) throw joinRoomError('full');
+                    legacy = true;
+                    ({ data: jr, error: jrErr } = await awaitRoomRequest(sb.rpc('try_join_pvp_room', args), signal));
+                }
+            }
+            if (jrErr) {
+                console.warn('[OnlinePvP] join room', jrErr);
+                throw joinRoomError('join_failed');
+            }
             if (!jr || !jr.ok) {
-                const code = jr && jr.error;
-                if (code === 'full') throw new Error('Room is full — another player already joined.');
-                if (code === 'not_found') throw new Error('Room not found.');
-                throw new Error('Could not join room.');
+                if (jr?.error && pendingGuestJoin === reservation) pendingGuestJoin = null;
+                throw joinRoomError(jr?.error || 'join_failed');
             }
-            // Capture the guest token (issued only to the joining client) for
-            // subsequent pvp_push_data calls. The token is the only secret
-            // bound to the guest's identity in this room.
-            roomId = r.room.id;
-            roomCode = r.room.code;
-            role = 2;
-            roomToken = jr.guest_token || null;
+            if (typeof jr.guest_token !== 'string' || !jr.guest_token ||
+                (!legacy && jr.guest_token !== reservation.token)) throw new Error('Could not confirm the guest seat. Try again.');
+            const token = jr.guest_token;
             let joined = { ...r.room, data: jr.data || prev };
-            if (readDeparture(joined.data)) {
-                this.dispose();
-                throw new Error('This room has closed. Ask for a new code.');
-            }
-            if (prev.host_engine_protocol === ENGINE_PROTOCOL && !signal?.aborted) {
+            const requireCurrentJoin = () => {
+                if (signal?.aborted || pendingGuestJoin !== reservation) throw new Error('The room request timed out. Check your connection and try again.');
+                if (readDeparture(joined.data)) {
+                    pendingGuestJoin = null;
+                    throw joinRoomError('closed');
+                }
+            };
+            requireCurrentJoin();
+            if (!supportsNativeEngine(joined.data) && prev.host_engine_protocol === ENGINE_PROTOCOL) {
                 try {
-                    const negotiated = await this._pushDataImpl({ guest_engine_protocol: ENGINE_PROTOCOL }, undefined, signal);
-                    if (negotiated) joined = { ...joined, data: negotiated };
-                    nativeRoomReady = true;
+                    const { data: handshake, error } = await awaitRoomRequest(sb.rpc('pvp_push_data', {
+                        p_room_id: r.room.id, p_token: token, p_patch: { guest_engine_protocol: ENGINE_PROTOCOL },
+                    }), signal);
+                    if (error || !handshake?.ok) throw error || new Error('Could not negotiate the room engine.');
+                    if (handshake.data) joined = { ...joined, data: handshake.data };
                 } catch (error) {
                     // The join succeeded even if the optional handshake did not.
-                    nativeRoomReady = false;
                     console.warn('[OnlinePvP] engine negotiation', error);
                 }
             }
+            requireCurrentJoin();
+            try {
+                const { data: rowFresh, error: freshErr } = await awaitRoomRequest(
+                    sb.from('pvp_rooms').select('id, code, data, updated_at').eq('id', r.room.id).single(), signal);
+                if (freshErr) console.warn('[OnlinePvP] joinRoom refresh', freshErr);
+                if (rowFresh && (rowFresh.data?.seq || 0) >= (joined.data.seq || 0)) joined = rowFresh;
+            } catch (error) {
+                console.warn('[OnlinePvP] joinRoom refresh', error);
+            }
+            requireCurrentJoin();
+            roomId = r.room.id;
+            roomCode = r.room.code;
+            role = 2;
+            roomToken = jr.guest_token;
+            nativeRoomReady = supportsNativeEngine(joined.data);
             lastRemoteSeq = joined.data.seq ?? lastRemoteSeq;
+            pendingGuestJoin = null;
             this._subscribe();
-            if (!signal?.aborted) {
-                try {
-                    const { data: rowFresh, error: freshErr } = await awaitRoomRequest(
-                        sb.from('pvp_rooms').select('id, code, data, updated_at').eq('id', roomId).single(), signal);
-                    if (freshErr) console.warn('[OnlinePvP] joinRoom refresh', freshErr);
-                    if (rowFresh) joined = rowFresh;
-                } catch (error) {
-                    console.warn('[OnlinePvP] joinRoom refresh', error);
-                }
-            }
-            if (readDeparture(joined.data)) {
-                this.dispose();
-                throw new Error('This room has closed. Ask for a new code.');
-            }
             return joined;
         },
 
@@ -804,7 +851,6 @@
             }
             const subscribedRoom = roomId;
             const subscribedToken = roomToken;
-            let hadDrop = false;
             channel = sb.channel('room-' + roomId)
                 .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'pvp_rooms', filter: 'id=eq.' + roomId }, (payload) => {
                     if (inRoom(subscribedRoom, subscribedToken)) this._onRemoteRow(payload.new);
@@ -812,25 +858,19 @@
                 .subscribe((status, err) => {
                     if (!inRoom(subscribedRoom, subscribedToken)) return;
                     if (status === 'SUBSCRIBED') {
-                        // postgres_changes only streams UPDATEs from now on — any row
-                        // change during an outage was missed, and because _onRemoteRow
-                        // gates on seq monotonicity a later update can't backfill it.
-                        // On a (re)subscribe that follows a drop, pull head once and
-                        // replay it so a transient blip can't silently desync the match.
-                        if (hadDrop) {
-                            hadDrop = false;
-                            this._resyncFromHead();
-                        }
+                        // A guest can join before the first subscription opens.
+                        // Read head after opening the stream so either path sees
+                        // every update across the initial connect or reconnect.
+                        void this._resyncFromHead();
                         return;
                     }
                     if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-                        hadDrop = true;
                         console.warn('[OnlinePvP] Realtime', status, err && err.message ? err.message : err);
                     }
                 });
         },
 
-        // One-shot catch-up read used after a Realtime reconnect. Feeds the current
+        // One-shot catch-up read used after a Realtime subscription. Feeds the current
         // row through the normal _onRemoteRow path, which is seq-gated and therefore
         // a no-op if we never actually fell behind.
         async _resyncFromHead() {
@@ -885,7 +925,6 @@
             departureRequest = null;
             pushDataQueue = Promise.resolve();
             remoteRowQueue = Promise.resolve();
-            hostStartedBattle = false;
             nativeRoomReady = false;
             hostResolving = false;
             hostLastResolvedTurn = 0;
@@ -1382,57 +1421,69 @@
         },
 
         async afterHostStartBattle(state) {
-            if (!this.isHost() || !roomId || roomDeparture) return;
+            if (!this.isHost() || !roomId || roomDeparture) return false;
             const id = roomId;
             const token = roomToken;
             // New battle (incl. rematch) resets pending_turn to 1, so clear the fence
             // or the first turn of a rematch would be skipped as "already resolved".
             hostLastResolvedTurn = 0;
-            // Include latest display names + match format so guest stays in sync
-            const { data: nameRow, error: nameErr } = await getClient().from('pvp_rooms').select('data').eq('id', id).single();
-            if (!inRoom(id, token)) return;
-            if (nameErr || !nameRow || nameRow.data == null) {
-                console.warn('[OnlinePvP] afterHostStartBattle fetch', nameErr);
-                return;
-            }
-            const nPrev = nameRow.data;
-            if (readDeparture(nPrev)) return this._onRemoteRow(nameRow);
-            const round = nPrev.round_number || 1;
-            const native = state.battleEngine === 'showdown';
-            if (native) {
-                state._onlineNativeRevision = 1;
-                state._onlineNativeRound = round;
-            }
-            const blob = exportBattleSnapshot(state);
-            const h = simpleHash(blob);
-            const deadlineIso = typeof global.computeOnlineBattleTurnDeadlineIso === 'function' ? global.computeOnlineBattleTurnDeadlineIso(state) : null;
-            const battle_log_html = captureBattleLogHtml();
-            await this.pushData({
-                phase: 'battle',
-                draft_deadline_iso: null,
-                battle_turn_deadline_iso: deadlineIso,
-                battle_start_blob: blob,
-                battle_start_hash: h,
-                battle_log_html,
-                host_display_name: nPrev.host_display_name || (global.localStorage && global.localStorage.getItem('pbs_online_display_name')) || 'Host',
-                guest_display_name: nPrev.guest_display_name,
-                match_options: nPrev.match_options,
-                p1_wins: nPrev.p1_wins || 0,
-                p2_wins: nPrev.p2_wins || 0,
-                round_number: round,
-                battle: {
-                    ...(native ? { engine: 'showdown' } : {}),
-                    pending_turn: 1,
-                    p1_pick: null,
-                    p2_pick: null,
-                    p1_gimmick: null,
-                    p2_gimmick: null,
-                    resolved_turn: 0,
-                    state_blob: null,
-                    state_hash: null
+            const openingStillActive = () => inRoom(id, token) && !roomDeparture && !state.isOver;
+            for (const delay of [0, ...HOST_PUBLISH_RETRY_MS]) {
+                if (delay) await new Promise(resolve => global.setTimeout(resolve, delay));
+                if (!openingStillActive()) return false;
+                try {
+                    const { data: row, error } = await getClient().from('pvp_rooms').select('data').eq('id', id).single();
+                    if (!openingStillActive()) return false;
+                    if (error || !row?.data) throw error || new Error('Room is unavailable');
+                    const room = row.data;
+                    if (readDeparture(room)) {
+                        void this._onRemoteRow(row);
+                        return false;
+                    }
+                    const round = room.round_number || 1;
+                    const native = state.battleEngine === 'showdown';
+                    if (native) {
+                        state._onlineNativeRevision = 1;
+                        state._onlineNativeRound = round;
+                    }
+                    const blob = exportBattleSnapshot({ ...state, isLocked: false });
+                    const hash = simpleHash(blob);
+                    // When the server accepted the opening but its reply was lost,
+                    // use the saved board rather than publishing it again.
+                    if (room.phase === 'battle' && room.battle_start_hash === hash) {
+                        global.__onlineBattleDeadlineIso = room.battle_turn_deadline_iso || null;
+                        return true;
+                    }
+                    if (room.phase !== 'draft') return false;
+                    const deadline = global.computeOnlineBattleTurnDeadlineIso?.(state) || null;
+                    await this.pushData({
+                        phase: 'battle',
+                        draft_deadline_iso: null,
+                        battle_turn_deadline_iso: deadline,
+                        battle_start_blob: blob,
+                        battle_start_hash: hash,
+                        battle_log_html: captureBattleLogHtml(),
+                        battle: {
+                            ...(native ? { engine: 'showdown' } : {}),
+                            pending_turn: 1,
+                            p1_pick: null,
+                            p2_pick: null,
+                            p1_gimmick: null,
+                            p2_gimmick: null,
+                            resolved_turn: 0,
+                            state_blob: null,
+                            state_hash: null
+                        }
+                    });
+                    if (!openingStillActive()) return false;
+                    global.__onlineBattleDeadlineIso = deadline;
+                    return true;
+                } catch (error) {
+                    if (!openingStillActive()) return false;
+                    console.warn('[OnlinePvP] publish battle opening', error);
                 }
-            }, nPrev);
-            if (inRoom(id, token)) hostStartedBattle = true;
+            }
+            return false;
         },
 
         async guestApplyBattleStart(state, roomData) {

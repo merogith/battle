@@ -86,6 +86,17 @@ async function closeMoveDetails(page, guide) {
   assert.equal(await page.locator('#inspect-moves').evaluate(node => node === document.activeElement), true);
 }
 
+async function backFromMatch(page, leave) {
+  const prompt = page.waitForEvent('dialog');
+  const navigation = page.goBack();
+  const dialog = await prompt;
+  assert.equal(dialog.type(), 'confirm');
+  assert.match(dialog.message(), /Leave this Arena battle/);
+  if (leave) await dialog.accept();
+  else await dialog.dismiss();
+  await navigation;
+}
+
 async function testTeamImport(page, context) {
   await page.getByLabel('Battle rules').selectOption('gen9ou');
   const importSection = page.getByText('Import your team', { exact: true });
@@ -406,7 +417,31 @@ try {
     assert.match(await moveCard(guide, 'Headlong Rush').innerText(), /Base power 120[\s\S]*Accuracy 100%[\s\S]*lowers the user/i);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     if (out) await page.screenshot({ path: join(out, `${name}-move-details.png`) });
+    if (name === 'phone-short-landscape') {
+      const bounds = await guide.boundingBox();
+      await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+      await page.mouse.wheel(0, 440);
+      await page.waitForFunction(() => document.getElementById('move-guide').scrollTop > 80);
+      await guide.getByRole('button', { name: 'Close', exact: true }).tap();
+      await page.waitForFunction(() => !history.state?.arenaMoveGuide);
+      await openMoveDetails(page, touch);
+      assert.equal(await guide.evaluate(panel => panel.scrollTop), 0, 'reopening Move Details starts with the first move');
+    }
+    if (name === 'phone-portrait') {
+      await page.goBack();
+      assert.equal(page.url(), pageUrl);
+      await guide.waitFor({ state: 'hidden' });
+      assert.equal(await page.locator('#inspect-moves').evaluate(node => node === document.activeElement), true);
+      await atTurn(page, 1);
+      await openMoveDetails(page, touch);
+    }
     await closeMoveDetails(page, guide);
+    if (name === 'phone-portrait') {
+      await page.waitForFunction(() => !history.state?.arenaMoveGuide);
+      await backFromMatch(page, false);
+      assert.equal(page.url(), pageUrl);
+      await atTurn(page, 1);
+    }
     assert.match(await page.getByRole('button', { name: /Headlong Rush/ }).innerText(), /8\/8 PP/);
     await atTurn(page, 1);
     await page.getByRole('button', { name: /Headlong Rush/ }).click();
@@ -446,6 +481,11 @@ try {
     await atTurn(page, 4);
     assert.ok((await page.locator('#battle-log').innerText()).includes('Gholdengo Terastallized into Steel!'));
     assert.equal(await page.getByRole('checkbox', { name: 'Tera Steel' }).isVisible(), false);
+    if (name === 'phone-portrait') {
+      await context.setOffline(false);
+      await backFromMatch(page, true);
+      await page.waitForURL(base.href);
+    }
     if (name === 'desktop') {
       await finishBattle(page);
       assert.equal(await page.locator('#player-active .combatant-name').innerText(), 'Team fainted');

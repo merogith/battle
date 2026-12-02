@@ -91,6 +91,33 @@ test('Underground preserves Pokémon, Gold and confirmed sale on storage denial'
   assert.equal(storage.get(saveKey), sold, 'the same partner cannot be sold again');
 });
 
+test('PC Release preserves a story-bound partner or favorite', async () => {
+  const run = start();
+  let confirmations = 0;
+  window.showGameConfirm = async () => { confirmations++; return true; };
+  const reserve = run.pcBox[0];
+  reserve.unsellable = true;
+  assert.equal(story.upgrades.save(), true);
+  const boundSave = storage.get(saveKey);
+  await story.pcRelease(reserve.id);
+  assert.match(alerts.at(-1), /protected by the story/);
+  assert.equal(storage.get(saveKey), boundSave);
+
+  delete reserve.unsellable;
+  reserve.favorite = true;
+  assert.equal(story.upgrades.save(), true);
+  const favoriteSave = storage.get(saveKey);
+  await story.pcRelease(reserve.id);
+  assert.match(alerts.at(-1), /Notebook/);
+  assert.equal(storage.get(saveKey), favoriteSave);
+  assert.equal(confirmations, 0);
+
+  delete reserve.favorite;
+  await story.pcRelease(reserve.id);
+  assert.equal(confirmations, 1);
+  assert.deepEqual(JSON.parse(storage.get(saveKey)).pcBox, []);
+});
+
 test('A missing, rejected or canceled confirmation cannot sell the Master Ball', async () => {
   const run = start();
   const before = storage.get(saveKey);

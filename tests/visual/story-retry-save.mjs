@@ -17,13 +17,19 @@ const prompts = [
   '[data-vs2-battle]',
 ].map(selector => selector + ':visible').join(',');
 
-async function reach(page, target, { activate = false } = {}) {
+async function reach(page, target) {
   for (let step = 0; step < 50; step++) {
     const prompt = page.locator(prompts).last();
     try {
-      if (await prompt.count()) await prompt.click({ timeout: 1000 });
-      else if (await target.isVisible()) {
-        await target.click({ trial: !activate, timeout: 500 });
+      if (await prompt.count()) {
+        if (await prompt.getAttribute('data-vs2-pick') === 'stoic') {
+          const stakes = page.locator('.story-vs-intro [data-vs2-stakes]');
+          assert.ok(await stakes.isVisible(), 'Banter explains the damage tradeoff before any reply');
+          assert.match(await stakes.innerText(), /raise or lower.*5% this battle.*Silence leaves damage unchanged/);
+        }
+        await prompt.click({ timeout: 1000 });
+      } else if (await target.isVisible()) {
+        await target.click({ trial: true, timeout: 500 });
         return;
       }
     } catch (error) {
@@ -192,7 +198,9 @@ try {
       const leaveMart = page.locator('#screen-story-shop .story-shop-back-btn');
       if (withBag) {
         const stock = page.locator('#screen-story-shop [data-item-id="maxElixir"]');
-        await reach(page, stock.getByRole('button', { name: 'Buy', exact: true }), { activate: true });
+        const buy = stock.getByRole('button', { name: 'Buy', exact: true });
+        await reach(page, buy);
+        await buy.click();
         assert.equal((await saved(page)).inventory.maxElixir, 1);
       }
       await reach(page, leaveMart.filter({ visible: true }).or(objective.filter({ visible: true })).first());
@@ -252,6 +260,15 @@ try {
       assert.equal(defeat.event, before.event);
       assert.equal(defeat.losses, before.losses + 1);
 
+      if (playToLoss) {
+        await page.goBack();
+        const storyMenu = page.locator('#screen-story-menu');
+        await storyMenu.waitFor({ timeout: 4000 });
+        await storyMenu.getByRole('button', { name: 'Continue Run' }).click();
+        await gameOver.waitFor();
+        assert.deepEqual(await saved(page), defeat, 'browser Back and Continue preserve the defeat checkpoint');
+      }
+
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.locator('#app-loading-overlay').waitFor({ state: 'hidden' });
       await story.click();
@@ -264,7 +281,36 @@ try {
       assert.deepEqual(await snapshot(page), initial, 'Retry rebuilds the same opening board');
       assert.deepEqual(await playMove(page, fight, playToLoss), first, 'the first real action gets the same result after Retry');
       await lose(page);
-      await gameOver.getByRole('button', { name: /Return to last city/i }).click();
+      const retreat = gameOver.getByRole('button', { name: /Return to last city/i });
+      if (playToLoss) {
+        const retreatState = () => page.evaluate(() => {
+          const { gold, eventIndex, inventory, team, currentEnemyLock, storyBattleCheckpoint,
+            storyRetryInventorySnapshot, storyRetreatBattleRowId } = window.StoryMode.state;
+          return { gold, eventIndex, inventory, team, currentEnemyLock, storyBattleCheckpoint,
+            storyRetryInventorySnapshot, storyRetreatBattleRowId, saved: localStorage.getItem('pbs_story_save') };
+        });
+        const beforeRetreat = await retreatState();
+        await page.evaluate(() => {
+          const write = Storage.prototype.setItem;
+          Storage.prototype.setItem = function (key, value) {
+            if (key === 'pbs_story_save') {
+              Storage.prototype.setItem = write;
+              throw new DOMException('Fixture blocked the retreat write', 'QuotaExceededError');
+            }
+            return write.call(this, key, value);
+          };
+        });
+        await retreat.click();
+        assert.ok(await gameOver.isVisible(), 'a rejected retreat must keep the defeat screen');
+        assert.deepEqual(await retreatState(), beforeRetreat, 'a failed retreat must preserve the active defeat and saved bytes');
+        const alert = page.locator('#modal-game-alert');
+        assert.match(await alert.innerText(), /Could not save the return to town/);
+        await alert.getByRole('button', { name: 'OK', exact: true }).click();
+        assert.equal(await retreat.evaluate(el => el === document.activeElement), true);
+        await retreat.click();
+        const expectedFee = Math.min(beforeRetreat.gold, Math.ceil(beforeRetreat.gold / 200) * 100);
+        assert.equal((await saved(page)).gold, beforeRetreat.gold - expectedFee, 'a successful Hard retreat charges its fee once');
+      } else await retreat.click();
       await reach(page, objective);
       assert.deepEqual(await enemyLock(page), locked, 'retreat preserves the entire rival build');
       await page.reload({ waitUntil: 'domcontentloaded' });

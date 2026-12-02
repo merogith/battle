@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright';
+import { chromium, firefox, webkit } from 'playwright';
 
 const game = new URL(process.env.BATTLE_TEST_URL || 'http://127.0.0.1:5173/battle.html');
-const browser = await chromium.launch({ executablePath: process.env.BATTLE_TEST_CHROMIUM });
+const engine = process.env.BATTLE_TEST_ENGINE || 'chromium';
+const browserType = { chromium, firefox, webkit }[engine];
+assert.ok(browserType, `Unsupported browser engine ${engine}`);
+const browser = await browserType.launch(engine === 'chromium'
+  ? { executablePath: process.env.BATTLE_TEST_CHROMIUM } : {});
 
 try {
   for (const [shard, missingCity, healthyCity] of [
@@ -63,7 +67,20 @@ try {
     for (const [part, count] of requestCounts) assert.equal(count, part === shard ? 3 : 1, `${part} refetch count`);
 
     if (missingCity !== null) {
+      if (shard === 'opening') {
+        await page.setViewportSize({ width: 280, height: 250 });
+      }
       await host.locator('[data-adventure-open]').click();
+      if (shard === 'opening') {
+        const chapter = page.getByRole('dialog', { name: 'The Empty Circle', exact: true });
+        const hint = chapter.getByText('Scroll for more', { exact: true });
+        await hint.waitFor();
+        await page.keyboard.press('End');
+        await hint.waitFor({ state: 'hidden' });
+        assert.ok(await chapter.evaluate(dialog => dialog.scrollTop > 0));
+        await page.keyboard.press('Home');
+        await hint.waitFor();
+      }
       const next = page.locator('[data-adventure-next]:visible');
       while (await next.count()) await next.click();
       await page.locator('[data-adventure-pick="act"]').click();
@@ -75,7 +92,7 @@ try {
     assert.deepEqual(errors, []);
     await page.close();
   }
-  console.log('Field chapters passed all four single-shard failures, isolated Archive identity, retry and focus.');
+  console.log(`${engine}: Field chapters passed single-shard failures, isolated Archive identity, retry, focus and compact scrolling.`);
 } finally {
   await browser.close();
 }

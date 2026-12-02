@@ -181,9 +181,11 @@ try {
     await page.evaluate(() => {
         const run = window.StoryMode.state;
         for (const item of window.STONE_SHOP_ITEMS) run.inventory[item.id] = 1;
-        Object.assign(run.inventory, { expShareVoucher: 1, evResetCharm: 1, heartScale: 1, protein: 3, rareCandy: 1 });
+        Object.assign(run.inventory, { expShareVoucher: 1, evResetCharm: 1, heartScale: 1, protein: 3, rareCandy: 1, stoneToken: 2 });
         run.team[0].build.evs = { atk: 48 };
         run.scenesShown['tutorial-first-move-tutor'] = true;
+        run.scenesShown['tutorial-first-stone-sage'] = true;
+        run.scenesShown['tutorial-first-stone-shop'] = true;
         window.StoryMode.upgrades.save();
         window.StoryMode.enterCity();
     });
@@ -256,6 +258,34 @@ try {
     assert.equal(await button('Key items', bag).getAttribute('aria-pressed'), 'true');
     assert.equal(await button('Visit Move Tutor with this voucher', bag).evaluate(el => el === document.activeElement), true);
     assert.equal((await saved()).inventory.heartScale, voucherUnits);
+    await button('Close', bag).click();
+    assert.equal(await openBag.evaluate(el => el === document.activeElement), true, 'Close restores the original town Bag launcher after a service');
+
+    await openBag.press('Enter');
+    const stoneVoucher = button('Visit Stones and Beyond with this voucher', bag);
+    await stoneVoucher.click();
+    const stoneShop = page.locator('#screen-story-stone-shop');
+    const stone = stoneShop.locator('[data-stone-item="fireStone"]');
+    const redeem = button('Redeem Token', stone);
+    const beforeRedemption = await saved();
+    await redeem.press('Enter');
+    await button('Cancel', confirm).click();
+    assert.deepEqual(await saved(), beforeRedemption);
+    assert.equal(await redeem.evaluate(el => el === document.activeElement), true);
+    for (const remaining of [1, 0]) {
+        await page.keyboard.press('Enter');
+        await button('OK', confirm).click();
+        const after = await saved();
+        assert.equal(after.inventory.stoneToken, remaining);
+        assert.equal(after.inventory.fireStone, beforeRedemption.inventory.fireStone + (2 - remaining));
+        assert.equal(after.gold, beforeRedemption.gold);
+        const target = remaining ? redeem : stone.getByRole('heading', { name: 'Fire Stone', exact: true });
+        assert.equal(await target.evaluate(el => el === document.activeElement), true);
+    }
+    await button('Back to Bag', stoneShop).first().click();
+    assert.equal(await button('Key items', bag).evaluate(el => el === document.activeElement), true);
+    await button('Close', bag).click();
+    assert.equal(await openBag.evaluate(el => el === document.activeElement), true);
 
     assert.deepEqual(errors, []);
     console.log('Passed city summary, keyboard training and sales, evolution items, service return, and errands across reloads.');

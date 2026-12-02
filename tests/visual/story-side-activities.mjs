@@ -1,14 +1,19 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
 
 const base = new URL(process.env.BATTLE_TEST_URL || 'http://127.0.0.1:5173/battle.html');
 const output = resolve(process.env.BATTLE_PLAYTEST_OUT || 'agent-state/playthrough/side-activities/focus');
 const fixture = new URL(base);
 fixture.searchParams.set('testmega', '1');
 await mkdir(output, { recursive: true });
-const browser = await chromium.launch({ executablePath: process.env.BATTLE_TEST_CHROMIUM });
+const engine = process.env.BATTLE_TEST_ENGINE || 'chromium';
+const browserType = { chromium, webkit }[engine];
+assert.ok(browserType, `Unsupported browser engine ${engine}`);
+const browser = await browserType.launch({
+  executablePath: engine === 'webkit' ? process.env.BATTLE_TEST_WEBKIT : process.env.BATTLE_TEST_CHROMIUM,
+});
 const results = { findings: [], trace: [], fixture: 'Visited hub debug saves. Payments, wagers, choices, navigation, and Fight Club team selection use game controls. Fight Club defeat uses the developer control after a played turn.' };
 
 async function record(page, name, details = {}) {
@@ -72,7 +77,7 @@ async function denyStoryWrite(page, check) {
 
 async function caseRun(name, viewport, run, reducedMotion = 'reduce') {
   if (process.env.BATTLE_SIDE_PHASE && process.env.BATTLE_SIDE_PHASE !== name) return;
-  const context = await browser.newContext({ viewport, reducedMotion, serviceWorkers: 'block' });
+  const context = await browser.newContext({ viewport, reducedMotion, serviceWorkers: 'block', hasTouch: name.startsWith('safari') });
   try {
     await context.route('**/*', route => new URL(route.request().url()).origin === base.origin ? route.continue() : route.abort());
     const page = await context.newPage();
@@ -130,23 +135,121 @@ try {
     await catchScreen.getByRole('button', { name: /Next encounter|Skip/ }).click();
     await advance(page, paidSafari(page));
     assert.equal((await safSession(page)).encountersUsed, beforeSkip.encountersUsed + 1);
+
+    // Pause only the presentation so Back runs while the real throw is settling.
+    const animation = await page.evaluateHandle(() => {
+      const original = window.StoryFx.throwBall;
+      let finish;
+      window.StoryFx.throwBall = () => new Promise(resolve => { finish = resolve; });
+      return { release: () => { window.StoryFx.throwBall = original; finish(); } };
+    });
+    const ballsBeforeThrow = (await safSession(page)).ballsLeft;
+    await paidSafari(page).click();
+    const encounterBody = catchScreen.locator('#story-catch-body');
+    assert.equal(await encounterBody.getAttribute('aria-busy'), 'true');
+    await page.goBack();
+    assert.equal(await catchScreen.isVisible(), true, 'Back keeps the in-flight throw on its encounter');
+    assert.equal(await encounterBody.getAttribute('aria-busy'), 'true');
+    assert.equal((await safSession(page)).ballsLeft, ballsBeforeThrow - 1);
+    await animation.evaluate(held => held.release());
+    await page.locator('#story-catch-body:not([aria-busy])').waitFor();
+    const sendToPc = catchScreen.getByRole('button', { name: /Send .* to PC/ });
+    if (await sendToPc.isVisible()) {
+      await page.goBack();
+      assert.equal(await sendToPc.isVisible(), true, 'Back preserves an unresolved placement');
+      await sendToPc.click();
+    }
+    if (await next.isVisible()) {
+      await page.goBack();
+      assert.equal(await next.isVisible(), true, 'Back preserves the encounter result');
+      await next.click();
+    }
+    await advance(page, paidSafari(page));
+
     const leave = catchScreen.getByRole('button', { name: /Leave Safari/ });
     const beforeExit = await safSession(page);
+    const beforeExitSave = await page.evaluate(() => localStorage.getItem('pbs_story_save'));
+    const ordinaryStock = (await live(page, 'balls')).balls;
+    const confirmation = page.locator('#modal-game-confirm');
     const exitReceipt = page.getByRole('dialog').filter({ hasText: /warden takes back your unused Safari Balls/i });
+    await leave.focus();
+    await page.goBack();
+    await confirmation.getByText(/unused Safari Balls expire/i).waitFor();
+    await page.goBack();
+    await confirmation.waitFor({ state: 'hidden' });
+    assert.deepEqual(await safSession(page), beforeExit);
+    assert.equal(await leave.evaluate(button => button === document.activeElement), true, 'cancelling Back restores encounter focus');
+
+    await leave.tap();
+    await confirmation.getByText(/unused Safari Balls expire/i).waitFor();
+    await confirmButton(page, 'Cancel').tap();
+    await confirmation.waitFor({ state: 'hidden' });
+    assert.equal(await leave.isVisible(), true, 'cancelling the visible exit keeps the encounter playable');
+    assert.deepEqual(await safSession(page), beforeExit);
+    assert.equal(await page.evaluate(() => localStorage.getItem('pbs_story_save')), beforeExitSave);
+    assert.equal(await leave.evaluate(button => button === document.activeElement), true, 'cancelling the visible exit restores focus');
+    await record(page, 'safari-visible-leave-cancelled');
+
+    await page.goBack();
+    await confirmation.getByText(/unused Safari Balls expire/i).waitFor();
     await denyStoryWrite(page, async () => {
-      await leave.click();
+      await confirmButton(page, 'OK').click();
       assert.equal(await leave.isVisible(), true, 'the current Safari encounter is still playable');
       assert.equal(await exitReceipt.isVisible(), false, 'a denied leave does not announce a completed visit');
       assert.deepEqual(await safSession(page), beforeExit);
+      assert.equal(await page.evaluate(() => localStorage.getItem('pbs_story_save')), beforeExitSave);
       await record(page, 'safari-leave-write-denied');
     });
-    await leave.click();
+    await leave.tap();
+    await confirmation.getByText(/unused Safari Balls expire/i).waitFor();
+    await confirmButton(page, 'OK').tap();
     await exitReceipt.waitFor();
     await advance(page, action(page, 'safari'));
     await reloadAndContinue(page);
     await advance(page, action(page, 'safari'));
     assert.equal(await safSession(page), undefined);
+    assert.deepEqual((await live(page, 'balls')).balls, ordinaryStock);
     await record(page, 'safari-left-and-reloaded');
+  });
+
+  await caseRun('safari-warden', { width: 568, height: 260 }, async page => {
+    await checkpoint(page, 5, { badges: 4, safari: {}, runSeed: 5, scenesShown: {} });
+    await advance(page, action(page, 'safari'));
+    await action(page, 'safari').tap();
+    const lesson = page.getByRole('dialog', { name: 'Safari Warden', exact: true });
+    const reader = lesson.getByRole('group', { name: 'Tutorial text' });
+    const hint = lesson.getByText('Scroll for more', { exact: true });
+    const proceed = lesson.getByRole('button', { name: /Continue/ });
+    for (const [index, title] of ['Safari Zone', 'Safari Rules'].entries()) {
+      await lesson.locator('.story-dialog-nameplate').getByText(title, { exact: true }).waitFor();
+      await hint.waitFor({ timeout: 3500 });
+      await page.waitForFunction(() => document.activeElement?.classList.contains('story-tutorial-scene'));
+      assert.ok(await reader.evaluate(element => element.scrollHeight > element.clientHeight));
+      assert.ok(await proceed.evaluate(element => {
+        const box = element.getBoundingClientRect();
+        return box.height >= 44 && box.top >= 0 && box.bottom <= innerHeight &&
+          element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+      }), 'Continue stays tappable while the tutorial asks the player to scroll');
+      await record(page, `safari-warden-${index + 1}-scroll-cue`);
+      await page.keyboard.press('End');
+      await hint.waitFor({ state: 'hidden' });
+      assert.ok(await reader.evaluate(element => element.scrollTop > 0));
+      await page.keyboard.press('Home');
+      await hint.waitFor();
+      if (index === 1) {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await hint.waitFor({ state: 'hidden' });
+        assert.ok(await reader.evaluate(element => element.scrollHeight <= element.clientHeight + 1));
+        await page.setViewportSize({ width: 568, height: 260 });
+        await hint.waitFor();
+      }
+      await page.keyboard.press('Tab');
+      assert.equal(await proceed.evaluate(element => element === document.activeElement), true);
+      await page.keyboard.press('Enter');
+    }
+    await lesson.waitFor({ state: 'hidden' });
+    await paidSafari(page).waitFor();
+    await record(page, 'safari-warden-continued');
   });
 
   await caseRun('roulette', { width: 844, height: 390 }, async page => {
@@ -351,10 +454,14 @@ try {
     };
     const before = await numEggs();
     await daycare.click();
-    const intro = page.locator('.story-tutorial-continue:visible');
-    if (await intro.count()) await intro.click();
+    const intro = page.getByRole('dialog', { name: 'Daycare Matron' });
+    await intro.getByRole('button', { name: 'Continue →' }).waitFor();
+    await page.goBack();
+    await intro.waitFor({ state: 'hidden', timeout: 3000 });
+    assert.equal(await page.locator('#screen-story-city').isVisible(), true, 'Browser Back leaves the underlying town open');
     await scene.locator('[data-scene-cont]').waitFor();
     assert.equal(await numEggs(), before + 1);
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('pbs_story_save')).daycare.freeEggClaimed), true);
     await record(page, 'daycare-free-egg');
     await page.keyboard.press('Escape');
     await scene.waitFor({ state: 'hidden' });
@@ -427,6 +534,93 @@ try {
     await secret.getByRole('button', { name: /down the stairs/ }).click();
     await secret.getByRole('button', { name: /Step inside/ }).click();
     assert.equal((await live(page, 'pits')).pits.fightClubUnlocked, true);
+  });
+
+  await caseRun('daycare-hatch-recovery', { width: 568, height: 260 }, async page => {
+    const center = action(page, 'center');
+    const back = page.locator('#screen-story-pokemoncenter').getByRole('button', { name: 'Back to City' });
+    const hatch = page.locator('#story-hatch-scene');
+    const egg = { id: 'side-hatch-recovery', name: 'Togepi', isEgg: true, eggSpecies: 'Togepi', eggLaidAtCity: 3 };
+    const visitCenter = async () => {
+      await advance(page, center);
+      await center.click();
+      await advance(page, back);
+    };
+    await checkpoint(page, 5, { badges: 4, pcBox: [] });
+    await visitCenter();
+    await page.evaluate(egg => {
+      const run = window.StoryMode.state;
+      run.settings.enabledGens = [1, 2];
+      run.pcBox.push(egg);
+      run.pokedex.caught = run.pokedex.caught.filter(name => name !== egg.name);
+      const meta = JSON.parse(localStorage.getItem('pbs_story_meta') || '{}');
+      if (meta.pokedex) delete meta.pokedex[egg.name];
+      localStorage.setItem('pbs_story_meta', JSON.stringify(meta));
+      if (!window.StoryMode.upgrades.save()) throw new Error('Could not save the hatch fixture');
+      const write = Storage.prototype.setItem;
+      window.__hatchDenial = 'run';
+      window.__hatchDenials = 0;
+      Storage.prototype.setItem = function (key, value) {
+        const denied = (window.__hatchDenial === 'run' && key === 'pbs_story_save' &&
+            JSON.parse(value).pcBox.some(slot => slot.id === egg.id && !slot.isEgg)) ||
+          (window.__hatchDenial === 'meta' && key === 'pbs_story_meta' &&
+            JSON.parse(value).pokedex?.[egg.name]?.acquisition === 'hatch');
+        if (denied) {
+          window.__hatchDenials++;
+          throw new DOMException('Fixture denied the hatch write', 'QuotaExceededError');
+        }
+        return write.call(this, key, value);
+      };
+    }, egg);
+    const snapshot = () => page.evaluate(egg => {
+      const read = key => JSON.parse(localStorage.getItem(key) || '{}');
+      const saved = read('pbs_story_save');
+      const live = window.StoryMode.state;
+      const stamp = run => ({
+        slot: run.pcBox.find(slot => slot.id === egg.id), rng: run._strngState,
+        caught: run.pokedex.caught.includes(egg.name), pending: run.pendingHatchDex || [],
+        size: run.pcBox.length,
+      });
+      const meta = read('pbs_story_meta');
+      return { saved: stamp(saved), live: stamp(live), dex: meta.pokedex?.[egg.name] || null };
+    }, egg);
+
+    const before = await snapshot();
+    await back.click();
+    await page.waitForFunction(() => window.__hatchDenials === 1);
+    assert.deepEqual(await snapshot(), before, 'a denied hatch save keeps the Egg, Pokédex, and seeded roll');
+    assert.equal(await hatch.isVisible(), false);
+
+    await visitCenter();
+    await page.evaluate(() => { window.__hatchDenial = 'meta'; });
+    await back.click();
+    await hatch.waitFor();
+    assert.match(await hatch.innerText(), /Togepi/);
+    const committed = await snapshot();
+    assert.equal(committed.dex, null, 'only the lifetime collection write was denied');
+    assert.equal(committed.saved.slot.isEgg, undefined);
+    assert.equal(committed.saved.size, before.saved.size);
+    assert.equal(committed.saved.caught, true);
+    assert.deepEqual(committed.saved, committed.live);
+    await hatch.locator('[data-scene-cont]').click();
+    await visitCenter();
+    await back.click();
+    assert.deepEqual(await snapshot(), committed, 'another denied indexing attempt never hatches the Egg twice');
+    assert.equal(await hatch.isVisible(), false);
+
+    await reloadAndContinue(page);
+    await advance(page, center);
+    const recovered = await snapshot();
+    assert.equal(recovered.dex?.caught, true);
+    assert.equal(recovered.dex?.acquisition, 'hatch');
+    assert.equal(!!recovered.dex?.shinyCaught, !!committed.saved.slot.build._isShiny);
+    assert.deepEqual(recovered.saved.slot, committed.saved.slot);
+    assert.deepEqual(recovered.saved.pending, []);
+    assert.equal(await hatch.isVisible(), false);
+    await visitCenter();
+    await back.click();
+    assert.deepEqual(await snapshot(), recovered, 'reentering town does not replay a recovered hatch');
+    await record(page, 'daycare-hatch-collection-recovered');
   });
 
   await caseRun('crucible', { width: 768, height: 1024 }, async page => {
@@ -549,13 +743,23 @@ try {
     const safari = hub.getByRole('button', { name: /Safari Zone/ });
     await safari.click();
     await advance(page, paidSafari(page));
-    const leaveSafari = page.locator('#screen-story-catch').getByRole('button', { name: /Leave Safari/ });
-    await leaveSafari.click();
+    await page.goBack();
+    await confirmButton(page, 'OK').click();
     await alert.getByText(/warden takes back your unused Safari Balls/i).waitFor();
     assert.equal(await safSession(page), undefined);
     await record(page, 'crucible-safari-exit');
     await alert.getByRole('button', { name: 'OK' }).click();
     await advance(page, safari);
+
+    const wild = hub.getByRole('button', { name: 'Wild Encounter', exact: true });
+    const wildRun = page.locator('#story-catch-run-btn');
+    const stocks = (await live(page, 'balls')).balls;
+    await wild.click();
+    await advance(page, wildRun);
+    await page.goBack();
+    await advance(page, wild);
+    assert.deepEqual((await live(page, 'balls')).balls, stocks);
+    await record(page, 'crucible-wild-back');
 
     await hub.getByRole('button', { name: /Save and quit to Story menu/ }).click();
     await page.locator('.story-menu-btn--collection').click();

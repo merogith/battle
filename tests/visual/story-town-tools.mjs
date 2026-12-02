@@ -62,6 +62,59 @@ try {
         await notebook.waitFor();
         assert.equal(await notebook.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
       };
+      const isFocused = control => control.evaluate(element => element === document.activeElement);
+      const closeFits = control => control.evaluate(element => {
+        const rect = element.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        return rect.top >= 0 && rect.bottom <= innerHeight && rect.left >= 0 && rect.right <= innerWidth
+          && rect.height >= 44 && element.contains(hit);
+      });
+      if (width === 568) await page.setViewportSize({ width, height: 260 });
+      const more = city.getByText('More', { exact: true });
+      const runInfo = city.getByRole('button', { name: 'Run settings and info', exact: true });
+      const runSummary = page.getByRole('dialog', { name: 'Run Summary', exact: true });
+      const runRules = runSummary.getByRole('region', { name: 'Run rules and relics', exact: true });
+      const runClose = runSummary.getByRole('button', { name: 'Close', exact: true });
+      await more.click();
+      await runInfo.click();
+      await runSummary.waitFor();
+      assert.equal(await closeFits(runClose), true, 'Run Info opens with a reachable Close');
+      assert.equal(await isFocused(runClose), true);
+      await page.keyboard.press('Tab');
+      assert.equal(await isFocused(runRules), true, 'Tab reaches the scrolling rules');
+      await page.keyboard.press('PageDown');
+      await page.waitForFunction(() => document.getElementById('story-run-summary-body').scrollTop > 0);
+      assert.equal(await closeFits(runClose), true, 'Close stays reachable while reading rules');
+      await page.keyboard.press('Escape');
+      assert.equal(await isFocused(runInfo), true);
+      await runInfo.press('Enter');
+      assert.equal(await runRules.evaluate(element => element.scrollTop), 0, 'reopened Run Info begins at the top');
+      if (touch) await runClose.tap();
+      else await runClose.click();
+      assert.equal(await isFocused(runInfo), true);
+      await more.click();
+
+      await openNotebook();
+      const services = notebook.getByText('Services in this town', { exact: true });
+      const openAtlas = notebook.getByRole('button', { name: 'Journey Atlas', exact: true });
+      await services.click();
+      await openAtlas.scrollIntoViewIfNeeded();
+      const notebookScroll = await notebook.evaluate(element => element.scrollTop);
+      const atlas = page.getByRole('dialog', { name: 'Journey Atlas', exact: true });
+      await openAtlas.press('Enter');
+      const atlasBack = atlas.getByRole('button', { name: 'Back', exact: true });
+      assert.equal(await isFocused(atlasBack), true);
+      assert.equal(await page.locator('.upgrade-dialog--notebook').getAttribute('inert'), '');
+      await atlasBack.click({ trial: true });
+      if (touch) await atlasBack.tap();
+      else await atlasBack.click();
+      assert.equal(await isFocused(openAtlas), true, 'Atlas Back returns to its Notebook launcher');
+      assert.equal(await services.evaluate(element => element.parentElement.open), true);
+      assert.equal(await notebook.evaluate(element => element.scrollTop), notebookScroll);
+      await notebook.getByRole('button', { name: 'Close', exact: true }).click();
+      assert.equal(await isFocused(field.getByRole('button', { name: 'Trainer’s Notebook', exact: true })), true);
+      if (width === 568) await page.setViewportSize({ width, height });
+
       const guide = city.locator('#story-city-guide');
       assert.equal(await quote.isVisible(), false, 'guide dialogue is optional on an ordinary town visit');
       await guide.locator('summary').click();
@@ -361,9 +414,30 @@ try {
       if (await alert.count()) await alert.getByRole('button', { name: 'OK', exact: true }).click();
       await preview.click();
       assert.equal(await mentor.locator('.tx-fb-row').count(), 1);
-      assert.ok(await mentor.locator('[data-fastbuild-apply]').evaluate(el => el.getBoundingClientRect().height >= 44));
+      const assertMentorPriceFits = async () => {
+        const apply = mentor.locator('[data-fastbuild-apply]');
+        const label = await apply.evaluate(async button => {
+          await document.fonts.ready;
+          const buttonRect = button.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(button);
+          const lines = [...range.getClientRects()].filter(rect => rect.width);
+          return {
+            height: buttonRect.height,
+            lineCount: lines.length,
+            within: lines.every(rect => rect.left >= buttonRect.left && rect.right <= buttonRect.right
+              && rect.top >= buttonRect.top && rect.bottom <= buttonRect.bottom),
+            separated: lines.every((rect, index) => index === 0 || rect.top - lines[index - 1].bottom >= 3),
+          };
+        });
+        assert.ok(label.height >= 44, 'Mentor Apply is at least 44px high');
+        if (width === 320) assert.ok(label.lineCount >= 2, 'The compact Mentor fixture wraps the Apply label');
+        assert.ok(label.within && label.separated, 'The Mentor Apply label fits with room between wrapped lines');
+      };
+      await assertMentorPriceFits();
       await mentor.getByRole('button', { name: 'Review full build' }).click();
       assert.ok(await mentor.locator('.tx-fb-row').count() > 1);
+      await assertMentorPriceFits();
       await mentor.getByRole('button', { name: 'Cancel', exact: true }).click();
       assert.equal(await preview.evaluate(el => el === document.activeElement), true);
 

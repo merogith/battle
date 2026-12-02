@@ -68,18 +68,53 @@ try {
       await page.evaluate(() => {
         const first = { name: 'Garchomp', build: { a: 'Rough Skin', i: 'Leftovers', m: ['Earthquake', 'Swords Dance'], n: 'Jolly' } };
         const second = { name: 'Bulbasaur', build: { a: 'Overgrow', m: ['Vine Whip'], n: 'Hardy' } };
-        window.showDraftPokemonSummary(first, { partyList: [first, second] });
+        window.showDraftPokemonSummary(first, { partyList: [first, second], storyReorder: true });
       });
       const summary = page.locator('#modal-summary');
       const overview = summary.getByRole('tab', { name: 'Overview' });
       const moves = summary.getByRole('tab', { name: 'Moves' });
       const matchups = summary.getByRole('tab', { name: 'Matchups' });
+      const reorder = summary.locator('.sum-reorder-row button:visible');
+      const tabFont = await overview.evaluate(button => getComputedStyle(button).fontFamily);
+      assert.deepEqual(await reorder.evaluateAll(buttons => buttons.map(button => getComputedStyle(button).fontFamily)),
+        [tabFont, tabFont], `${size} Summary reorder buttons match the tab font`);
+      const overflowingText = locator => locator.evaluateAll(elements => elements.filter(element => {
+        const box = element.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return [...range.getClientRects()].some(rect => rect.left < box.left - 1 || rect.right > box.right + 1);
+      }).map(element => element.textContent.trim()));
       assert.deepEqual(await clippedLabels(summary.getByRole('tab')), [], `${size} summary tabs fit`);
       await overview.press('ArrowRight');
       assert.equal(await moves.getAttribute('aria-selected'), 'true');
       assert.equal(await moves.evaluate(element => element === document.activeElement), true);
+      assert.deepEqual(await overflowingText(summary.locator('.sum-move-stats > div')), [],
+        `${size} move stats stay in separate columns`);
       await moves.press('End');
       assert.equal(await matchups.getAttribute('aria-selected'), 'true');
+      const immunity = summary.getByText(/^(Immune|No Effect)$/);
+      assert.ok(await immunity.count() >= 2, 'Both defensive and offensive immunity labels are present');
+      const contrasts = await immunity.evaluateAll(labels => {
+        const luminance = color => color.match(/\d+(?:\.\d+)?/g).slice(0, 3).reduce((total, channel, index) => {
+          const srgb = Number(channel) / 255;
+          return total + [0.2126, 0.7152, 0.0722][index] *
+            (srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4);
+        }, 0);
+        return labels.map(label => {
+          const surface = getComputedStyle(label.closest('.sum-cov-card, .modal-summary-shell'));
+          const colors = surface.backgroundImage.match(/rgba?\([^)]+\)/g) || [surface.backgroundColor];
+          const foreground = luminance(getComputedStyle(label).color);
+          const weakest = Math.min(...colors.map(color => {
+            const background = luminance(color);
+            return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+          }));
+          return { label: label.textContent, contrast: weakest };
+        });
+      });
+      assert.ok(contrasts.every(({ contrast }) => contrast >= 4.5),
+        `${size} immunity labels clear 4.5:1 contrast: ${JSON.stringify(contrasts)}`);
+      assert.deepEqual(await overflowingText(summary.locator('.sum-matchup-label, .sum-cov-label')), [],
+        `${size} matchup labels fit beside the type badges`);
       await matchups.press('Home');
       const ability = summary.locator('summary').filter({ hasText: 'Rough Skin' });
       await ability.press('Enter');

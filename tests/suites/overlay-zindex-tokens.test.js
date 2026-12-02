@@ -66,7 +66,7 @@ test('the z-scale is strictly ascending: scrim < battle-banner < overlay < spotl
 // Each row: a unique fragment that MUST be present (token form), and an
 // optional pre-migration literal fragment that MUST now be absent.
 const MIGRATED = [
-  ['z-index: var(--sn-z-scrim);', 'z-index: 1200;', '.modal scrim'],
+  ['z-index: calc(var(--sn-z-scrim) + var(--app-modal-depth, 0));', 'z-index: 1200;', '.modal scrim'],
   ['z-index: var(--sn-z-toast);', 'z-index: 15000;', '#toast-host container'],
   ['z-index: var(--sn-z-battle-banner);', null, '.gimmick-banner'],
   // overlay tier — formerly off-scale (z10000 / z9990), folded onto the scale here

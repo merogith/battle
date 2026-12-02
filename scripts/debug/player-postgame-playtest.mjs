@@ -69,6 +69,7 @@ async function developerAction(page, label) {
   const details = page.locator('#modal-settings details').filter({ hasText: 'Developer / Story tools' });
   if (await details.getAttribute('open') === null) await details.locator('summary').click();
   await button(details, label).click();
+  await page.locator('#app-loading-overlay').waitFor({ state: 'hidden', timeout: 25000 });
 }
 
 async function caseRun(name, run) {
@@ -279,6 +280,9 @@ try {
     const leave = button(catchScreen, /Leave Safari/);
     const exitCopy = await leave.getAttribute('title');
     await leave.click();
+    const confirmation = page.locator('#modal-game-confirm');
+    assert.match(await confirmation.innerText(), /Unused Safari Balls expire when you leave/i);
+    await button(confirmation, 'OK').click();
     const exitReceipt = page.locator('#modal-game-alert');
     await exitReceipt.waitFor({ timeout: 2500 });
     assert.match(await exitReceipt.innerText(), /warden takes back your unused Safari Balls/i);
@@ -290,7 +294,6 @@ try {
     assert.deepEqual((await story(page, ['balls'])).balls, before.balls, 'Safari Balls do not touch inventory');
 
     await safari.click();
-    const confirmation = page.locator('#modal-game-confirm');
     const entryCopy = await confirmation.innerText();
     assert.match(entryCopy, /10,000G/);
     assert.match(entryCopy, /Unused Safari Balls expire when you leave/);
@@ -303,6 +306,7 @@ try {
     await advanceTo(page, safariBall);
     assert.equal((await story(page, ['gold'])).gold, before.gold - 10000, 're-entry charges the fee once');
     await leave.click();
+    await button(confirmation, 'OK').click();
     await advanceTo(page, center);
     await center.click();
     const underground = visible(page, '#story-pc-tab-underground-btn');
@@ -412,7 +416,36 @@ try {
     await page.setViewportSize({ width: 568, height: 260 });
     assert.equal(await hall.getByRole('button', { name: /End Run|Delete Run/ }).count(), 0);
     await record(page, 'hall-save-quit', 'short-landscape');
-    await hall.getByRole('button', { name: 'Save & Quit' }).tap();
+    const saveQuit = hall.getByRole('button', { name: 'Save & Quit' });
+    const originalWrite = await page.evaluateHandle(() => {
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === 'pbs_story_save') throw new DOMException('Read-only test save', 'QuotaExceededError');
+        return original.call(this, key, value);
+      };
+      return original;
+    });
+    const recovery = hall.locator('#upgrade-save-alert');
+    const retry = recovery.getByRole('button', { name: 'Retry', exact: true });
+    try {
+      await saveQuit.tap();
+      await recovery.waitFor();
+      await saveQuit.tap({ trial: true });
+      await saveQuit.focus();
+      await page.keyboard.press('Tab');
+      assert.equal(await recovery.getByRole('button', { name: 'Back up now' }).evaluate(el => el === document.activeElement), true);
+      await page.keyboard.press('Tab');
+      assert.equal(await retry.evaluate(el => el === document.activeElement), true);
+      assert.deepEqual(await readRun(), expected);
+      await record(page, 'hall-save-quit', 'short-landscape-save-denied');
+    } finally {
+      await page.evaluate(original => { Storage.prototype.setItem = original; }, originalWrite);
+      await originalWrite.dispose();
+    }
+    await page.keyboard.press('Enter');
+    await recovery.waitFor({ state: 'hidden' });
+    assert.equal(await saveQuit.evaluate(el => el === document.activeElement), true);
+    await saveQuit.tap();
     const resume = page.locator('#story-continue-btn');
     await resume.waitFor();
     assert.equal(await resume.evaluate(el => el === document.activeElement), true);

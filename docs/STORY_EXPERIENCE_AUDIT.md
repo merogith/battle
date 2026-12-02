@@ -4,6 +4,8 @@
 
 The [second release review](STORY_EXPERIENCE_AUDIT_ROUND2.md) adds a different complete route, ordinary-outcome opening battles, fault injection and a source-reconciled feature ledger.
 
+The [Story Mode content and experience review](qa/story-editorial.md) defines the per-line, per-element and follow-through checks for current builds. The [December 2 deep audit](playtest-evidence/qa-2026-12-02/story-mode-deep-audit.md) records current fixes and evidence.
+
 ## First pass on Battle v2.0.8
 
 The candidate was commit `e06b020`, packaged digest `d18f9da34dae85f8`. The public title served v2.0.7 at inspection. GitHub’s packaged-player job passed, Quality failed and deployment was skipped. The local full suite passed 345 of 346 test files. The isolated failure expects a collapsed Garchomp with a six-number EV string. The trainer now opens the selected Pokémon and shows the earned total on collapsed cards. Repair that expectation by naming the fixture partner, testing expanded and collapsed states, and retaining the shared card structure checks. Capture results on the build actually used by participants. [Workflow](https://github.com/merogith/battle/actions/runs/46414136045) · [Card test](../tests/suites/story-card-tile.test.js)

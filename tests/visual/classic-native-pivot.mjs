@@ -40,7 +40,10 @@ try {
       { name: 'Scizor', build: { a: 'Technician', m: ['U-turn'] } },
       { name: 'Pikachu', build: { a: 'Static', m: ['Thunderbolt'] } },
     ];
-    state.p2Draft = [{ name: 'Blissey', build: { a: 'Natural Cure', m: ['Seismic Toss'] } }];
+    state.p2Draft = [
+      { name: 'Blissey', build: { a: 'Natural Cure', m: ['Seismic Toss'] } },
+      { name: 'Eevee', build: { a: 'Run Away', m: ['Tackle'] } },
+    ];
     await window.startBattle();
   });
   const screen = page.locator('#screen-battle[data-battle-engine="showdown"]');
@@ -67,8 +70,23 @@ try {
     tossPp: state.foeParty[0].moves[0].pp,
   }));
   const starting = await snapshot();
+  const p1Bench = screen.locator('#player-party-bar .party-bar-ball').nth(1);
+  const p2Bench = screen.locator('#foe-party-bar .party-bar-ball').nth(1);
+  assert.equal(await p1Bench.getAttribute('aria-disabled'), 'false');
+  assert.equal(await p2Bench.getAttribute('aria-label'), '???');
   await chooseMove('U-turn');
   await readyPlayer(2);
+  assert.equal(await p1Bench.getAttribute('aria-label'), '???', 'Player 2 cannot inspect Player 1’s unrevealed bench');
+  assert.equal(await p1Bench.getAttribute('aria-disabled'), 'true');
+  assert.equal(await p2Bench.getAttribute('aria-disabled'), 'false', 'Player 2 can inspect their own bench');
+  await p2Bench.tap();
+  await page.getByRole('dialog', { name: 'Eevee' }).waitFor();
+  await page.keyboard.press('Escape');
+  await screen.getByRole('button', { name: 'Scizor summary' }).tap();
+  const opponentSummary = page.getByRole('dialog', { name: 'Scizor' });
+  await opponentSummary.waitFor();
+  assert.equal(await opponentSummary.getByRole('button', { name: 'Next Pokémon' }).isDisabled(), true);
+  await page.keyboard.press('Escape');
   await chooseMove('Seismic Toss');
   await readyPlayer(1);
 
@@ -128,6 +146,10 @@ try {
   assert.equal((log.match(/Blissey used Seismic Toss!/g) || []).length, 1);
   assert.deepEqual(errors, []);
   if (out) await page.screenshot({ path: join(out, 'showdown-u-turn-complete.png') });
+  await chooseMove('Thunderbolt');
+  await readyPlayer(2);
+  assert.match(await screen.locator('#player-party-bar .party-bar-ball').first().getAttribute('aria-label'), /^Scizor /,
+    'Player 2 can still inspect a previously revealed Pokémon after it is benched');
   console.log('Native local PvP paused U-turn, accepted a touch switch, and resolved the queued attack within the same turn.');
 
   // Reproduce a KO on the same turn as a voluntary switch. The previous
@@ -270,6 +292,7 @@ try {
   await foeSprite.waitFor();
   assert.match(await foeSprite.evaluate(sprite => sprite.currentSrc), /\/snorlax\.gif$/);
   assert.match(await foeTypes.innerText(), /^Normal$/i);
+  assert.equal(await p2Bench.getAttribute('aria-label'), '???', 'Illusion does not reveal the real Snorlax on the bench');
   await foe.tap();
   assert.match(await publicSummary.innerText(), /Snorlax · Normal · 100% HP/);
   assert.doesNotMatch(await publicSummary.innerText(), /Zoroark|Ghost|Illusion/);
@@ -285,6 +308,7 @@ try {
   await foeSprite.waitFor();
   assert.match(await foeSprite.evaluate(sprite => sprite.currentSrc), /\/zoroark-hisui\.gif$/);
   assert.match(await foeTypes.innerText(), /Ghost/i);
+  assert.equal(await p2Bench.getAttribute('aria-disabled'), 'true');
   assert.deepEqual(errors, []);
   console.log('Illusion hid the true sprite, name, types, and summary until damage revealed the Pokémon.');
 

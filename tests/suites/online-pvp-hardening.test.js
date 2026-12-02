@@ -100,6 +100,7 @@ async function pairedBattle(t, nativeRequests = null) {
                     server.row = { id: 'room1', code: args.p_code, data: args.p_data };
                     return { data: { ok: true, id: 'room1', host_token: 'token1' } };
                 }
+                if (fn === 'try_join_pvp_room_v2') return { data: null, error: { code: 'PGRST202' } };
                 if (fn === 'try_join_pvp_room') {
                     write({ guest_joined: true, guest_display_name: 'Guest' });
                     return { data: { ok: true, guest_token: 'token2', data: structuredClone(server.row.data) } };
@@ -498,22 +499,47 @@ test('P1-2: a Realtime reconnect after a drop re-syncs from head', async () => {
     assert.equal(received[0].seq, 7, 'replayed the head row');
 });
 
-test('P1-2: a clean first SUBSCRIBE (no prior drop) does NOT refetch', async () => {
+test('the first subscription catches up with a guest who joined while Realtime was connecting', async () => {
     const received = [];
     let singleCalls = 0;
     const mock = makeMockClient({
         rpc: (fn) => okCreate(fn) || Promise.resolve({ data: { ok: true }, error: null }),
-        single: () => { singleCalls++; return Promise.resolve({ data: { id: 'room1', data: { seq: 7 } }, error: null }); }
+        single: () => {
+            singleCalls++;
+            return Promise.resolve({ data: { id: 'room1', data: { seq: 2, phase: 'draft', guest_joined: true } }, error: null });
+        }
     });
     const { OB, w } = loadOnlineBattle(mock);
     w.onOnlineRoomData = (d) => { received.push(d); };
     await OB.createRoom({ partySize: 3 }, [1], { p1_pool: [], p2_pool: [] });
 
     mock._channels[0]._cb('SUBSCRIBED');
-    await tick();
+    await until(() => received.length > 0, 'the host received the early join');
+    assert.equal(singleCalls, 1, 'first subscription reads head once');
+    assert.equal(received[0].guest_joined, true);
+});
 
-    assert.equal(singleCalls, 0, 'no head refetch without a prior drop');
-    assert.equal(received.length, 0);
+test('an ambiguous v2 join retains its bearer and cannot downgrade to a legacy reservation', async t => {
+    const row = { id: 'room1', code: 'ABCDEF', data: { seq: 1, phase: 'draft' } };
+    const attempts = [];
+    const mock = makeMockClient({
+        maybeSingle: () => Promise.resolve({ data: row }),
+        single: () => Promise.resolve({ data: row }),
+        rpc: async (fn, args) => {
+            attempts.push({ fn, token: args.p_guest_token });
+            if (attempts.length === 1) return { error: new Error('join acknowledgement lost') };
+            if (attempts.length === 2) return { error: { code: 'PGRST202' } };
+            return { data: { ok: true, data: { ...row.data, seq: 2, guest_joined: true }, guest_token: args.p_guest_token } };
+        },
+    });
+    const { OB, dom } = loadOnlineBattle(mock);
+    t.after(() => { OB.dispose(); dom.window.close(); });
+    await assert.rejects(OB.joinRoom(row.code, 'Guest'), /Could not confirm the room/);
+    await assert.rejects(OB.joinRoom(row.code, 'Guest'), { cause: 'join_failed' });
+    assert.equal(OB.isActive(), false);
+    assert.equal((await OB.joinRoom(row.code, 'Guest')).data.guest_joined, true);
+    assert.deepEqual(attempts.map(attempt => attempt.fn), Array(3).fill('try_join_pvp_room_v2'));
+    assert.equal(new Set(attempts.map(attempt => attempt.token)).size, 1);
 });
 
 // --- Source guards: the battle.html monolith fixes are not unit-drivable, so

@@ -15,7 +15,7 @@
  * code fresh even when ASSETS still holds an older battle.html. Cross-origin (Supabase/CDN) is
  * network-only. The manifest build sets CACHE_VERSION from the release contents.
  */
-const CACHE_VERSION = 'battle-v5-f1f89a2a37cd';
+const CACHE_VERSION = 'battle-v5-f7cc5b19f14f';
 const APP_SCOPE = self.registration.scope;
 const CACHE_NAMESPACE = `battle:${encodeURIComponent(new URL(APP_SCOPE).pathname)}:`;
 const SHELL_CACHE = `${CACHE_NAMESPACE}${CACHE_VERSION}-shell`;

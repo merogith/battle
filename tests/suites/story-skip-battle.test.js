@@ -6,12 +6,13 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadEngine } from '../helpers/load-engine.js';
+import { installWritableStorage, loadEngine } from '../helpers/load-engine.js';
 
 const eng = await loadEngine();
 const W = eng.window;
 const MG = W.__miniGameTest;
 const ST = W.__storyTest;
+installWritableStorage(W);
 
 test('skip path is exposed', () => {
     assert.equal(typeof W._storyResolveBeatBySkip, 'function');
@@ -60,4 +61,54 @@ test('skip resolution clamps at the final timeline row (never overruns)', () => 
     sm._activeBeatBattleKey = '__test_skip_last__';
     W._storyResolveBeatBySkip('__test_skip_last__', null, () => {});
     assert.equal(sm.eventIndex, last, 'eventIndex stays clamped at the last row');
+});
+
+test('a denied skip advance preserves the pending outcome and retries before continuing', () => {
+    const sm = ST.sm;
+    const row = 5;
+    const rowId = W.STORY_EVENTS_RAW[row][0];
+    const beatKey = '__test_skip_retry__';
+    const flag = 'mgSkipBattle:' + row;
+    Object.assign(sm, {
+        eventIndex: row,
+        flags: { [flag]: true },
+        storyChoices: { 'test.activity': 'win' },
+        storyEventsFired: {},
+        storyEventHostRows: {},
+        trainerAssignments: { [rowId]: 'Faction Grunt' },
+        _priorTrainerAssignment: { rowId, prev: 'Youngster' },
+        _activeBeatBattleKey: beatKey,
+    });
+    const storage = W.localStorage;
+    const setItem = storage.setItem;
+    let advances = 0;
+    try {
+        storage.setItem = (key, value) => {
+            if (key === 'pbs_story_save') throw new W.DOMException('Test storage quota', 'QuotaExceededError');
+            setItem(key, value);
+        };
+        W._storyResolveBeatBySkip(beatKey, null, () => { advances++; });
+        assert.equal(advances, 0);
+        assert.equal(sm.eventIndex, row);
+        assert.equal(sm.storyChoices['test.activity'], 'win');
+        assert.equal(sm.flags[flag], true);
+        assert.equal(sm.storyEventsFired[beatKey], undefined);
+        assert.equal(sm.storyEventHostRows[beatKey], undefined);
+        assert.equal(sm.trainerAssignments[rowId], 'Faction Grunt');
+        assert.equal(sm._priorTrainerAssignment.prev, 'Youngster');
+        assert.equal(sm._activeBeatBattleKey, beatKey);
+        const retry = W.document.querySelector('#story-battle-save-retry button');
+        assert.equal(W.document.activeElement, retry);
+        storage.setItem = setItem;
+        retry.click();
+        assert.equal(advances, 1);
+        const saved = JSON.parse(storage.getItem('pbs_story_save'));
+        assert.equal(saved.eventIndex, row + 1);
+        assert.equal(saved.storyEventsFired[beatKey], true);
+        assert.equal(saved.storyEventHostRows[beatKey], rowId);
+        assert.equal(saved.flags[flag], undefined);
+        assert.equal(saved.trainerAssignments[rowId], 'Youngster');
+    } finally {
+        storage.setItem = setItem;
+    }
 });

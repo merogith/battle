@@ -13,7 +13,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadEngine } from '../helpers/load-engine.js';
-import { runStory } from '../../scripts/debug/story-sim/story-run.mjs';
+import { initRun, runStory } from '../../scripts/debug/story-sim/story-run.mjs';
 import { resolveBattle } from '../../scripts/debug/story-sim/resolve-battle.mjs';
 import { checkRun, checkDeterminism } from '../../scripts/debug/story-sim/invariants.mjs';
 
@@ -40,6 +40,12 @@ test('same inputs reproduce byte-identically (determinism)', async () => {
   const a = await runStory(e, { seed: 5, difficulty: 'normal', policy: 'casual', itemMode: 'off' });
   const b = await runStory(e, { seed: 5, difficulty: 'normal', policy: 'casual', itemMode: 'off' });
   assert.deepEqual(checkDeterminism(a, b), [], 'run was non-deterministic');
+});
+
+test('generation restrictions select the same anomaly pool as the game', async () => {
+  const e = await engine();
+  assert.equal(initRun(e, { seed: 77, gens: [5] }).tracks.extra, 'yamask');
+  assert.equal(initRun(e, { seed: 77, gens: [2, 3] }).tracks.extra, null);
 });
 
 test('gold accounting closes — sim is the sole reward authority', async () => {

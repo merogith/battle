@@ -126,8 +126,43 @@ body.is-mobile #screen-menu.home-screen:not(.hidden) {
 .home-status:empty { display: none; }
 .home-menu :is(a, button, summary):focus-visible { outline: 2px solid var(--game-gold); outline-offset: 2px; }
 .home-menu #menu-customize-panel {
+    box-sizing: border-box;
     width: 100%; max-width: none; margin: 0 0 6px;
-    padding: 10px !important; background: var(--game-panel); box-shadow: none; border-radius: var(--game-radius) !important;
+    padding: 10px !important;
+    background: var(--game-panel);
+    box-shadow: none !important;
+    border-radius: var(--game-radius) !important;
+    font: .875rem/1.35 var(--game-font);
+}
+.home-menu #menu-customize-panel :is(.menu-preset-chip, .menu-select, .menu-filter-row button) {
+    min-width: 0;
+    max-width: 100%;
+    min-height: var(--game-touch);
+    border: 1px solid var(--game-control-line);
+    border-radius: var(--game-radius);
+    background: var(--game-control);
+    color: var(--game-text);
+    font: 650 .875rem/1.25 var(--game-font) !important;
+    box-shadow: none;
+}
+.home-menu #menu-customize-panel :is(.menu-preset-chip, .menu-select, .menu-filter-row button):hover {
+    border-color: var(--game-gold);
+}
+.home-menu #menu-customize-panel .menu-preset-chip[aria-checked="true"] {
+    background: var(--game-gold);
+    border-color: var(--game-gold);
+    color: var(--game-on-gold);
+}
+.home-menu #menu-customize-panel .menu-select { font-size: 1rem !important; }
+.home-menu #menu-customize-panel .menu-filter-row label {
+    min-width: 0;
+    max-width: 100%;
+    font-size: .875rem;
+}
+.home-menu #menu-customize-panel .menu-section-title {
+    font: 700 .875rem/1.25 var(--game-font) !important;
+    letter-spacing: normal;
+    text-transform: none;
 }
 #game-stage:has(> #screen-menu:not(.hidden)) > .settings-btn { display: none; }
 @media (orientation: landscape) and (max-height: 420px) {
