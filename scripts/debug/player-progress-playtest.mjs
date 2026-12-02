@@ -194,12 +194,16 @@ try {
 
   current = 'Save manager';
   await openUpgrade('Save & recovery');
-  await panel().locator('.upgrade-card').filter({ has: page.getByRole('heading', { name: 'Save slot 1' }) })
-    .getByRole('button', { name: 'Save here' }).click();
-  await button('Review and load', panel()).click();
+  const slot = panel().locator('.upgrade-card').filter({ has: page.getByRole('heading', { name: 'Save slot 1', exact: true }) });
+  await button('Save here', slot).click();
+  const reviewSlot = button('Review and load', slot);
+  await reviewSlot.click();
   await capture('Review saved slot');
   await button('Close', panel()).click();
-  await openUpgrade('Save & recovery');
+  current = 'Return to Save & recovery';
+  await panel().getByRole('heading', { name: 'Save & recovery', exact: true }).waitFor();
+  assert.equal(await reviewSlot.evaluate(control => control === document.activeElement), true);
+  assert.equal(await settings().getAttribute('inert'), '');
   const downloadEvent = page.waitForEvent('download');
   await button('Download complete backup', panel()).click();
   const download = await downloadEvent;

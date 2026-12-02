@@ -206,12 +206,20 @@ try {
             control.left < toast.right && control.right > toast.left;
         }).map(el => el.textContent.trim());
         const screen = document.getElementById('screen-battle').getBoundingClientRect();
-        return { covered, fits: toast.top >= screen.top && toast.bottom <= viewport[1] &&
+        return { covered, fits: toast.width > 0 && toast.height > 0 &&
+          toast.top >= screen.top && toast.bottom <= viewport[1] &&
           toast.left >= screen.left && toast.right <= screen.right };
       }, viewport);
       for (const viewport of [[390, 844], [568, 260], [844, 390]]) {
         const [width, height] = viewport;
         await page.setViewportSize({ width, height });
+        // The layout mode can update a frame before the battle's viewport units do.
+        await page.waitForFunction(([width, height]) => {
+          const screen = document.getElementById('screen-battle');
+          const bounds = screen.getBoundingClientRect();
+          return screen.dataset.battleLayout === (height > width ? 'stack' : 'arena') &&
+            Math.round(bounds.width) === width && Math.round(bounds.height) === height;
+        }, viewport, { timeout: 5000 });
         const labels = battle.locator('#command-menu .battle-cmd-label:visible');
         assert.equal(await labels.count(), 4);
         assert.deepEqual(await clearOfControls(labels, viewport), { covered: [], fits: true },

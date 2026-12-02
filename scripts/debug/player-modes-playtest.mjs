@@ -479,7 +479,11 @@ const cases = [
       const guest = page.locator('#modal-online-pvp');
       await guest.getByRole('heading', { name: /Join online battle/ }).waitFor();
       await guest.getByRole('button', { name: 'Join', exact: true }).tap();
-      assert.match(await page.locator('#online-join-err').textContent(), /valid room code/);
+      await guest.getByRole('status').getByText('Enter the code your host shared.', { exact: true }).waitFor();
+      const code = guest.getByLabel('Room code');
+      assert.equal(await code.getAttribute('aria-invalid'), 'true');
+      await page.waitForFunction(() => document.activeElement?.id === 'online-join-code');
+      await snapshot(page, record, 'invalid-code');
       record.detail = (configured ? 'Configured host and join forms' : 'Host and join forms using a loopback placeholder')
         + '. Room creation, joining live rooms, and online leaderboard submissions were outside this playtest.';
     },
