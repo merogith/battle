@@ -35,7 +35,7 @@ test('Help BAG line reflects the Story-mode in-battle bag', () => {
     'Battle Help should explain when the Story bag is available');
 });
 
-test('the stale "🎯 Next" chip guidance is replaced by the objective bar', () => {
+test('Help explains the objective bar and the welcome tip gives a concrete first destination', () => {
   // The old in-game guidance pointed players at a "🎯 Next:" chip that no longer
   // exists (the city screen now shows a gold objective bar). Neither the Help
   // modal nor the first-city welcome tip should reference the chip.
@@ -46,8 +46,9 @@ test('the stale "🎯 Next" chip guidance is replaced by the objective bar', () 
   assert.ok(HTML.includes('follow the objective at the top of the screen'),
     'Help should point to the town objective');
   const welcome = /_storyShowOneTimeTip\('welcome',\s*(['\x60])([^\r\n]*)\1/.exec(HTML)?.[2] || '';
-  assert.match(welcome, /gold (?:button|objective) at the top of town/i,
-    'the welcome tip should point at the gold objective bar');
+  assert.match(welcome, /Oak.*lab.*choose a partner/i,
+    'the welcome tip should point to the first person, place and action');
+  assert.doesNotMatch(welcome, /gold (?:button|objective)/i);
 });
 
 test('tutorial scenes no longer carry the separate action-cue block', () => {
