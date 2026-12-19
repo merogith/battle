@@ -77,6 +77,8 @@ The Regular and Shiny filters choose the same palette for the grid and opened en
 
 ## notebook-atlas — guidance, journey records and town notices
 
+After the first letter, Journal includes a collapsible **Iona’s letters** section. Only found letters appear, in journey order with the choice made at each fork. Late decisions can change earlier letters. Check the count after a denied save, a reload and a revisit using the [map playthrough](../../tests/visual/story-overworld.mjs).
+
 | Surface | Pages, variants and source |
 | --- | --- |
 | Trainer’s Notebook | Opens from town Field tools and from linked help or recovery actions. `What next?` uses the same action label as the town objective and shows the current errand or recent lead, Atlas, Practice, and a disclosed list of local services. `My team` shows primary advice, optional further advice and Mentor link, compact role/stats, expandable stats and moves, favorite protection for party/storage, rules, review and run passport. Opening-rival recovery appears in the eligible one-partner state. `Journal` exposes records and a Field Archive link when available. `openNotebook`, `analyzeTeam` in [game-upgrades.js](../../game-upgrades.js). |

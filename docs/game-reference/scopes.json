@@ -99,9 +99,9 @@
       "scopes": ["city", "story", "mobile", "progression"],
       "views": ["battle.html#screen-story-city"],
       "catalogs": {"town-arrival-guides": "*", "town-landmarks": "*", "town-scenes": "*", "errands": "*", "timeline-rows": "*", "city-action-labels": "*", "city-live-actions": ["gym", "league", "route", "tr", "vr"], "discovery-hints": "*", "rival-cameo-cities": "*"},
-      "checks": ["tests/visual/story-north-road-world.mjs", "tests/visual/story-city-notifications.mjs", "tests/visual/story-gym-intermission.mjs", "tests/visual/story-town-tools.mjs"],
+      "checks": ["tests/visual/story-overworld.mjs","tests/suites/overworld.test.js","tests/suites/journey-guide.test.js", "tests/visual/story-north-road-world.mjs", "tests/visual/story-city-notifications.mjs", "tests/visual/story-gym-intermission.mjs", "tests/visual/story-town-tools.mjs"],
       "registerEntries": ["gym", "gym-receipt", "gym-intermission", "first-badge-reward", "milestone-action", "npc-dynamic", "facilities", "first-gym-preparation", "J03", "J22"],
-      "register": ["timeline", "errands", "gym-intermissions", "gym-badges"],
+      "register": ["timeline", "errands", "gym-intermissions", "gym-badges", "overworld"],
       "cases": ["facilities.city-layout", "story-review.town-field-tools", "story-review.defeat-free-preparation", "story-singles.town-preparation"]
     },
     {
@@ -111,9 +111,9 @@
       "scopes": ["city", "story", "mobile", "progression"],
       "views": [],
       "catalogs": {"roads": "*", "road-outcomes": "*", "road-scenes": "*"},
-      "checks": ["tests/visual/story-north-road-world.mjs", "tests/visual/story-field-journey.mjs", "tests/suites/field-journey.test.js", "tests/suites/field-evidence.test.js", "tests/suites/drowned-line.test.js", "tests/visual/story-drowned-line.mjs", "scripts/debug/story-playthrough.mjs"],
+      "checks": ["tests/visual/story-overworld.mjs","tests/suites/overworld.test.js","tests/suites/journey-guide.test.js", "tests/visual/story-north-road-world.mjs", "tests/visual/story-field-journey.mjs", "tests/suites/field-journey.test.js", "tests/suites/field-evidence.test.js", "tests/suites/drowned-line.test.js", "tests/visual/story-drowned-line.mjs", "scripts/debug/story-playthrough.mjs"],
       "registerEntries": ["road", "routes-and-city-hubs", "route-retry", "late-road-or-gym", "J04"],
-      "register": ["roads", "drowned-line"]
+      "register": ["roads", "drowned-line", "overworld"]
     },
     {
       "id": "story-narrative",
@@ -325,9 +325,9 @@
       "scopes": ["city", "story", "mobile", "field-tools"],
       "views": [],
       "catalogs": {"notebook-pages": "*", "notebook-directory": "*", "city-live-actions": ["journal"]},
-      "checks": ["tests/visual/story-town-tools.mjs", "tests/visual/story-city-notifications.mjs"],
+      "checks": ["tests/visual/story-overworld.mjs", "tests/visual/story-town-tools.mjs", "tests/visual/story-city-notifications.mjs"],
       "registerEntries": ["notebook"],
-      "register": []
+      "register": ["overworld"]
     },
     {
       "id": "activity-camp",
@@ -336,7 +336,7 @@
       "scopes": ["story", "mobile", "activities", "progression"],
       "views": [],
       "catalogs": {"camp": "*", "camp-inputs": "*", "camp-titles": "*"},
-      "checks": ["scripts/debug/player-camp-playtest.mjs"],
+      "checks": ["tests/suites/story-camp-return-trip-v25.test.js", "scripts/debug/player-camp-playtest.mjs"],
       "registerEntries": ["camp", "bond-threshold", "camp-cooldown", "camp-title", "J11", "J27"],
       "register": ["camp"]
     },

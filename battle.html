@@ -10423,6 +10423,9 @@
 <body>
     <script src="data/story/adventure-progress.js"></script>
     <script src="data/story/random.js"></script>
+    <script src="data/story/journey-guide.js"></script>
+    <script src="data/story/overworld.js"></script>
+    <script src="data/story/overworld-view.js"></script>
     <script src="data/story/field-journey.js"></script>
     <script src="data/story/drowned-line.js"></script>
     <script src="data/story/drowned-view.js"></script>
@@ -11091,13 +11094,24 @@
         <div class="story-city-main-row">
             <div id="story-city-actions">
                 <div id="story-city-tips" class="story-city-tips">
+                    <div class="journey-main">
                     <div id="story-city-primary"></div>
                     <div id="story-city-field-tools" role="group" aria-label="Field tools"></div>
                     <p id="story-city-visitor" class="story-city-visitor" hidden></p>
+                    </div>
+                    <nav id="journey-nav" aria-label="Town shortcuts">
+                        <button type="button" data-jump="story-city-primary">Main goal</button>
+                        <button type="button" data-jump="story-action-buttons">Services</button>
+                        <button type="button" data-jump="town-stories">Side stories</button>
+                    </nav>
+                    <div id="town-walk"></div>
+                    <section id="town-stories" tabindex="-1" aria-label="Optional stories and advice">
+                    <h2 class="town-section-title">Side stories &amp; advice <small>Optional</small></h2>
                     <div id="story-world-city" hidden></div>
                     <div id="story-adventure-city" hidden></div>
                     <div id="story-city-milestone"></div>
                     <div id="story-city-secondary"></div>
+                    </section>
                 </div>
                 <details class="story-city-guide" id="story-city-guide">
                     <summary>
@@ -11113,7 +11127,7 @@
                         </div>
                     </div>
                 </details>
-                <div id="story-action-buttons"></div>
+                <div id="story-action-buttons" tabindex="-1" aria-label="Town services"></div>
             </div>
         </div>
         <div class="story-toast-dock"></div>
@@ -46603,6 +46617,45 @@
             return lesson;
         }
 
+        function _mountOverworld(host, home, exit, stop) {
+            if (!host || !window.Overworld || !window.OverworldView || !sm.active || home < 0 || home > 18) return;
+            const run = sm, event = run.eventIndex, seed = run.runSeed;
+            const lead = (run.team || []).find(slot => slot && !slot.isEgg);
+            let current = run.overworld;
+            window.OverworldView.mount(host, {
+                home, exit, stop, initial: window.Overworld.restore(current,seed),
+                partnerId: lead?.id || '', partner: lead && (lead.nickname || pokemonDisplayName(lead.name)),
+                commit(next,reward) {
+                    if (run !== sm || event !== run.eventIndex || current !== run.overworld || seed !== run.runSeed)
+                        return 'The journey moved on. Return to your main goal.';
+                    const balls = run.balls;
+                    run.overworld = next;
+                    if (reward) run.balls = { ...balls, great: (balls?.great | 0) + 1 };
+                    if (!save({ quiet:true, inlineError:true })) {
+                        run.overworld = current;
+                        run.balls = balls;
+                        return window.__storySaveError || 'Your step could not be saved. Try again.';
+                    }
+                    current = next;
+                    return '';
+                },
+            });
+        }
+        function _renderTownWalk(city) {
+            const host = document.getElementById('town-walk');
+            if (!host) return;
+            host.replaceChildren();
+            // The roadside sign leads to the existing town service, including its
+            // introduction, eligibility checks and return path.
+            const local = ['mart','center','tutor','daycare','dept','safari','dojo','evtrainer','evolab','center'][city];
+            const services = document.getElementById('story-action-buttons');
+            const available = key => services?.querySelector(`button[data-action-key="${key}"]:not([hidden]):not(:disabled)`);
+            const service = sm.team?.length && (available(local) || available('center') || available('mart'));
+            const label = service && service.querySelector('.story-action-btn-text')?.textContent.trim();
+            _mountOverworld(host,2*city,()=>window.JourneyGuide?.jump('story-city-primary'),
+                label ? {label:'Visit '+label, enter:()=>service.click()} : null);
+        }
+
         function _openFieldRoad(city, onDone, revisit = false, practice = false) {
             const run = sm, idx = sm.eventIndex | 0;
             const field = window.FieldJourney;
@@ -46617,6 +46670,7 @@
             let closed = false;
             const ov = field.panel({
                 run, city, place, title: place.name, destination: (revisit ? 'From ' : 'To ') + STORY_TOWN_NAMES[city],
+                walk: (host, exit, stop) => _mountOverworld(host,2*city-1,exit,stop),
                 scene, companion: lead && (lead.nickname || pokemonDisplayName(lead.name)),
                 sprite: lead && getSprite(spriteDisplayName(lead), !!lead.build?._isShiny),
                 reward: _roadHelpReward(scene, city), tip: _storyRoadScoutTip(city),
@@ -48099,6 +48153,14 @@
             const errands = Object.values(sm.errands || {}).filter(st => st?.state === 'active');
             if (errands.length) h += '<section class="story-journal-section"><h3>Open errands</h3><ul>' +
                 errands.map(st => '<li>' + esc(_errandShortLabel(st)) + '</li>').join('') + '</ul></section>';
+            if (sm.overworld && window.Overworld) {
+                const state = window.Overworld.restore(sm.overworld,sm.runSeed);
+                const letters = window.Overworld.letters(state);
+                if (letters.length) h += '<details class="story-journal-section walk-letters"><summary>Iona’s letters · ' +
+                    letters.length + ' / 19</summary><p>Use Revisit a place on any later map to find missed letters. Every third letter earns a Great Ball.</p><ol>' +
+                    letters.map(l => '<li><strong>' + esc(l.name) + '</strong> · ' + esc(l.text) + '</li>').join('') +
+                    '</ol></details>';
+            }
             const leads = _readCityDiscoveryHints();
             if (leads.length) h += '<section class="story-journal-section"><h3>Heard in town</h3><ul>' +
                 leads.map(line => '<li>' + esc(line) + '</li>').join('') + '</ul></section>';
@@ -50052,6 +50114,7 @@
                     ? d.storyEventHostRows : {};
                 sm.starterMemory = _normalizeStarterMemory(d.starterMemory);
                 sm.fieldJourney = window.FieldJourney?.restore(d.fieldJourney) || null;
+                sm.overworld = d.overworld && window.Overworld ? window.Overworld.restore(d.overworld,d.runSeed) : null;
                 sm.drownedLine = d.drownedLine && window.DrownedLine ? window.DrownedLine.restore(d.drownedLine,d.runSeed,
                     d.atCrucible ? 9 : Math.max(d.badges|0,cityIndexFromEventIndex(d.eventIndex))) : null;
                 sm.drownedEcho = typeof d.drownedEcho === 'string' ? d.drownedEcho.slice(0,200) : '';
@@ -58424,7 +58487,13 @@
             const fromMenu = document.querySelector('#screen-menu:not(.hidden), #screen-story-menu:not(.hidden)');
             showScreen('screen-story-city');
             // Start or Continue at the objective after the reused city scroller becomes visible.
-            if (fromMenu) document.getElementById('story-city-actions').scrollTop = 0;
+            const cityScroller = document.getElementById('story-city-actions');
+            const mainGoal = cityScroller.querySelector('.obj-label')?.textContent;
+            if (fromMenu || cityScroller._journeyRun !== sm || cityScroller._journeyIndex !== sm.eventIndex
+                || cityScroller._journeyGoal !== mainGoal) cityScroller.scrollTop = 0;
+            cityScroller._journeyRun = sm;
+            cityScroller._journeyIndex = sm.eventIndex;
+            cityScroller._journeyGoal = mainGoal;
             const place = window.WorldPresentation?.city(cidx);
             if (place) window.WorldPresentation.setAmbience(place);
             _renderAdventureChapter(document.getElementById('story-adventure-city'), cidx);
@@ -59379,6 +59448,14 @@
                 if (objective) {
                     const _oico = objective.icon ? `<img class="obj-ico" src="icons/story/${objective.icon}?v=20260516" alt="" width="18" height="18" decoding="async">` : '';
                     objectiveEl.innerHTML = `<button type="button" class="story-city-objective" onclick="${objective.click}">${_oico}<span class="obj-label">${_esc(objective.label)}</span><span class="obj-go" aria-hidden="true">›</span></button>`;
+                    window.JourneyGuide?.render(objectiveEl, {
+                        city:cityIdx, starter:_profPending, gate:_pendingIntros[0], camp:!!sm.campReturnPoint,
+                        post:sm.postHofMysteryClimaxDone, ending:!!sm.hofPartySnapshot, resume:gymResume,
+                        gym:hasGym && !gymBeat, visitor:hasGym && _storyGymIdentity(cityIdx)?.type,
+                        league:hasLeague, victory:hasVR, rival:rivalGateActive, wild:_willFireWildNext,
+                        destination:STORY_TOWN_NAMES[cityIdx+1],
+                        road:cityIdx<9 && window.WorldPresentation?.route(cityIdx+1)?.name,
+                    });
                 }
             }
             if (tipsEl) {
@@ -59422,6 +59499,7 @@
                 storyGroup.hidden = !storyGroup.querySelector('button:not([hidden])');
             }
             _offerCityDiscoveryHint(cityIdx);
+            _renderTownWalk(cityIdx);
             const heading = document.getElementById('story-city-identity-name');
             if (heading) heading.textContent = getStoryDisplayTownNameForCityRow(ev) || '';
             // Restore the pre-rebuild scroll offset and focused facility button.
@@ -65355,8 +65433,10 @@
                     _campCast.push({ mon: s.name, shiny: !!(s.build && s.build._isShiny), size: 44 });
                 });
             } catch (e) {}
-            const town = cityIndexFromEventIndex(ctx.destIdx);
+            const crossing = _routeCitiesForBattle(ctx.destIdx);
+            const town = crossing?.fromCity ?? cityIndexFromEventIndex(ctx.destIdx);
             const route = town < 9 ? _routeLinesFor(town, town + 1)?.name : null;
+            const onward = crossing && STORY_TOWN_NAMES[crossing.toCity];
             const searchStatus = _grassDone ? 'Grass search complete' : `${Math.max(0, WANDER_MAX_TAPS - (grass?.taps | 0))} grass searches left`;
             _storyScene([{
                 id: 'camp-menu', title: '⛺  Camp', accent: _CAMP_ACCENT,
@@ -65364,7 +65444,8 @@
                 fx: 'fire',
                 ambient: 'embers',
                 cast: _campCast,
-                html: `<div class="camp-place-line">${route ? `<strong>${_esc(route)}</strong>` : ''}<span>${searchStatus}</span></div>
+                html: `<p class="camp-onward"><strong>Break camp</strong> to continue${onward ? ' toward ' + _esc(onward) : ''}. Other stops are optional.</p>
+                    <div class="camp-place-line">${route ? `<strong>${_esc(route)}</strong>` : ''}<span>${searchStatus}</span></div>
                     ${leadName ? `<p class="camp-lead-line"><strong>${leadName}</strong> · ${_esc(window.FieldJourney?.memory(sm.fieldJourney, lead) || 'Settles by the fire.')}</p>` : ''}`,
                 options,
             }], null, _CAMP_SCENE_ID, 'back');

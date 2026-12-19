@@ -136,6 +136,7 @@
             return node;
         };
         const frame = make(dialog,'div','field-frame');
+        const onward = make(frame,'div','field-onward');
         const art = make(frame,'div','field-picture');
         const image = make(art,'img','field-landscape');
         image.alt = '';
@@ -151,6 +152,7 @@
         words.setAttribute('aria-live','polite');
         const controls = make(copy,'div','field-controls');
         const error = make(copy,'p','field-error');
+        const walk = make(frame,'div','field-walk');
         error.setAttribute('role','alert');
         if (sprite) {
             const mon = make(art,'img','field-companion');
@@ -183,6 +185,9 @@
         }
         const say = line => line && make(words,'p','field-line',line);
         function show(label, line, parent = map) {
+            frame.classList.remove('field-crossing');
+            onward.replaceChildren();
+            walk.replaceChildren();
             words.replaceChildren();
             controls.replaceChildren();
             error.textContent = '';
@@ -433,12 +438,23 @@
                 if (located) say('The approach by the spring is marked.');
                 if (clue) say(clue);
             }
-            button('pass',shortcuts[city],()=>finish('pass'));
+            if (opts.walk && root.JourneyGuide) {
+                frame.classList.add('field-crossing');
+                const info=root.JourneyGuide.crossing(city,destination.replace(/^To /,''),opts.sign&&!located);
+                make(onward,'span','journey-goal','Main journey  /  Road '+city+' of 9');
+                const forward=button('pass',info.action,()=>finish('pass'),true,onward);
+                make(onward,'p','journey-reason',info.detail);
+                where.textContent='';
+                for(const choice of controls.querySelectorAll('button'))choice.classList.remove('field-primary');
+                const detour=controls.querySelector('button');
+                opts.walk(walk,()=>{forward.focus();forward.scrollIntoView({block:'nearest'});},
+                    detour&&{label:detour.textContent,enter:()=>detour.click()});
+            } else button('pass',shortcuts[city],()=>finish('pass'));
         }
         dialog.__dismissNarrative = () => {
             if (back) { back(); rememberPosition(); }
             else if (revisit) opts.leave();
-            else controls.querySelector('[data-field-action="pass"]')?.focus();
+            else frame.querySelector('[data-field-action="pass"]')?.focus();
         };
         if (opts.lesson?.length) tryMove();
         else if (revisit) serviceSteps();

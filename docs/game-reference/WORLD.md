@@ -15,6 +15,16 @@ Use the stable row IDs and content keys here when changing Story. The timeline i
 
 ## story-towns
 
+The gold **Main journey** button is the current action. Its explanation follows the same priority in [JourneyGuide](../../data/story/journey-guide.js). Selecting a starter, visiting the first Mart and visiting the first Center are separate steps. Buying something is optional. A return from camp or an interrupted Gym takes priority over ordinary departure. Party, Bag and Notebook sit beside the current goal. The town shortcuts lead back to that goal, services or optional stories. A new objective returns to the top. An unchanged objective preserves the facility position.
+
+### Explore on foot
+
+[The nineteen local maps](../../data/story/overworld.js) alternate between towns and roads, beginning with Pallet at index 0 and ending at the League at 18. Tap a connected path or focus the map and use arrow keys and Enter. A gold flag brings the live objective into focus. A red sign offers a local service or investigation through the same buttons already available in town or on the road. The sign appears only at the current stop. Revisit a place goes back to any earlier map. Its flag leads to the following map. Returning this way leaves the campaign position, encounters, partner training and road decisions intact.
+
+**Iona’s letters.** Open Look around or inspect a teal sign to read a local puzzle. The named buttons follow the same paths. The first tap on an unexplained sign reveals the clue before accepting a choice. A solved puzzle opens a hidden path to a sparkle. A letter can supply a shortcut, including from Glasswater back to Lakeside, Reedmarket back to Lindenbell and Brasslock back to Mineshaft Pass. All can be solved independently. Decisions at the café, ferry, chapel and League change other letters in the Journal, including ones already found. Six Great Balls are available, one per three distinct letters in a run. Map positions, puzzle steps and partners live in the seed-bound `sm.overworld` save. A rejected write restores both the previous state and the ball count.
+
+Check the [browser controls](../../tests/visual/story-overworld.mjs), [paths and receipts](../../tests/suites/overworld.test.js) and [goal priorities](../../tests/suites/journey-guide.test.js). The browser check uses checkpoints for town and road entry. For a continuous playtest, also walk into a service, leave, finish an optional encounter, break camp, earn a badge and return to the same map.
+
 The base timeline has 67 rows, consisting of 18 town visits, 48 battles and one Hall of Fame row. Arrival and post-badge rows can share a town. A city review covers its actual hub and services from the runtime action renderer, which also applies debut, facility-intro, progression and eligibility checks. Each arrival uses an individual host and landmark, with first arrival, revisits and optional reaction state. Gym buttons, badge type, leader and Gym Trainer identity come from the same run. [Timeline and debuts](../../battle.html#L39821) · [Arrival guides and landmarks](../../battle.html#L47922) · [City actions](../../battle.html#L58489) · [Facilities](FACILITIES.md)
 
 | City and rows | Guide and landmark | Local story and progression |
@@ -40,6 +50,8 @@ Gym 1–4 each have one trainer, Gym 5–8 each have two. Walk the first trainer
 **Returning rival and local notices.** Cities 5 and 8 can put the established rival in the guide seat between fights. Check the speaker, portrait and tone on repeat visits, at the rival gate and while the Professor has business. Follow the five local discovery hints through the first free relic, Center Underground, free Egg, Matron and Hidden Power favor. The story scope exposes their runtime IDs alongside the arrival guides. [Town rendering](../../battle.html#L58515) · [Hint conditions](../../battle.html#L47711)
 
 ## story-roads
+
+The gold action names the destination and continues with Pass. The scene below it offers the optional Scout and Help branches. Exploring the local letter does not commit any of those outcomes. The field map and the letter are available together on runs with `fieldJourney`. Earlier saves keep their original road events and can reach previous walking maps through the town selector.
 
 New runs open an interactive [field scene](../../data/story/field-journey.js) at the first road battle. Explore the picture, investigate on foot or head straight through. Each road commits one Scout, Help or Pass choice before the battle. This replaces both the departure card and the arrival prompt for that road. Saves started before this feature keep the earlier departure and arrival sequence. Scout prioritizes legal preferred habitats and offers local advice. Help grants one reward, respecting Bag restrictions. Pass keeps the main path open. On the League approach Scout reads the register. Each row has a separate `road.discovery.N` choice. [Routes](../../data/story/routes.json) · [Arrival variants](../../data/story/campaign.json)
 
