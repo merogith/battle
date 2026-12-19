@@ -307,6 +307,14 @@
             id=next;travel.value=String(next);ghost=null;search.open=id!==home;render();
         };
         travel.onchange=()=>visit(Number(travel.value));
+        wrapper.addEventListener('mailchange',()=>render());
+        wrapper.addEventListener('mailtrail',()=>{
+            if(busy||!opts.mail?.info(home)?.done)return;
+            visit(home);
+            search.open=true;
+            apply(game.assist(s,home,true));
+            (actions.querySelector('[data-walk="?"]')||summary).focus();
+        });
         function render(note='') {
             const place=game.places[id],p=local();
             draw();
@@ -322,12 +330,15 @@
             travel.options[0].textContent=id===home?'Revisit a place':'Back to '+game.places[home].name;
             if(id!==home)travel.options[home-id].textContent=place.name+(p.found?' ✓':'');
             message.textContent=note||game.describe(s,id);
+            const mail=opts.mail?.info(id);
+            if(mail?.done&&!p.open&&place.kind!=='fork')
+                button('trail','Follow '+partner+' to the hidden path',()=>apply(game.assist(s,id,true)));
             if(!p.open) {
                 for(const mark of ['A','B']){
                     const label=place[mark.toLowerCase()];
                     button(mark,mark+' · '+label,()=>walk(game.point(s,id,mark)));
                 }
-                if(place.kind!=='fork'&&s.places[place.from]?.found)button('link','Shortcut · '+place.link,()=>apply(game.assist(s,id)));
+                if(!mail?.done&&place.kind!=='fork'&&s.places[place.from]?.found)button('link','Shortcut · '+place.link,()=>apply(game.assist(s,id)));
             } else if(!p.found) button('?','Follow the sparkle',()=>walk(game.point(s,id,'?')));
             else {
                 const count=game.count(s);
@@ -336,6 +347,10 @@
                     (count===19?' · Iona has the whole route now.':count<18?' · Every third letter earns a Great Ball.':'')+
                     ' '+game.returnClue(s,id,home));
             }
+            if(mail) button('mail',mail.label,()=>opts.mail.open(id,()=>{
+                render();
+                actions.querySelector('[data-walk="mail"]')?.focus({preventScroll:true});
+            }));
             if(id!==home) button('home','Back to '+game.places[home].name,()=>visit(home));
             if(note&&!p.found)button('clue','Read clue',()=>render());
             if(wasFocused) (Array.from(actions.children).find(b=>b.dataset.walk===key)||canvas).focus({preventScroll:true});

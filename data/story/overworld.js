@@ -202,7 +202,7 @@
             const p=s.places[id]=blank(s,id);
             p.open=item.open===true;
             p.found=p.open&&item.found===true;
-            p.answer=p.open&&['A','B','link'].includes(item.answer)?item.answer:'';
+            p.answer=p.open&&['A','B','link','partner'].includes(item.answer)?item.answer:'';
             if(p.found&&typeof item.partner==='string')p.partner=item.partner.slice(0,100);
             const max=['dial','weigh'].includes(places[id].kind)?3:solution(s,id).length-(p.open?0:1);
             if(Number.isInteger(item.n)&&item.n>=0&&item.n<=max)p.n=item.n;
@@ -272,9 +272,9 @@
     const result=(s,id,p,found=false)=>({
         state:{...s,places:{...s.places,[id]:p}},changed:true,found,reward:found&&(count(s)+1)%3===0,
     });
-    function assist(s,id){
-        if(!places[id]||places[id].kind==='fork'||local(s,id).open||!s.places[places[id].from]?.found)return {state:s,changed:false};
-        return result(s,id,{...local(s,id),open:true,answer:'link'});
+    function assist(s,id,partnerFoundTrail=false){
+        if(!places[id]||places[id].kind==='fork'||local(s,id).open||(!partnerFoundTrail&&!s.places[places[id].from]?.found))return {state:s,changed:false};
+        return result(s,id,{...local(s,id),open:true,answer:partnerFoundTrail?'partner':'link'});
     }
     function act(s,id,goal,partner) {
         if(!places[id]||!path(s,id,goal))return {state:s,changed:false};
@@ -304,9 +304,31 @@
         }
         return {...update(),message:p.n?'You already have it. Try the other landmark.':'You need to bring something here first.'};
     }
+    const trails=[
+        'The tide carries back a scrap of paper. Your partner bounds down the wet steps.',
+        'Drops from the pouch make a trail along the sea wall.',
+        'A bell rings under the time clock. Your partner noses open the door to the night shift.',
+        'Behind the trolley, two narrow rails disappear into a side tunnel.',
+        '', // The café, ferry, chapel and League require a deliberate choice.
+        'The moth flutters under a root. There’s room to crawl through.',
+        'Your partner recognizes the courtyard in the photograph.',
+        'The loose end of a red thread winds away between the trees.',
+        'Wind lifts a flap of canvas behind the bakery.',
+        'Your little diver surfaces again by the steps below the jetty.',
+        '',
+        'Behind the cart, your partner spots an old mail chute.',
+        'Your partner hears the key turn in a second lock across the yard.',
+        'The trail of brass studs continues under the snow shelf.',
+        'Three beams pick out the entrance to a maintenance tunnel.',
+        'The shadows of two swallows meet at the mouth of a stairwell.',
+        '',
+        'With the bridge level, your partner can reach a ledge below the boards.',
+        '',
+    ];
     function describe(s,id) {
         const p=local(s,id), place=places[id];
         if(p.found)return readLetter(s,id);
+        if(p.open&&p.answer==='partner'&&trails[id])return trails[id]+' Follow the sparkle.';
         if(p.open)return (place.kind==='fork'&&p.answer==='A'?place.first:place.opened)+' Follow the sparkle.';
         if(place.kind==='fork'&&s.places[place.from]?.found)return place.hook+' '+place.link;
         if(place.kind==='echo'){

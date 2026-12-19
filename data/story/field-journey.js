@@ -170,6 +170,10 @@
         const controls = make(copy,'div','field-controls');
         const error = make(copy,'p','field-error');
         const walk = make(frame,'div','field-walk');
+        if (opts.mail) opts.mail.pin(make(frame,'div','mail-sky'),2*city-1,()=>{
+            controls.querySelector('[data-field-action="walk"]')?.click();
+            return walk.querySelector('.overworld');
+        });
         error.setAttribute('role','alert');
         const mon = sprite && make(art,'img','field-companion');
         if (mon) {

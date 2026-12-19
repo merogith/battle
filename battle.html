@@ -10315,6 +10315,7 @@
     <link rel="stylesheet" href="scene-town.css">
     <link rel="stylesheet" href="scene-chapter.css">
     <link rel="stylesheet" href="scene-road.css">
+    <link rel="stylesheet" href="data/story/night-mail.css">
     <script src="data/game-storage.js"></script>
     <script src="data/app/offline-worker.js"></script>
     <script src="vendor/anime.min.js"></script>
@@ -10444,6 +10445,11 @@
     <script src="data/story/random.js"></script>
     <script src="data/story/journey-guide.js"></script>
     <script src="data/story/overworld.js"></script>
+    <script src="data/story/moments-coast.js"></script>
+    <script src="data/story/moments-lake.js"></script>
+    <script src="data/story/moments-summit.js"></script>
+    <script src="data/story/night-mail.js"></script>
+    <script src="data/story/night-mail-view.js"></script>
     <script src="data/story/overworld-view.js"></script>
     <script src="data/story/field-journey.js"></script>
     <script src="data/story/drowned-line.js"></script>
@@ -11120,6 +11126,7 @@
         <div class="story-city-main-row">
             <div id="story-city-actions">
                 <div id="story-city-tips" class="story-city-tips">
+                    <div id="town-mail" class="mail-sky"></div>
                     <div class="journey-main">
                     <div id="story-city-primary"></div>
                     <button id="scene-town" type="button" data-place-view="town">Explore town</button>
@@ -46661,13 +46668,40 @@
             return lesson;
         }
 
+        // Optional discoveries share the run's save boundary, never its encounter RNG.
+        function _localNightMail() {
+            const run = sm, event = run.eventIndex, seed = run.runSeed;
+            const lead = (run.team || []).find(slot => slot && !slot.isEgg);
+            const mail = window.NightMail;
+            if (!mail || !run.active || !lead) return null;
+            return window.NightMailView?.bind({
+                lead: lead.nickname || pokemonDisplayName(lead.name),
+                sprite: getSprite(spriteDisplayName(lead), !!lead.build?._isShiny),
+                read: () => run.nightMail || mail.start(seed),
+                map: id => window.Overworld.local(window.Overworld.restore(run.overworld,seed),id),
+                road: id => run.storyChoices?.[_roadDiscoveryKey(Math.floor(id/2))],
+                commit(previous, next) {
+                    const before = run.nightMail;
+                    if (run !== sm || event !== run.eventIndex || seed !== run.runSeed || (before && before !== previous))
+                        return 'Your journey moved on. Return to your main goal.';
+                    run.nightMail = next;
+                    if (!save({ quiet:true, inlineError:true })) {
+                        run.nightMail = before;
+                        return window.__storySaveError || 'Your choice could not be saved. Try again.';
+                    }
+                    if (mail.trace(next) && !mail.trace(previous))
+                        _recordLoopChoice(run.storyChoices?.['main.loop.remember'],run.loopChoiceCommittedAt);
+                    return '';
+                },
+            });
+        }
         function _mountOverworld(host, home, exit, stop) {
             if (!host || !window.Overworld || !window.OverworldView || !sm.active || home < 0 || home > 18) return;
             const run = sm, event = run.eventIndex, seed = run.runSeed;
             const lead = (run.team || []).find(slot => slot && !slot.isEgg);
             let current = run.overworld;
             window.OverworldView.mount(host, {
-                home, exit, stop, initial: window.Overworld.restore(current,seed),
+                home, exit, stop, initial: window.Overworld.restore(current,seed), mail: _localNightMail(),
                 partnerId: lead?.id || '', partner: lead && (lead.nickname || pokemonDisplayName(lead.name)),
                 commit(next,reward) {
                     if (run !== sm || event !== run.eventIndex || current !== run.overworld || seed !== run.runSeed)
@@ -46696,6 +46730,12 @@
             const available = key => services?.querySelector(`button[data-action-key="${key}"]:not([hidden]):not(:disabled)`);
             const service = sm.team?.length && (available(local) || available('center') || available('mart'));
             const label = service && service.querySelector('.story-action-btn-text')?.textContent.trim();
+            const sky = document.getElementById('town-mail');
+            sky.replaceChildren();
+            _localNightMail()?.pin(sky,2*city,()=>{
+                window.JourneyGuide.show('walk');
+                return host.querySelector('.overworld');
+            });
             _mountOverworld(host,2*city,()=>window.JourneyGuide?.jump('story-city-primary'),
                 label ? {label:'Visit '+label, enter:()=>service.click()} : null);
         }
@@ -46713,6 +46753,7 @@
             const quarry = [3,5,7].includes(city) && field.quarry(run.fieldJourney, _fieldRoamerPool());
             let closed = false;
             const ov = field.panel({
+                mail: _localNightMail(),
                 run, city, place, title: place.name, destination: (revisit ? 'From ' : 'To ') + STORY_TOWN_NAMES[city],
                 walk: (host, exit, stop) => _mountOverworld(host,2*city-1,exit,stop),
                 scene, companion: lead && (lead.nickname || pokemonDisplayName(lead.name)),
@@ -48215,6 +48256,16 @@
                     letters.map(l => '<li><strong>' + esc(l.name) + '</strong> · ' + esc(l.text) + '</li>').join('') +
                     '</ol></details>';
             }
+            if (sm.nightMail?.entries?.length && window.NightMail) {
+                const posts = sm.nightMail.entries.slice().reverse().map(({id}) => {
+                    const scene = window.NightMail.view(sm.nightMail,id);
+                    const note = scene.done ? scene.text : 'In progress · ' + window.NightMail.definition(id).title;
+                    return '<li><strong>' + esc(window.Overworld.places[id].name) + '</strong> · ' + esc(note) + '</li>';
+                });
+                h += '<details class="story-journal-section walk-letters"><summary>Night mail</summary>' +
+                    '<p>Walk around and open Look around to return to a discovery. You can finish the journey without them.</p><ol>' +
+                    posts.join('') + '</ol></details>';
+            }
             const leads = _readCityDiscoveryHints();
             if (leads.length) h += '<section class="story-journal-section"><h3>Heard in town</h3><ul>' +
                 leads.map(line => '<li>' + esc(line) + '</li>').join('') + '</ul></section>';
@@ -48858,6 +48909,7 @@
                         forget: obj.loopChoices?.forget === true || obj.lastLoopChoice === 'forget',
                     },
                     fieldEcho: obj.fieldEcho || null,
+                    nightMailEcho: window.NightMail?.start(0,obj.nightMailEcho).echo || '',
                     drownedEcho: typeof obj.drownedEcho === 'string' ? obj.drownedEcho.slice(0,200) : '',
                 adventureArchive: obj.adventureArchive || null,
                     tipsShown: (obj.tipsShown && typeof obj.tipsShown === 'object') ? obj.tipsShown : {},
@@ -48916,10 +48968,18 @@
                 meta.lastLoopChoice = choice;
                 meta.lastLoopChoiceAt = committedAt;
                 meta.fieldEcho = window.FieldJourney?.trace(sm, choice) || null;
+                meta.nightMailEcho = window.NightMail?.trace(sm.nightMail) || '';
                 meta.drownedEcho = window.DrownedLine?.echo(sm.drownedLine, choice) || '';
             } else if (committedAt > 0 && committedAt === meta.lastLoopChoiceAt && choice === meta.lastLoopChoice
                     && !meta.drownedEcho && window.DrownedLine?.unlocked(sm.drownedLine)) {
                 meta.drownedEcho = window.DrownedLine.echo(sm.drownedLine, choice);
+                changed = true;
+            }
+            // The night window is still reachable after the ending. A late
+            // delivery belongs to this ending only, never to an older save.
+            if (committedAt > 0 && committedAt === meta.lastLoopChoiceAt && choice === meta.lastLoopChoice
+                    && !meta.nightMailEcho && window.NightMail?.trace(sm.nightMail)) {
+                meta.nightMailEcho = window.NightMail.trace(sm.nightMail);
                 changed = true;
             }
             const rank = meta.loopChoices.remember && meta.loopChoices.forget
@@ -50131,6 +50191,7 @@
                     ? d.storyEventHostRows : {};
                 sm.starterMemory = _normalizeStarterMemory(d.starterMemory);
                 sm.fieldJourney = window.FieldJourney?.restore(d.fieldJourney) || null;
+                sm.nightMail = window.NightMail?.restore(d.nightMail,d.runSeed) || null;
                 sm.overworld = d.overworld && window.Overworld ? window.Overworld.restore(d.overworld,d.runSeed) : null;
                 sm.drownedLine = d.drownedLine && window.DrownedLine ? window.DrownedLine.restore(d.drownedLine,d.runSeed,
                     d.atCrucible ? 9 : Math.max(d.badges|0,cityIndexFromEventIndex(d.eventIndex))) : null;
@@ -54977,6 +55038,7 @@
             sm._strngState = null;
             const priorJourney = readStoryMeta();
             sm.fieldJourney = window.FieldJourney?.start(sm.runSeed, priorJourney.fieldEcho) || null;
+            sm.nightMail = window.NightMail?.start(sm.runSeed, priorJourney.nightMailEcho) || null;
             sm.drownedEcho = priorJourney.drownedEcho || '';
             // Roll the hidden story tracks after the new run and its seed are live.
             sm.tracks = { main: 'classic_v2', villain: _pickTrack(VILLAIN_TRACKS), extra: _newExtraTrack() };

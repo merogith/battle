@@ -79,6 +79,8 @@ export async function loadEngine() {
       window.eval(readFileSync(join(ROOT, 'data/story/random.js'), 'utf8'));
       window.eval(readFileSync(join(ROOT, 'data/story/journey-guide.js'), 'utf8'));
       window.eval(readFileSync(join(ROOT, 'data/story/overworld.js'), 'utf8'));
+      for (const script of ['moments-coast','moments-lake','moments-summit','night-mail','night-mail-view'])
+        window.eval(readFileSync(join(ROOT, 'data/story/'+script+'.js'), 'utf8'));
       window.eval(readFileSync(join(ROOT, 'data/story/overworld-view.js'), 'utf8'));
       window.eval(readFileSync(join(ROOT, 'data/story/field-journey.js'), 'utf8'));
       window.eval(readFileSync(join(ROOT, 'data/story/drowned-line.js'), 'utf8'));

@@ -29,6 +29,16 @@ The local views are mutually exclusive. Main story progression does not require 
 
 **Battle prep.** The Gym visitor, earned scout report, training preview and move practice are separate from the local mysteries. An available report can name an effective move that a current partner knows. A paid example beside it must be strong against that Gym type. After a defeat the rematch can still show immediate help. Check a restricted generation, a partner with no attacking moves and a replacement lead before confirming a suggestion.
 
+### Night mail
+
+After you choose a partner, a small star in the scenery marks an optional discovery. The gold travel or town action is still the next story step. Each place has a different illustrated interaction. Some change with the run seed. For example, fold the letter at Pallet pier one of two ways, watch for it on Breakwater Road and use it to fish a pouch out of the wash. Its contents can free a worker at Flintreach. An action earned earlier carries the same star. No earlier visit is required. In the eight Gym towns, helping or scouting on the incoming road supplies another way through if you missed the previous object.
+
+The [coast](../../data/story/moments-coast.js), [lake](../../data/story/moments-lake.js) and [summit](../../data/story/moments-summit.js) each cover six stops. The [night window](../../data/story/night-mail.js) at the League closes the route. Choose a delivery, then finish the story's remember or forget decision to carry a single trace back to Pallet. A delivery after that decision can still reach the next run. The new journey starts with fresh maps and choices.
+
+Back saves your place. Undo reverses one step before an outcome. A completed scene can be read again. Use Walk around or Explore on foot and expand the letter clue below the map. This path also works if a short screen has no room for a star. Revisit a place includes earlier roads and towns. Your partner can open a hidden path after a discovery except at a fork. You must still walk to the letter. The Journal recalls only places you have interacted with.
+
+The [scene shell](../../data/story/night-mail-view.js) shares the story save boundary with town and road visits. The seed, paths, partner and available earlier outcomes live in `sm.nightMail`. Replaying an earlier map cannot rewrite a decision already in progress. Rejected saves keep the previous step. [Browser checkpoints](../../tests/visual/story-night-mail.mjs) exercise the town and road controls, map return, rejected write, reload and a new adventure. [Core tests](../../tests/suites/night-mail.test.js) check order, alternate solutions and all handoffs.
+
 ### Explore on foot
 
 [The nineteen local maps](../../data/story/overworld.js) alternate between towns and roads, beginning with Pallet at index 0 and ending at the League at 18. Choose Explore and then Walk around. Tap a connected path or focus the map and use arrow keys and Enter. A gold flag brings the live objective into focus. A red sign offers a local service or investigation through the same buttons already available in town or on the road. The sign appears only at the current stop. Revisit a place goes back to any earlier map. Its flag leads to the following map. Returning this way leaves the campaign position, encounters, partner training and road decisions intact.
