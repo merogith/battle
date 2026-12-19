@@ -18,7 +18,8 @@ const prompts = [
 ].map(selector => selector + ':visible').join(',');
 
 async function reach(page, target) {
-  for (let step = 0; step < 50; step++) {
+  const deadline = Date.now() + 30000;
+  while (Date.now() < deadline) {
     const prompt = page.locator(prompts).last();
     try {
       if (await prompt.count()) {
@@ -190,8 +191,11 @@ try {
       await page.locator('#screen-story-professor').waitFor({state:'hidden'});
       await reach(page, objective);
       const objectiveName = await objective.innerText();
+      const city = page.locator('#screen-story-city');
       if (withBag && !objectiveName.includes('Pokémart')) {
-        await page.locator('#screen-story-city').getByRole('button', { name: /Department Store/ }).first().click();
+        await city.locator('#scene-town').click();
+        await city.locator('[data-place-view="services"]').click();
+        await city.getByRole('button', { name: /Department Store/ }).first().click();
       } else {
         assert.match(objectiveName, /Pokémart/);
         await objective.click();
@@ -206,6 +210,8 @@ try {
       }
       await reach(page, leaveMart.filter({ visible: true }).or(objective.filter({ visible: true })).first());
       if (await leaveMart.isVisible()) await leaveMart.click();
+      if (await city.getAttribute('data-view') === 'services') await city.locator('#scene-back').click();
+      if (await city.getAttribute('data-view') === 'town') await city.locator('#scene-back').click();
       await reach(page, objective);
       assert.match(await objective.innerText(), /Rival/i);
       await objective.click();
