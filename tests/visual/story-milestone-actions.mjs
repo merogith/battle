@@ -72,6 +72,8 @@ try {
         window.showScreen('screen-story-city');
         window.__renderCityActionsForTest(row);
       });
+      await page.locator('#scene-town').click();
+      await page.locator('[data-place-view="prep"]').click();
       const action = page.locator('#story-city-milestone button').filter({ hasText: 'Teach Wake' });
       await action.waitFor();
       const label = await action.locator('strong').innerText();

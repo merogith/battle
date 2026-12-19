@@ -138,8 +138,8 @@ async function newJourney(name) {
 async function continueFromSave() {
     await boot();
     await page.locator('.menu-btn-quickplay--continue').tap();
-    // Cold data preparation happens before the first chapter control is mounted.
-    await page.locator('#screen-story-city:visible, #screen-story-crucible:visible').first().waitFor({timeout:45000});
+    // Let waitForCityControl handle tutorials that precede the town itself.
+    // The wandering Diviner can appear before there is a visible city.
 }
 
 async function waitForCityControl(target) {
@@ -150,12 +150,19 @@ async function waitForCityControl(target) {
         '[data-arrival-dismiss]:visible',
     ].join(', ')).last();
     const deadline = Date.now()+45000;
+    let retried=false;
     while (Date.now()<deadline) {
         if (await overlay.isVisible() && await overlay.tap({ trial: true, timeout: 350 }).then(() => true, () => false)) {
             await overlay.tap();
             continue;
         }
         if (await target.isVisible() && await target.tap({ trial: true, timeout: 350 }).then(() => true, () => false)) return;
+        const retry=page.locator('[data-adventure-retry]:visible').first();
+        if(!retried && await retry.isVisible()){
+            retried=true;
+            await retry.tap();
+            continue;
+        }
         const next=page.locator('#screen-story-city[data-view="menu"] #scene-back:visible, #scene-town:visible, [data-place-view="stories"]:visible').first();
         if(await next.isVisible() && await next.tap({trial:true,timeout:350}).then(()=>true,()=>false)) {
             await next.tap();

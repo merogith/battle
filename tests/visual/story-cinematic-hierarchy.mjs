@@ -126,6 +126,7 @@ async function verifyFinaleRecovery(page, capture, { partner, decision, failOnce
     await page.goto(base.href, { waitUntil: 'domcontentloaded' });
     await page.locator('#app-loading-overlay').waitFor({ state: 'hidden' });
     await page.locator('.menu-btn-quickplay--continue').click();
+    await page.locator('#app-loading-text').waitFor({state:'hidden',timeout:45000});
   };
   const readUntil = async (target, description) => {
     for (let step = 0; step < 25; step += 1) {

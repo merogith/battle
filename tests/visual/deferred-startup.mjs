@@ -184,7 +184,10 @@ try {
     await page.getByRole('textbox', { name: 'Trainer name', exact: true }).fill('Field Tester');
     await page.locator('#story-create-begin').click();
     await page.getByRole('button', { name: 'Begin →', exact: true }).click();
-    await alert.getByRole('button', { name: 'OK', exact: true }).click();
+    const firstGoal = page.locator('#story-city-primary .story-city-objective');
+    await firstGoal.waitFor();
+    assert.match(await firstGoal.innerText(), /starter/i);
+    assert.equal(await alert.isVisible(), false, 'The pier opens directly at the starter objective');
     const save = await page.evaluate(() => JSON.parse(localStorage.getItem('pbs_story_save')));
     assert.ok(save?.active);
     requests.length = 0;
@@ -192,7 +195,8 @@ try {
     assert.deepEqual(requests.filter(path => heavy.test(path)), [], 'a saved game still opens a lightweight title');
     await page.getByRole('link', { name: /Continue .*Field Tester/ }).click();
     await page.locator('#screen-story-city').waitFor({ state: 'visible' });
-    assert.equal(await page.locator('#story-hud-city').innerText(), 'Pallet Town');
+    assert.equal(await page.locator('#story-city-identity-name').innerText(), 'Pallet Town');
+    await page.locator('#scene-menu').click();
     assert.equal(await page.locator('#story-hud-trainer-name').innerText(), 'Field Tester');
     assert.ok(requests.some(path => path.endsWith('/data/species.json')));
     assert.deepEqual(errors, []);

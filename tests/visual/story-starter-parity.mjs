@@ -17,7 +17,8 @@ const introControls = [
 ].join(', ');
 
 async function reach(page, target, { activate = false } = {}) {
-  for (let step = 0; step < 40; step += 1) {
+  const deadline=Date.now()+30000;
+  while (Date.now()<deadline) {
     const advance = page.locator(introControls).last();
     try {
       if (await advance.count()) {
@@ -32,7 +33,7 @@ async function reach(page, target, { activate = false } = {}) {
     }
     await page.waitForTimeout(120);
   }
-  throw new Error(`Could not reach ${target}`);
+  throw new Error(`Could not reach ${target}. ${(await page.locator('body').innerText()).slice(-500)}`);
 }
 
 const browser = await chromium.launch({ executablePath: process.env.BATTLE_TEST_CHROMIUM });
@@ -48,6 +49,7 @@ try {
     try {
       await context.route('**/*', route => new URL(route.request().url()).origin === url.origin ? route.continue() : route.abort());
       const page = await context.newPage();
+      page.setDefaultNavigationTimeout(60000);
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       await page.goto(url.href, { waitUntil: 'domcontentloaded' });
