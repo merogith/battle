@@ -15,7 +15,14 @@ try {
     page.on('pageerror',e=>{errors.push(e.message);console.log(e.message);});
     page.setDefaultNavigationTimeout(120000);
     page.setDefaultTimeout(50000);
-    const shot=async label=>{if(out)await page.screenshot({path:out+'/journey-'+label+'.png',animations:'disabled'});};
+    const shot=async label=>{
+        if(!out)return;
+        await page.evaluate(async()=>{
+            const art=document.querySelectorAll('.world-scene-plate,.scene-figure,.field-landscape,.field-companion');
+            await Promise.all([...art].filter(node=>node.getClientRects().length).map(img=>img.decode().catch(()=>{})));
+        });
+        await page.screenshot({path:out+'/journey-'+label+'.png',animations:'disabled'});
+    };
     const boot=async()=>{
         await page.goto(base.href,{waitUntil:'domcontentloaded'});
         await page.waitForFunction(()=>window.__testReady);
@@ -32,6 +39,8 @@ try {
     });
     const checkGoal=async()=>{
         assert.equal(await objective.count(),1);
+        assert.equal(await town.getAttribute('data-view'),'main');
+        assert.equal(await town.locator('#story-action-buttons:visible,#town-stories:visible,#town-walk:visible,#story-hud:visible').count(),0);
         assert.ok(await objective.evaluate(b=>{
             const r=b.getBoundingClientRect();
             const top=document.querySelector('#story-city-actions').getBoundingClientRect().top;
@@ -92,18 +101,22 @@ try {
         await walk(host,'?');
         assert.ok(await host.locator('.walk-log').isVisible());
     };
+    const around=async view=>{
+        await town.locator('#scene-town').tap();
+        await town.locator('[data-place-view="'+view+'"]').tap();
+        assert.equal(await town.getAttribute('data-view'),view);
+        assert.ok(!await objective.isVisible());
+    };
+    const back=async()=>town.locator('#scene-back').tap();
+    const openWalk=async()=>around('walk');
     await city(0,true);
+    await page.waitForFunction(()=>document.querySelector('#story-city-identity .world-scene-plate')?.naturalWidth>0);
     await shot('pallet');
     assert.match(await objective.innerText(),/starter/i);
-    assert.ok(!await town.locator('.walk-hint').isVisible());
-    await town.locator('.walk-canvas').press('ArrowRight');
-    await town.locator('.overworld[aria-busy="true"]').waitFor({state:'hidden'});
-    assert.equal(await page.evaluate(()=>window.__storyTest.sm.overworld.places[0].pos),5*17+2);
-    await tapTile(town,0,'E');
-    assert.ok(await objective.evaluate(b=>b===document.activeElement));
-    await tapTile(town,0,'A');
-    assert.ok(await town.locator('.walk-hint').isVisible());
-    await solve(town,0);
+    assert.equal(await town.locator('button:visible').count(),2,'Only the starter and menu are visible');
+    await page.setViewportSize({width:1280,height:800});
+    await shot('pallet-wide');
+    await page.setViewportSize({width:390,height:844});
     await page.evaluate(()=>{
         const s=window.__storyTest.sm;
         s.team=[{id:'p1',name:'Eevee',nickname:'Mica',build:window.makeBuild('Eevee')}];
@@ -111,9 +124,23 @@ try {
     });
     await city(0);
     assert.match(await town.locator('.journey-reason').innerText(),/buy/);
+    await shot('supplies');
+    await openWalk();
+    assert.ok(!await town.locator('.walk-hint').isVisible());
+    await town.locator('.walk-canvas').press('ArrowRight');
+    await town.locator('.overworld[aria-busy="true"]').waitFor({state:'hidden'});
+    assert.equal(await page.evaluate(()=>window.__storyTest.sm.overworld.places[0].pos),5*17+2);
+    await tapTile(town,0,'E');
+    assert.ok(await objective.evaluate(b=>b===document.activeElement));
+    await openWalk();
+    await tapTile(town,0,'A');
+    assert.ok(await town.locator('.walk-hint').isVisible());
+    await solve(town,0);
+    await back();await back();
     await page.evaluate(()=>window.__storyTest.sm.facilityIntros={mart:true});
     await city(0);
     assert.match(await town.locator('.journey-reason').innerText(),/pier/);
+    assert.equal((await town.locator('.obj-label').innerText()).trim(),'Battle your rival');
     for(let i=1;i<=9;i++){
         const here=2*i;
         const beforeRoad=await snapshot();
@@ -130,16 +157,21 @@ try {
         assert.equal(await panel.locator('.field-primary').count(),1);
         assert.equal(await next.getAttribute('class'),'field-primary');
         assert.match(await next.innerText(),/Continue toward/);
+        if(i===1)await shot('breakwater');
+        const toWalk=panel.locator('[data-field-action="walk"]');
+        await toWalk.tap();
         if(i===1){
-            await shot('breakwater');
             await tapTile(panel,1,'!');
             await panel.locator('.walk-stop').tap();
             await panel.locator('[data-field-action="pass"]').waitFor({state:'hidden'});
             await page.keyboard.press('Escape');
+            if(!await next.isVisible())await page.keyboard.press('Escape');
             await next.waitFor();
+            await toWalk.tap();
             await walk(panel,'link');await walk(panel,'?');
         }else await solve(panel,here-1);
         assert.equal((await snapshot())[1],beforeRoad[1]);
+        await panel.locator('[data-field-action="leave-walk"]').tap();
         await next.tap();
         assert.equal(await page.evaluate(()=>window.roadCommits),1);
         await city(i);
@@ -148,6 +180,7 @@ try {
         if(i===1){
             assert.match(await objective.innerText(),/Center/);
             await shot('flintreach');
+            await openWalk();
             await page.evaluate(()=>window.__storyExternalSave=true);
             await walk(town,'link');
             assert.match(await town.locator('.walk-hint').innerText(),/reload|save/i);
@@ -171,14 +204,19 @@ try {
             });
             await city(1);
             assert.deepEqual(await snapshot(),prior);
+            await openWalk();
             await town.locator('.walk-travel').selectOption('0');
             assert.match(await town.locator('.walk-hint').innerText(),/postmark/);
             await walk(town,'home');
             assert.deepEqual(await snapshot(),prior);
-            for(const jump of ['story-action-buttons','town-stories','story-city-primary']){
-                await town.locator('[data-jump="'+jump+'"]').tap();
-                if(jump==='story-city-primary')await checkGoal();
-                else assert.ok(await town.locator('#'+jump).evaluate(el=>el.getBoundingClientRect().top<innerHeight-30));
+            await back();await shot('around');await back();
+            for(const view of ['services','stories']){
+                await around(view);
+                const panel=town.locator(view==='services'?'#story-action-buttons':'#town-stories');
+                assert.ok(await panel.isVisible());
+                await shot(view);
+                await page.keyboard.press('Escape');await page.keyboard.press('Escape');
+                await checkGoal();
             }
         } else {
             if(i===2) {
@@ -187,18 +225,18 @@ try {
                     await town.locator('#story-city-actions').evaluate(el=>el.scrollTop=0);
                     await shot('cafe-'+width);
                     await checkGoal();
-                    if(width===1280){
-                        const map=await town.locator('#town-walk').boundingBox();
-                        const services=await town.locator('#story-action-buttons').boundingBox();
-                        assert.ok(services.y>=map.y+map.height-1,'services clear the walkable map');
-                    }
+                    await town.locator('#scene-menu').tap();
+                    await shot('menu-'+width);
+                    await back();
                 }
+                await openWalk();
                 await tapTile(town,4,'!');
                 assert.ok(await town.locator('.walk-stop').isVisible());
                 await tapTile(town,4,'B');
                 assert.equal(await page.evaluate(()=>window.__storyTest.sm.overworld.places[4].open),false,'read the dilemma before choosing');
             }
             if([4,5,7,8,9].includes(i))await shot('town-'+i);
+            if(i!==2)await openWalk();
             await solve(town,here);
         }
         const current=await snapshot();
@@ -207,7 +245,10 @@ try {
         assert.equal(current[2],Math.floor((here+1)/3));
         assert.equal(current[3],here+1);
         console.log('Town',i,'and incoming road passed',current);
-        if(i<9)await city(i,false,true);
+        if(i<9){
+            await city(i,false,true);
+            if(i===2)await shot('depart');
+        }
     }
     await shot('complete');
     const journal=await page.evaluate(()=>window.__storyTest.journalRenderHTML());

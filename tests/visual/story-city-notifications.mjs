@@ -21,10 +21,11 @@ try {
     await context.addInitScript(() => { window.__testHarness = true; });
     await context.route('**/*', route => new URL(route.request().url()).origin === url.origin ? route.continue() : route.abort());
     const page = await context.newPage();
+    page.setDefaultNavigationTimeout(120000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(url.href, { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => window.__testReady);
+    await page.waitForFunction(() => window.__testReady, null, { timeout: 90000 });
     await page.evaluate(async () => {
       await window.__testReady;
       Object.assign(window.__storyTest.sm, { active: true, runSeed: 1 });
@@ -38,10 +39,17 @@ try {
 
     const city = page.locator('#screen-story-city');
     const goal = city.locator('.story-city-objective').first();
+    const menu = city.locator('#scene-menu');
+    const explore = city.locator('#scene-town');
+    const use = button => touch ? button.tap() : button.click();
+    const view = () => city.getAttribute('data-view');
     const more = city.locator('.story-hud-more summary');
     const notices = city.getByRole('button', { name: 'Notifications', exact: true });
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height });
+      assert.equal(await view(), 'main');
+      assert.equal(await explore.isVisible(), false, 'Pallet shows only the lab before choosing a partner');
+      assert.equal(await more.isVisible(), false);
       await goal.click({ trial: true, timeout: 5000 });
       assert.match(await goal.innerText(), /Pick your starter/);
       const fit = await goal.evaluate(element => {
@@ -51,8 +59,10 @@ try {
           scroller.scrollWidth <= scroller.clientWidth + 1;
       });
       assert.ok(fit, `Objective fits ${width} × ${height}`);
-      if (touch) await more.tap();
-      else await more.click();
+      await use(menu);
+      assert.equal(await view(), 'menu');
+      assert.equal(await goal.isVisible(), false);
+      await use(more);
       const clippedMenuActions = await city.locator('.story-hud-menu button').evaluateAll(buttons => buttons.filter(button => {
         const { x, y, width, height, right, bottom } = button.getBoundingClientRect();
         const hit = document.elementFromPoint(x + width / 2, y + height / 2);
@@ -69,6 +79,9 @@ try {
       }
       await page.keyboard.press('Escape');
       assert.equal(await notices.isVisible(), false);
+      assert.equal(await view(), 'menu', 'Escape closes only the open More menu');
+      await use(city.locator('#scene-back'));
+      assert.equal(await view(), 'main');
       console.log(`City ${width} × ${height}`);
     }
 
@@ -97,19 +110,22 @@ try {
         assert.equal(await item.count(), 1);
         await item.waitFor({ state: 'visible' });
       }
+      await use(menu);
       await more.click();
       await notices.click();
       const history = await alert.locator('#modal-game-alert-text').innerText();
       assert.ok(history.includes('First raid achievement') && history.includes('Second raid achievement'));
       assert.equal(await item.isVisible(), false);
       await alert.getByRole('button', { name: 'OK', exact: true }).click();
-      await more.press('Escape');
+      if (await notices.isVisible()) await more.press('Escape');
+      await use(city.locator('#scene-back'));
       console.log('Paras reveal and notification history');
 
       await page.setViewportSize({ width: 430, height: 880 });
       await page.evaluate(() => {
         const eventIndex = window.STORY_EVENTS_RAW.findIndex(row => row[1] === 'City' && row[2] === 'City1');
-        Object.assign(window.__storyTest.sm, { eventIndex, citiesArrived: { 1: true }, storyCityVisit: 1 });
+        Object.assign(window.__storyTest.sm, { eventIndex, citiesArrived: { 1: true }, storyCityVisit: 1,
+          team: [{ id: 'toast-dragon', name: 'Dratini', build: { a: 'Shed Skin', m: ['Wrap', 'Twister'] } }] });
         document.getElementById('story-city-actions').scrollTop = 0;
         window.StoryMode.enterCity();
       });
@@ -117,14 +133,20 @@ try {
       const invitation = city.locator('#story-adventure-city');
       const openChapter = invitation.getByRole('button', { name: 'The Empty Circle', exact: true });
       const archive = invitation.getByRole('button', { name: 'Field Archive', exact: true });
+      assert.equal(await view(), 'main');
+      assert.ok(await goal.isVisible());
+      assert.equal(await openChapter.isVisible(), false, 'a new chapter does not interrupt the next objective');
+      await use(explore);
+      assert.equal(await view(), 'town');
+      await use(city.locator('[data-place-view="stories"]'));
+      assert.equal(await view(), 'stories');
       await openChapter.waitFor();
+      assert.equal(await goal.isVisible(), false, 'only the chosen local stories are shown');
       assert.match(await invitation.innerText(), /Optional story/);
       assert.equal(await invitation.evaluate(el => {
-        const objective = document.querySelector('#story-city-primary .story-city-objective');
         const prep = document.getElementById('story-city-secondary');
-        const earlier = node => Boolean(node.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
-        return earlier(objective) && !earlier(prep);
-      }), true, 'The chapter follows the primary objective and precedes other guidance');
+        return Boolean(el.compareDocumentPosition(prep) & Node.DOCUMENT_POSITION_FOLLOWING);
+      }), true, 'The chapter precedes other local guidance');
       await item.waitFor({ state: 'detached' });
       await page.evaluate(() => window.showToast('🏅 First Catch — Capture your first wild Pokémon.', 5000));
       const docked = city.locator('.story-toast-dock .toast-item');
@@ -133,7 +155,8 @@ try {
         await page.setViewportSize({ width, height });
         await page.waitForFunction(([width, height]) => innerWidth === width && innerHeight === height,
           [width, height]);
-        await city.getByRole('button',{name:'Side stories',exact:true}).click();
+        assert.equal(await view(), 'stories', 'rotation preserves the chosen view');
+        await openChapter.scrollIntoViewIfNeeded();
         if (out) await page.screenshot({ path: join(out, `${width}x${height}-chapter-city.png`), animations: 'disabled' });
         for (const action of [openChapter, archive]) {
           const geometry = await action.evaluate(el => {

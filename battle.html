@@ -10296,6 +10296,8 @@
     <link rel="stylesheet" href="world-location.css">
     <link rel="stylesheet" href="story-activities.css">
     <link rel="stylesheet" href="home-menu.css">
+    <link rel="stylesheet" href="scene-town.css">
+    <link rel="stylesheet" href="scene-road.css">
     <script src="data/game-storage.js"></script>
     <script src="data/app/offline-worker.js"></script>
     <script src="vendor/anime.min.js"></script>
@@ -11052,23 +11054,31 @@
         </div>
     </div>
 
-    <div id="screen-story-city" class="screen hidden story-screen-root" role="region" aria-label="City">
+        <div id="screen-story-city" class="screen hidden story-screen-root" data-view="main" role="region" aria-label="City">
         <div id="story-city-bg-layer" class="story-screen-bg-layer" aria-hidden="true"></div>
         <div class="story-city-stack">
-        <!-- Top HUD -->
+            <header id="scene-bar">
+                <div class="scene-heading">
+                    <h1 id="story-hud-city">Pallet Town</h1>
+                    <div id="story-city-landmark" class="world-town-landmark"></div>
+                    <h2 id="scene-page-title"></h2>
+                </div>
+                <button id="scene-menu" type="button" data-place-view="menu"><svg width="20" height="18" viewBox="0 0 20 18" aria-hidden="true"><path d="M1 3h18M1 9h18M1 15h18" stroke="currentColor" stroke-width="2.5"/></svg> Menu</button>
+                <button id="scene-back" type="button"><span aria-hidden="true">‹</span> Back</button>
+            </header>
         <div id="story-hud" class="story-hud-bar">
             <div class="story-hud-primary">
-                <h1 id="story-hud-city">Pallet Town</h1>
                 <img id="story-hud-trainer-portrait" class="story-hud-trainer-portrait" alt="" decoding="async" onerror="this.style.visibility='hidden';">
                 <span id="story-hud-trainer-name" class="story-hud-trainer-name"></span>
                 <span id="story-hud-gold"><span class="story-gold-inline"><img class="story-gold-icon" src="icons/story-gold-coin.svg" alt="" width="21" height="16" decoding="async"> 0G</span></span>
                 <span id="story-hud-badges">0/8 Badges</span>
             </div>
-            <div class="story-hud-actions">
+                <div id="story-city-field-tools" role="group" aria-label="Field tools"></div>
+                <div class="story-hud-actions">
                 <button type="button" class="story-hud-collection" onclick="window.StoryMode.openCollection('pokedex')" title="Open Pokédex, Achievements, Hall of Fame" aria-label="Open Collection">Pokédex</button>
                 <button type="button" onclick="window.StoryMode.openJourneyAtlas()" aria-label="Journey Atlas">Atlas</button>
                 <button type="button" class="story-hud-savequit" onclick="window.StoryMode.saveAndQuitToMenu()" aria-label="Save and quit to Story menu">Save &amp; quit</button>
-                <details class="story-hud-more" onkeydown="if(event.key==='Escape' &amp;&amp; this.open){this.open=false; this.querySelector('summary').focus();}">
+                    <details class="story-hud-more">
                     <summary>More</summary>
                     <div class="story-hud-menu">
                         <button type="button" class="story-hud-runinfo" onclick="window.StoryMode.openRunSummary()" aria-label="Run settings and info">Run Info</button>
@@ -11084,7 +11094,6 @@
         <div id="story-city-identity" class="story-city-identity" aria-hidden="true">
             <div class="story-city-identity-text">
                 <div id="story-city-identity-name" class="story-city-identity-name"></div>
-                <div id="story-city-landmark" class="world-town-landmark"></div>
             </div>
             <div id="story-city-noticeboard" class="world-town-board" hidden>
                 <img width="96" height="48" alt="" decoding="async">
@@ -11096,17 +11105,17 @@
                 <div id="story-city-tips" class="story-city-tips">
                     <div class="journey-main">
                     <div id="story-city-primary"></div>
-                    <div id="story-city-field-tools" role="group" aria-label="Field tools"></div>
-                    <p id="story-city-visitor" class="story-city-visitor" hidden></p>
+                    <button id="scene-town" type="button" data-place-view="town">Explore town</button>
+                    <div id="scene-coach"></div>
                     </div>
-                    <nav id="journey-nav" aria-label="Town shortcuts">
-                        <button type="button" data-jump="story-city-primary">Main goal</button>
-                        <button type="button" data-jump="story-action-buttons">Services</button>
-                        <button type="button" data-jump="town-stories">Side stories</button>
+                    <nav id="journey-nav" aria-label="Around town">
+                        <button type="button" data-place-view="walk"><span>Walk around</span><small id="scene-walk-lead"></small></button>
+                        <button type="button" data-place-view="services"><span>Town services</span><small id="scene-service-lead"></small></button>
+                        <button type="button" data-place-view="stories"><span>Local stories</span><small id="scene-story-lead"></small></button>
                     </nav>
                     <div id="town-walk"></div>
                     <section id="town-stories" tabindex="-1" aria-label="Optional stories and advice">
-                    <h2 class="town-section-title">Side stories &amp; advice <small>Optional</small></h2>
+                    <p id="story-city-visitor" class="story-city-visitor" hidden></p>
                     <div id="story-world-city" hidden></div>
                     <div id="story-adventure-city" hidden></div>
                     <div id="story-city-milestone"></div>
@@ -12207,6 +12216,7 @@
                 toastHistory.push(message);
                 if (toastHistory.length > toastHistoryLimit) toastHistory.shift();
             }
+            if (options?.historyOnly) return;
             if (toastQueue.length >= toastHistoryLimit) toastQueue.shift();
             toastQueue.push({ message, saved, townOnly: options?.townOnly === true, surface: options?.surface,
                 remaining: Number.isFinite(ms) ? Math.max(0, ms) : 2600 });
@@ -45532,7 +45542,7 @@
             if (gm) nextLabel = `Gym ${gm[1]}` + (trAssign ? ` — ${trAssign}` : '');
             else if (nxEvent === 'Rival') {
                 const _rp = getRivalEncounterPhase(nxId);
-                const _rivalTease = { 0: 'starter duel at the gate', 2: 'tracked you down', 3: 'been training hard', 4: 'title rematch — Hall of Fame' };
+                const _rivalTease = { 0: 'duel at the pier', 2: 'tracked you down', 3: 'been training hard', 4: 'title rematch — Hall of Fame' };
                 const _tease = _rivalTease[_rp];
                 nextLabel = `🏁 ${_rivalDisplayName()}` + (_tease ? ` — ${_tease}` : ' — rival waits ahead');
             }
@@ -48135,14 +48145,15 @@
         }
         function _offerCityDiscoveryHint(city) {
             const id = _cityDiscoveryHintIds(city).find(key => !sm.flags?.['heard:' + key]);
-            if (id) _storyTownNoticeOnce(id, CITY_DISCOVERY_HINTS[id]);
+            // Keep unsolicited leads in the Notebook and notification history.
+            if (id) _storyTownNoticeOnce(id, CITY_DISCOVERY_HINTS[id], true);
         }
-        function _storyTownNoticeOnce(id, line) {
+        function _storyTownNoticeOnce(id, line, historyOnly = false) {
             if (sm.flags?.['heard:' + id] || typeof window.showToast !== 'function') return;
             const flags = sm.flags || (sm.flags = {});
             flags['heard:' + id] = true;
             if (!save({ quiet: true })) { delete flags['heard:' + id]; return; }
-            window.showToast(line, 5500, { townOnly: true });
+            window.showToast(line, 5500, { townOnly: true, historyOnly });
         }
 
         // ── Narration overhaul (v26): adventure journal ───────────────────────
@@ -55360,7 +55371,7 @@
                 sprite: 'Clerk', name: 'Mart Clerk', nameplate: 'Pokémart',
                 lines: [
                     'Oak said you’d be along. Take five Poké Balls for the road.',
-                    'Your team gets a rest in town for free. I’d keep a Potion for the stretch between here and the next stop.'
+                    'They’re in your Bag. You can head back to the pier now, or take a look around.'
                 ],
                 reward: { pokeBall: 5 }
             },
@@ -58376,12 +58387,13 @@
             // to City" button from a facility re-enters this function, so this preserves
             // the Crucible context across sub-screens.
             if (sm.atCrucible) { enterCrucible(); return; }
-            // Narration overhaul (v26): "Previously…" recap. Fires once per
-            // session on the first city entry that has thread progress to recap
-            // (so a fresh City0 start shows nothing). On dismiss, re-enters.
-            if (_maybeShowStoryRecap(() => enterCity())) return;
             const ev = STORY_EVENTS_RAW[sm.eventIndex];
             const cidx = getCityIndex(ev);
+            // Only recap a later run resumed from a menu in a familiar town.
+            // A new arrival or a walk back from a shop is already mid-story.
+            if (sm.badges > 0 && sm.citiesArrived?.[cidx] &&
+                document.querySelector('#screen-menu:not(.hidden), #screen-story-menu:not(.hidden)') &&
+                _maybeShowStoryRecap(() => enterCity())) return;
             if (cidx === 0 && sm.profUsed?.[0] && !_storyRunSceneSeen('pallet-starter-bond')) {
                 _showStarterBondScene((sm.team || []).find(slot => slot?.starter || slot?.build?.starter));
             }
@@ -58445,7 +58457,18 @@
             // player had seen Gym 1, natures, or the PC. By City 3 the fundamentals
             // have landed and the "secret element" beat reads as depth, not noise.
             if (cidx === 3 && !_storyRunSceneSeen('tutorial-hidden-power-mentor')) {
-                if (playStoryTutorial('hiddenPowerMentor', function () { enterCity(); })) return;
+                // The callback also runs synchronously on a repeat playthrough.
+                // It alone should advance the visit, including after a retry.
+                const run = sm, row = sm.eventIndex;
+                playStoryTutorial('hiddenPowerMentor', () => {
+                    if (run !== sm || row !== sm.eventIndex || !sm.active) return;
+                    if (!_storyRunSceneSeen('tutorial-hidden-power-mentor')) {
+                        _showStoryBattleSaveRetry(enterCity, 'The Diviner’s favor', window.__storySaveError || 'Your lesson could not be saved.');
+                        return;
+                    }
+                    enterCity();
+                });
+                return;
             }
             if (ev?.[1] === 'City' && (_maybeShowErrandRecovery(cidx) || _maybeShowRoadDiscovery(cidx))) return;
             // Wander Around — optional route-exit wild search before a *new* city.
@@ -58486,32 +58509,10 @@
             syncStoryCityBackground(cidx);
             const fromMenu = document.querySelector('#screen-menu:not(.hidden), #screen-story-menu:not(.hidden)');
             showScreen('screen-story-city');
-            // Start or Continue at the objective after the reused city scroller becomes visible.
-            const cityScroller = document.getElementById('story-city-actions');
-            const mainGoal = cityScroller.querySelector('.obj-label')?.textContent;
-            if (fromMenu || cityScroller._journeyRun !== sm || cityScroller._journeyIndex !== sm.eventIndex
-                || cityScroller._journeyGoal !== mainGoal) cityScroller.scrollTop = 0;
-            cityScroller._journeyRun = sm;
-            cityScroller._journeyIndex = sm.eventIndex;
-            cityScroller._journeyGoal = mainGoal;
+            if (fromMenu) window.JourneyGuide?.show('main',false);
             const place = window.WorldPresentation?.city(cidx);
             if (place) window.WorldPresentation.setAmbience(place);
             _renderAdventureChapter(document.getElementById('story-adventure-city'), cidx);
-            // One-time welcome on the very first city the player ever sees across all runs.
-            if (cidx === 0) {
-                const itemTip = sm.settings?.noItemRun || settings.storyBattleItems === false
-                    ? 'The battle Bag is disabled.'
-                    : 'Open the Bag during a fight to use a Potion.';
-                try { _storyShowOneTimeTip('welcome',
-                    `Oak is waiting in the lab. Choose a partner, then meet your rival at the pier.\n\nYour team starts each battle healed. ${itemTip} Badges make room for more partners.`); } catch (e) {}
-            }
-            // One-time teach: explain Gym Leaders + the badge → party-cap link the
-            // first time the player enters a city that hosts a Gym Battle. City1
-            // pre-Gym-1 is the canonical first encounter; cross-run-deduped.
-            if (cidx === 1 && (sm.badges | 0) === 0 && Array.isArray(ev) && Array.isArray(ev[5]) && ev[5].indexOf('Gym Battle') !== -1) {
-                try { _storyShowOneTimeTip('what-is-a-gym',
-                    'Check the Gym sign in town for the leader’s type. Beat the lobby trainers to reach the leader.\n\nYour first badge lets you bring a third Pokémon. Visit the Pokémon Center to check your party and reserves.'); } catch (e) {}
-            }
             // UX pacing (2026-07): City 2 used to chain Bill → Granny BEFORE the hub
             // rendered — a five-system arrival dump 20 minutes in. Their scenes (and
             // vouchers) now fire lazily on first entry to the Cable Link / Stone Shop
@@ -59440,7 +59441,8 @@
             } else if (hasTrainerRoad) {
                 objective = { icon: 'story_gym.png', label: _willFireWildNext ? '🌿 Wild Pokémon → Pre-League Trainers' : 'Pre-League Trainers', click: 'window.StoryMode.proceedToNextBattle()' };
             } else if (_storyNextBat) {
-                const nextStop = nextTown && !rivalGateActive && cityIdx !== 8 ? `Set out for ${nextTown}` : nextBattleLabel;
+                const nextStop = cityIdx===0 && rivalGateActive && !_willFireWildNext ? 'Battle your rival'
+                    : nextTown && !rivalGateActive && cityIdx !== 8 ? `Set out for ${nextTown}` : nextBattleLabel;
                 objective = { icon: 'story_route.png', label: nextStop || 'Continue your journey', click: 'window.StoryMode.proceedToNextBattle()' };
             }
             if (objectiveEl) {
@@ -59450,6 +59452,10 @@
                     objectiveEl.innerHTML = `<button type="button" class="story-city-objective" onclick="${objective.click}">${_oico}<span class="obj-label">${_esc(objective.label)}</span><span class="obj-go" aria-hidden="true">›</span></button>`;
                     window.JourneyGuide?.render(objectiveEl, {
                         city:cityIdx, starter:_profPending, gate:_pendingIntros[0], camp:!!sm.campReturnPoint,
+                        run:sm, index:sm.eventIndex, badges:sm.badges|0,
+                        portrait:_profPending ? getTrainerSprite(spriteTrainerArg) : null,
+                        lead:party[0] && getSprite(spriteDisplayName(party[0]), !!party[0].build?._isShiny),
+                        leadName:party[0] && (party[0].nickname || pokemonDisplayName(party[0].name)),
                         post:sm.postHofMysteryClimaxDone, ending:!!sm.hofPartySnapshot, resume:gymResume,
                         gym:hasGym && !gymBeat, visitor:hasGym && _storyGymIdentity(cityIdx)?.type,
                         league:hasLeague, victory:hasVR, rival:rivalGateActive, wild:_willFireWildNext,
@@ -59481,7 +59487,10 @@
                 tipsEl.innerHTML = _railHtml;
                 const actionTip = tipsEl.querySelector('button.story-city-prep-tip');
                 if (prepTip?.partnerId && actionTip) actionTip.onclick = () => _openCityPrepPartner(prepTip);
-                _storyRenderDefeatPrepTip(tipsEl, cityIdx, actions, party);
+                // Only advice earned from the last defeat belongs next to the rematch.
+                const coach = document.getElementById('scene-coach');
+                coach.replaceChildren();
+                _storyRenderDefeatPrepTip(coach, cityIdx, actions, party);
             }
             _renderStoryCityMoveMilestone(cityIdx, prepTip?.key === 'mentor');
             btn.innerHTML = _emit('quest',   'icons/story/story_gym.png?v=20260516',   'Story')
@@ -59500,6 +59509,7 @@
             }
             _offerCityDiscoveryHint(cityIdx);
             _renderTownWalk(cityIdx);
+            window.JourneyGuide?.updateTown(cityIdx,sm);
             const heading = document.getElementById('story-city-identity-name');
             if (heading) heading.textContent = getStoryDisplayTownNameForCityRow(ev) || '';
             // Restore the pre-rebuild scroll offset and focused facility button.
@@ -62158,15 +62168,12 @@
         }
 
         const PROF_QUOTES = [
-            '"Three on the bench. One ticket out. Pick the one your gut argues for — gut is usually right about partners."',
-            '"I raised these three off the morning route. Don\'t embarrass the lab."',
-            '"Each one has a build I\'d ship without notes. Whether the build holds the rest of the way is on you."',
-            '"You\'ll know in the first battle. Choose anyway."',
-            '"A starter isn\'t a coin flip. It\'s a contract. Sign carefully."',
-            '"Read the natures, the abilities, the held items. They\'re paragraphs about a Pokémon that hasn\'t fought you yet."',
-            '"I\'ve had trainers come back through this lab a decade later. They still remember which one they picked."',
-            '"None of them are the wrong answer. Two of them are the wrong fit for the team you don\'t have yet."',
-            '"Take a minute. The road isn\'t going anywhere — and I\'d rather you arrive sure than fast."',
+            'They heard your boots on the steps. All three of them came running.',
+            'Go on, say hello. They’ve had their noses to that window all morning.',
+            'Hold out your hand. Sometimes they choose you first.',
+            'The little one by the window knew your name. I don’t remember telling it.',
+            'I opened the door for their morning walk. For once, they wanted to stay and wait for you.',
+            'You can try a few names out loud. See who looks up.',
         ];
 
         // Species whose forms share the same "slot" — owning any form blocks all
@@ -62204,16 +62211,6 @@
             const isFull = _storyPartyFullForCatch();
             const isStarterPick = !isFull && sm.team.length === 0;
             _profMysteryMode = isFull;
-            // Once per save — at the City-0 starter pick, explain how the team grows
-            // from here, so the player knows to lean on wild catching afterward.
-            if (cityIdx === 0 && !isFull) {
-                // Single consolidated overview — covers starter vs wild AND the new
-                // training-tier system in one tip. `showGameAlert` is non-blocking,
-                // so two sequential `_storyShowOneTimeTip` calls would clobber each
-                // other; one tip keeps the message intact.
-                try { _storyShowOneTimeTip('prof-overview-v3',
-                    'Two ways to grow your team: your starter, and the wild.\n\nThe Professor hands you your very first partner right here. After that, every new teammate comes from the wild — tall grass on the routes, your camp, and the Safari (wider species the further you roam).\n\nEvery Pokémon wears a training-tier chip by its name, from Untrained to Tournament. Yours start raw; the Tutor, EV Trainer, Nature Rater, and Dojo walk them up to face the Elite Four.'); } catch (e) {}
-            }
             // (The old City-8 post-Gym-8 legendary gate that reused this screen is
             // gone — the Mystery Figure's City-8 presence is now the optional
             // first-encounter challenge; see mfFirstApproach.)
@@ -62408,7 +62405,7 @@
             if (_profMysteryMode) {
                 statusEl.textContent = 'A Pokémon is offered. Accept it and pick a teammate to swap to PC, or decline.';
             } else {
-                statusEl.textContent = 'Choose a partner.';
+                statusEl.textContent = 'Who will travel with you?';
             }
 
             cardEl.className = 'story-prof-card-wrap';
@@ -62450,7 +62447,7 @@
                 choice.setAttribute('aria-pressed', String(index === idx));
             });
             const label = pokemonDisplayName(ch.name);
-            document.getElementById('story-prof-status').textContent = `Selected: ${label} (Grade ${ch.g})`;
+            document.getElementById('story-prof-status').textContent = label + ' is ready to go with you.';
             const btn = document.getElementById('prof-accept-btn');
             if (btn) {
                 btn.disabled = false;
@@ -72748,6 +72745,14 @@
             return false;
         }
         function enterShop(type) {
+            const door = document.querySelector('#screen-story-shop .story-shop-back-btn');
+            if (door) {
+                const inPallet = !sm.atCrucible && cityIndexFromEventIndex(sm.eventIndex) === 0;
+                const destination = inPallet ? 'Pallet' : 'City';
+                door.textContent = '← ' + destination;
+                door.title = 'Back to ' + destination;
+                door.setAttribute('aria-label',door.title);
+            }
             _markFacilitySeen(type === 'dept' ? 'dept' : 'mart');
             _storyShowFacilityQuote('screen-story-shop', type === 'dept' ? 'department' : 'mart');
             // First-visit tutorial + variant greeter route through IntroQueue so

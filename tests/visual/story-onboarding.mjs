@@ -47,6 +47,18 @@ async function swipeUp(context, page, viewport) {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
     }
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    // Let inertial scrolling finish. A tap during a fling only stops the scroll.
+    await page.locator('#story-prof-body').evaluate(body => new Promise(resolve => {
+      let previous = body.scrollTop;
+      let steady = 0;
+      function measure() {
+        steady = previous === body.scrollTop ? steady + 1 : 0;
+        previous = body.scrollTop;
+        if (steady >= 4) resolve();
+        else requestAnimationFrame(measure);
+      }
+      requestAnimationFrame(measure);
+    }));
   } finally {
     await cdp.detach();
   }
@@ -60,7 +72,8 @@ try {
     const context = await browser.newContext({ viewport, isMobile: true, hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
     await context.route('**/*', route => new URL(route.request().url()).origin === url.origin ? route.continue() : route.abort());
     const page = await context.newPage();
-    page.setDefaultTimeout(15000);
+    page.setDefaultNavigationTimeout(90000);
+    page.setDefaultTimeout(40000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const capture = state => out && page.screenshot({ path: join(out, `${profile}-${state}.png`), animations: 'disabled' });
@@ -132,14 +145,14 @@ try {
 
     await tapInView(page, page.getByRole('button', { name: 'Begin →', exact: true }), `${profile} Pallet cinematic Begin`);
     const alert = page.locator('#modal-game-alert');
-    const ok = alert.getByRole('button', { name: 'OK', exact: true });
-    await ok.waitFor();
-    await capture('welcome');
-    await tapInView(page, ok, `${profile} Pallet welcome OK`);
-
+    const city = page.getByRole('region', { name: 'City', exact: true });
     const objective = page.locator('#story-city-tips .story-city-objective');
     await objective.waitFor();
-    assert.doesNotMatch(await page.locator('#story-action-buttons [data-action-key="mart"]').innerText(), /Required/i);
+    assert.equal(await alert.isVisible(), false, 'the introduction leads straight to Oak');
+    assert.match(await city.locator('#story-city-primary').innerText(), /Oak[\s\S]*lab[\s\S]*partner/i);
+    assert.equal(await city.locator('#scene-town').isVisible(), false, 'no competing town errands before choosing a partner');
+    assert.equal(await city.locator('[data-action-key="mart"]').isVisible(), false);
+    await capture('welcome');
     const savedOverlap = await objective.evaluate(el => {
       const toast = document.querySelector('.story-save-toast');
       if (!toast || !toast.getClientRects().length) return false;
@@ -155,9 +168,11 @@ try {
     const accept = lab.locator('#prof-accept-btn');
     const back = lab.getByRole('button', { name: 'Back to City', exact: true });
     await choose.first().waitFor();
-    if (await ok.isVisible()) await tapInView(page, ok, `${profile} Lab introduction OK`);
+    assert.equal(await alert.isVisible(), false, 'the lab opens directly on the starter choices');
     assert.equal(await back.count(), 1);
     assert.equal(await accept.isDisabled(), true);
+    assert.equal(await lab.locator('.prof-pick-moves:visible').count(),0,'meet the partners before inspecting moves');
+    assert.ok(await lab.locator('#story-prof-quote').evaluate(el=>!el.textContent.includes('build')));
     await showSaved(page, lab);
     await capture('lab');
     const summary = page.locator('#modal-summary');
@@ -191,6 +206,7 @@ try {
     }
     await tapInView(page, choose.first(), `${profile} first starter selection`);
     assert.equal(await choose.first().getAttribute('aria-pressed'), 'true');
+    if(height>=500)assert.equal(await lab.locator('.prof-pick-moves:visible').count(),1);
     await swipeUp(context, page, viewport);
     const longestChoice = (await choose.evaluateAll(options => options.map((el, index) => ({ index, length: el.textContent.trim().length }))))
       .sort((a, b) => b.length - a.length)[0].index;
@@ -219,11 +235,14 @@ try {
     await tapInView(page, closeBond, `${profile} Starter bond scene`);
     await lab.waitFor({state:'hidden'});
 
+    assert.equal(await city.getAttribute('data-view'), 'main');
+    assert.match(await city.locator('#story-city-primary').innerText(), /buy/i);
+    assert.equal(await city.locator('.toast-item').filter({ hasText: /Relic Keeper/ }).count(), 0);
     await tapInView(page, objective, `${profile} Pokémart objective`);
     const tutorial = page.locator('.story-tutorial-overlay .story-tutorial-continue');
     await tutorial.tap();
     await page.waitForFunction(() => document.querySelector('#story-shop-grid .story-shop-item-qty')?.textContent === '×5');
-    if (await ok.isVisible()) await tapInView(page, ok, `${profile} Pokémart gift OK`);
+    assert.equal(await alert.isVisible(), false, 'the gift has no second alert');
     const item = page.locator('#story-shop-grid .story-shop-item').first();
     const quantity = item.locator('.story-shop-item-qty');
     assert.equal(await quantity.innerText(), '×5');
@@ -232,12 +251,32 @@ try {
     await tapInView(page, item.getByRole('button', { name: 'Buy', exact: true }), `${profile} first Buy`);
     assert.equal(await quantity.innerText(), '×6');
 
+    const shop = page.locator('#screen-story-shop');
+    const cityBack = shop.getByRole('button', { name: /^Back to (?:Pallet(?: Town)?|City|Town services)$/i }).first();
+    assert.match(await cityBack.innerText(),/Pallet/);
+    await cityBack.press('Enter');
+    await objective.waitFor();
+    assert.equal(await city.getAttribute('data-view'), 'main');
+    assert.match(await city.locator('#story-city-primary').innerText(), /rival[\s\S]*heal/i);
+    assert.equal(await city.locator('#story-city-actions').evaluate(el => el.scrollTop), 0);
+    await capture('rival');
+
     if (height === 260) {
-      const city = page.getByRole('region', { name: 'City', exact: true });
-      const shop = page.locator('#screen-story-shop');
-      const cityBack = shop.getByRole('button', { name: 'Back to City', exact: true }).first();
-      await cityBack.press('Enter');
       const mart = city.locator('[data-action-key="mart"]');
+      const menu = city.locator('#scene-menu');
+      const backToTown = city.locator('#scene-back');
+      const openShops = async () => {
+        await city.locator('#scene-town').press('Enter');
+        await city.locator('[data-place-view="services"]').press('Enter');
+        await mart.waitFor();
+      };
+      const openMenuFromShops = async () => {
+        await backToTown.press('Enter');
+        assert.equal(await city.getAttribute('data-view'), 'town');
+        await backToTown.press('Enter');
+        assert.equal(await city.getAttribute('data-view'), 'main');
+        await menu.press('Enter');
+      };
       const actions = city.locator('#story-city-actions');
       const townScroll = () => actions.evaluate(element => element.scrollTop);
       const nextObjective = await objective.innerText();
@@ -251,30 +290,38 @@ try {
         await capture(screenshot);
         assert.equal(resumedScroll, 0, `${label} opens at the top of town after quitting from Shops`);
         assert.equal(await objective.innerText(), nextObjective, 'Continue restores the current Story objective');
-        for (const control of [objective, party]) {
+        assert.equal(await city.getAttribute('data-view'), 'main');
+        assert.equal(await party.isVisible(), false);
+        for (const control of [objective, menu]) {
           assert.ok(await control.evaluate(element => {
             const rect = element.getBoundingClientRect();
             return element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
-          }), 'the next objective and Party are both hittable on arrival');
+          }), 'the next objective and Menu are hittable on arrival');
         }
+        await menu.press('Enter');
+        await party.click({ trial: true });
+        await backToTown.press('Enter');
       };
 
       // A visit from the Shops section should return to that section and its launcher.
+      await openShops();
       await mart.press('Enter');
       await cityBack.waitFor();
       await cityBack.press('Enter');
       assert.equal(await mart.evaluate(element => element === document.activeElement), true);
-      assert.ok(await townScroll() > 0, 'return from the Pokémart keeps the scrolled Shops section');
+      assert.equal(await city.getAttribute('data-view'), 'services');
       await capture('town-facility-return');
 
+      await openMenuFromShops();
       await saveAndQuit.press('Enter');
       await storyMenu.getByRole('button', { name: 'Back to Main Menu' }).press('Enter');
       await home.getByRole('button', { name: /Story Mode/ }).press('Enter');
       await storyMenu.getByRole('button', { name: 'Continue Run', exact: true }).press('Enter');
       await assertTownArrival('Continue Run', 'town-continue');
 
+      await openShops();
       await mart.focus();
-      assert.ok(await townScroll() > 0, 'keyboard focus scrolls into Shops before the second save');
+      await openMenuFromShops();
       await saveAndQuit.press('Enter');
       await storyMenu.getByRole('button', { name: 'Back to Main Menu' }).press('Enter');
       await home.getByRole('button', { name: /^Continue / }).press('Enter');

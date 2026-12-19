@@ -21,10 +21,18 @@ try {
     await page.evaluate(async () => { await window.__testReady; });
     assert.ok(await page.evaluate(() => !!window.FieldJourney), 'Field journey loaded');
     await page.locator('#app-loading-text').waitFor({state:'hidden'});
-    const capture = async name => out && page.screenshot({path:out+'/'+name+'.png',animations:'disabled'});
+    const capture = async name => {
+        await page.locator('.field-landscape').evaluate(image=>image.decode());
+        if(out)await page.screenshot({path:out+'/'+name+'.png',animations:'disabled'});
+    };
     const root = page.locator('.field-road');
     const action = id => root.locator('[data-field-action="'+id+'"]');
     const act = async id => {await action(id).tap();};
+    const fits = async id => assert.ok(await action(id).evaluate(el=>{
+        const r=el.getBoundingClientRect();
+        return r.height>=44 && r.top>=0 && r.bottom<=innerHeight+1 && r.left>=0 && r.right<=innerWidth+1 &&
+            el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+    }),id+' fits and receives touch');
     const walk = async (city, fresh = false) => page.evaluate(({city,fresh}) => {
         const story = window.__storyTest;
         const rows = story.STORY_EVENTS_RAW;
@@ -43,11 +51,28 @@ try {
     const state = () => page.evaluate(()=>JSON.parse(localStorage.getItem('pbs_story_save')));
     assert.equal(await walk(1,true),true);
     await capture('coast');
+    assert.equal(await root.locator('.overworld').count(),0);
+    assert.equal(await action('lamp').count(),0);
+    assert.ok(await action('pass').evaluate(el=>el.classList.contains('field-primary')));
+    for (const [width,height] of [[320,568],[568,260],[820,1180],[1280,790],[390,844]]){
+        await page.setViewportSize({width,height});
+        await capture('coast-'+width);
+        for(const id of ['investigate','pass','walk'])await fits(id);
+    }
+    await act('walk');
+    await root.locator('.walk-canvas').waitFor();
+    await capture('walk');
+    await act('leave-walk');
+    assert.equal(await root.locator('.overworld').count(),0);
+    assert.equal(await page.evaluate(()=>window.fieldCount),0);
+    await act('investigate');
+    await capture('washout');
     assert.ok(await action('lamp').evaluate(el=>!getComputedStyle(el).fontFamily.toLowerCase().includes('press start')));
     await act('pipe');
     await act('follow');
     await page.keyboard.press('Escape');
     await act('back');
+    await act('investigate');
     await act('lamp');
     await capture('shutter');
     await act('aim-2');
@@ -87,6 +112,18 @@ try {
         await root.waitFor();
         await capture('road-'+city);
         assert.equal(await root.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+        await fits('pass');
+        await fits('inspect');
+        await fits('walk');
+        if(city===9)await fits('trail');
+        if([3,5,7,9].includes(city)){
+            const previous=page.viewportSize();
+            await page.setViewportSize({width:568,height:260});
+            await capture('road-'+city+'-short');
+            for(const id of ['pass','inspect','walk'])await fits(id);
+            if(city===9)await fits('trail');
+            await page.setViewportSize(previous);
+        }
         if (city===5) assert.ok(await action('pass').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight-10),
             'Both travel choices fit in short landscape');
         const detours = {
@@ -123,14 +160,21 @@ try {
     await page.locator('[data-arrival-dismiss]:visible').tap();
     const okay = page.locator('#modal-game-alert:visible').getByRole('button',{name:'OK'});
     for(let i=0;i<5 && await okay.isVisible();i++) await okay.tap();
-    await page.locator('.field-return').tap();
+    const townStop = async selector=>{
+        if(!await page.locator(selector).isVisible()){
+            if(!await page.locator('[data-place-view="stories"]').isVisible())await page.locator('#scene-town').tap();
+            await page.locator('[data-place-view="stories"]').tap();
+        }
+        await page.locator(selector).tap();
+    };
+    await townStop('.field-return');
     await act('rub');
     await act('record');
     assert.equal((await state()).fieldJourney.visits[1].returned,true);
-    await page.locator('.field-return').tap();
+    await townStop('.field-return');
     assert.equal(await action('rub').count(),0);
     await act('town');
-    await page.locator('.field-lesson').tap();
+    await townStop('.field-lesson');
     await capture('move-lesson');
     await act('guess-0');
     assert.match(await root.innerText(),/damage/i);

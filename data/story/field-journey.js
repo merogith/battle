@@ -136,7 +136,6 @@
             return node;
         };
         const frame = make(dialog,'div','field-frame');
-        const onward = make(frame,'div','field-onward');
         const art = make(frame,'div','field-picture');
         const image = make(art,'img','field-landscape');
         image.alt = '';
@@ -144,18 +143,26 @@
             if (place.fallback && !image.src.endsWith(place.fallback)) image.src = place.fallback;
             else image.hidden = true;
         };
-        image.src = place.background;
+        // The tiny forest battle tile loses the trail on a tall screen. Use
+        // the clearing for Canopy Mile, keeping the original tile as fallback.
+        const clearing = city===3 && root.WorldPresentation?.facility('camp')?.background;
+        if (clearing) {
+            const fallback=image.onerror;
+            image.onerror=()=>{ image.onerror=fallback; image.src=place.background; };
+        }
+        image.src = clearing || place.background;
         const copy = make(frame,'section','field-copy');
-        const where = make(copy,'div','field-where',destination);
-        const heading = make(copy,'h2','field-heading',title);
-        const words = make(copy,'div','field-words');
+        const story = make(copy,'div','field-story');
+        const where = make(story,'div','field-where',destination);
+        const heading = make(story,'h2','field-heading',title);
+        const words = make(story,'div','field-words');
         words.setAttribute('aria-live','polite');
         const controls = make(copy,'div','field-controls');
         const error = make(copy,'p','field-error');
         const walk = make(frame,'div','field-walk');
         error.setAttribute('role','alert');
-        if (sprite) {
-            const mon = make(art,'img','field-companion');
+        const mon = sprite && make(art,'img','field-companion');
+        if (mon) {
             mon.alt = partner;
             mon.src = sprite;
             mon.onerror = () => { mon.hidden = true; };
@@ -179,14 +186,14 @@
                 e.stopPropagation();
                 if (busy || !dialog.isConnected) return;
                 fn();
-                if (!['commit','pass'].includes(key)) rememberPosition();
+                if (!['commit','pass','walk','leave-walk','investigate'].includes(key)) rememberPosition();
             };
             return el;
         }
         const say = line => line && make(words,'p','field-line',line);
         function show(label, line, parent = map) {
-            frame.classList.remove('field-crossing');
-            onward.replaceChildren();
+            frame.classList.remove('road-landing','road-walking');
+            if (mon && mon.parentNode!==art) art.append(mon);
             walk.replaceChildren();
             words.replaceChildren();
             controls.replaceChildren();
@@ -414,42 +421,55 @@
             show('A familiar knot','Without thinking, you pull twice. The shutter swings toward the rope rail.');
             button('reopen','Try the old signal',()=>signalBox(signal(f)),true); goBack();
         }
+        // The walking map is a round trip. Opening it never commits the road event.
+        // Its local sign leads to the same investigation as the illustrated scene.
+        function walkRoad(detour) {
+            show(title,null,map);
+            frame.classList.add('road-walking');
+            const header=make(walk,'div','road-walk-header');
+            const close=button('leave-walk','← Back',map,false,header);
+            make(header,'h2','road-walk-title',title);
+            const host=make(walk,'div','road-walk-board');
+            opts.walk(host,()=>{
+                map();
+                controls.querySelector('[data-field-action="pass"]').focus({preventScroll:true});
+            },{label:detour[0],enter:()=>{
+                detour[1]();
+                rememberPosition();
+            }});
+            close.focus({preventScroll:true});
+        }
+        function signalPost() {
+            show('The unlit signal','The lamp is within reach. Below it, a stream of bubbles rises from a pipe under the road.');
+            const lamp = () => signalBox(aligned ? signal(f) : -1);
+            button('lamp','Inspect the lamp',lamp,true);
+            button('culvert','Climb down to the culvert',coast);
+            for (const [id,label,fn] of [['wick','Inspect the signal lamp',lamp],['pipe','Inspect the culvert',coast]]) {
+                const pin = button(id,'',fn,false,art);
+                pin.tabIndex = -1;
+                pin.setAttribute('aria-label',label);
+            }
+            if (f.echo) button('echo',f.echo.ending === 'remember' ? 'Follow the hand-drawn arrow' : 'Try the gate from behind',knot);
+            goBack();
+        }
         function map() {
             stage = 'map';
-            show(title,city === 1 ? 'A courier stands beside the washout. Her lamp swings twice. The signal above her stays dark.' : scene.lines[0],null);
-            if (city === 1) {
-                if (f.echo) say(echoLine(f.echo));
-                const lamp = () => signalBox(aligned ? signal(f) : -1);
-                button('lamp','Signal lamp',lamp,true);
-                button('culvert','Climb down to the culvert',coast);
-                // Map targets mirror the full-size controls, with no second keyboard stop.
-                for (const [id,label,fn] of [['wick','Inspect the signal lamp',lamp],['pipe','Inspect the culvert',coast]]) {
-                    const pin = button(id,'',fn,false,art);
-                    pin.tabIndex = -1;
-                    pin.setAttribute('aria-label',label);
-                }
-                if (f.echo) button('echo',f.echo.ending === 'remember' ? 'Follow the hand-drawn arrow' : 'Try the gate from behind',knot);
-            } else {
-                const first = [null,null,['Inspect the lift',lift],['Correct the field sketch',canopy],['Split up with your rival',patrol],
-                    ['Listen under the boardwalk',lake],['Inspect the freight yard',freight],['Tune the relay',relay],
-                    ['Look in the water',mirror],['Sit at the overlook',overlook]][city];
-                button('inspect',first[0],first[1],true);
-                if (city === 9 && opts.sign && !located) button('trail','Follow the ranger’s trail',tracks);
-                if (located) say('The approach by the spring is marked.');
-                if (clue) say(clue);
-            }
-            if (opts.walk && root.JourneyGuide) {
-                frame.classList.add('field-crossing');
-                const info=root.JourneyGuide.crossing(city,destination.replace(/^To /,''),opts.sign&&!located);
-                make(onward,'span','journey-goal','Main journey  /  Road '+city+' of 9');
-                const forward=button('pass',info.action,()=>finish('pass'),true,onward);
-                make(onward,'p','journey-reason',info.detail);
-                where.textContent='';
-                for(const choice of controls.querySelectorAll('button'))choice.classList.remove('field-primary');
-                const detour=controls.querySelector('button');
-                opts.walk(walk,()=>{forward.focus();forward.scrollIntoView({block:'nearest'});},
-                    detour&&{label:detour.textContent,enter:()=>detour.click()});
-            } else button('pass',shortcuts[city],()=>finish('pass'));
+            show(title,city === 1 ? 'A courier waves her lantern from the far side of the washout. The water is still rising.' : scene.lines[0],null);
+            frame.classList.add('road-landing');
+            if (mon) copy.prepend(mon);
+            where.textContent='';
+            if (city === 1 && f.echo) say(echoLine(f.echo));
+            if (located) say('The approach by the spring is marked.');
+            if (clue) say(clue);
+            const detour = [null,['Help the courier',signalPost],['Inspect the lift',lift],['Read the notebook',canopy],
+                ['Split up with your rival',patrol],['Listen under the boardwalk',lake],['Inspect the freight yard',freight],
+                ['Tune the relay',relay],['Look in the water',mirror],['Sit at the overlook',overlook]][city];
+            const info = root.JourneyGuide?.crossing(city,destination.replace(/^To /,''),opts.sign&&!located);
+            button('pass',info?.action||shortcuts[city],()=>finish('pass'),true);
+            button(city===1?'investigate':'inspect',detour[0],detour[1]);
+            if (city === 9 && opts.sign && !located) button('trail','Follow the ranger’s trail',tracks);
+            if (opts.walk) button('walk','Explore on foot',()=>walkRoad(city===1?
+                ['Inspect the lamp',()=>signalBox(aligned?signal(f):-1)]:detour));
         }
         dialog.__dismissNarrative = () => {
             if (back) { back(); rememberPosition(); }

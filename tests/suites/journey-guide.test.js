@@ -5,6 +5,17 @@ import {runInNewContext} from 'node:vm';
 const host={};
 runInNewContext(readFileSync('data/story/journey-guide.js','utf8'),host);
 const guide=host.JourneyGuide;
+test('one town view at a time with a predictable way back',()=>{
+    assert.equal(guide.parentOf('menu'),'main');
+    assert.equal(guide.parentOf('town'),'main');
+    for(const view of ['services','stories','walk'])assert.equal(guide.parentOf(view),'town');
+    assert.equal(guide.parentOf('unknown'),'main');
+    const starter=guide.explain({city:0,starter:true});
+    assert.match(starter.goal,/Oak/);
+    assert.match(starter.reason,/lab/i);
+    assert.match(guide.explain({city:0,rival:true}).reason,/heal/i);
+    assert.match(guide.explain({city:1,gym:true,visitor:'Rock'}).reason,/third/i);
+});
 test('the current action explains its real gate before mentioning a future destination',()=>{
     const stop={city:1,gate:'center',gym:true,visitor:'Rock'};
     assert.match(guide.explain(stop).reason,/before.*Gym/i);

@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { installWritableStorage, loadEngine } from '../helpers/load-engine.js';
 
 const HTML = fs.readFileSync(
   path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'battle.html'),
@@ -35,20 +36,65 @@ test('Help BAG line reflects the Story-mode in-battle bag', () => {
     'Battle Help should explain when the Story bag is available');
 });
 
-test('Help explains the objective bar and the welcome tip gives a concrete first destination', () => {
-  // The old in-game guidance pointed players at a "🎯 Next:" chip that no longer
-  // exists (the city screen now shows a gold objective bar). Neither the Help
-  // modal nor the first-city welcome tip should reference the chip.
+test('Help explains the current objective without stacking introductory popups', () => {
   assert.ok(!HTML.includes('🎯 Next:</b> chip'),
     'Help must not reference the removed "🎯 Next:" chip');
   assert.ok(!HTML.includes('🎯 Next chip'),
     'the welcome tip must not reference the removed "🎯 Next chip"');
-  assert.ok(HTML.includes('follow the objective at the top of the screen'),
+  assert.match(HTML.match(/story: `<p>In each town,[^<]*/)?.[0] || '', /objective|goal|destination|action/i,
     'Help should point to the town objective');
-  const welcome = /_storyShowOneTimeTip\('welcome',\s*(['\x60])([^\r\n]*)\1/.exec(HTML)?.[2] || '';
-  assert.match(welcome, /Oak.*lab.*choose a partner/i,
-    'the welcome tip should point to the first person, place and action');
-  assert.doesNotMatch(welcome, /gold (?:button|objective)/i);
+  assert.equal(/_storyShowOneTimeTip\('(welcome|prof-overview-v3|what-is-a-gym)'/.test(HTML), false);
+});
+
+test('a passive town lead stays in the Notebook and notification history without appearing over the next action', async t => {
+  const { window: W } = await loadEngine();
+  installWritableStorage(W);
+  const st = W.__storyTest;
+  const run = st.sm;
+  const showAlert = W.showGameAlert;
+  const toast = W.showToast;
+  const visible = [];
+  W.showToast = (msg, ms, options) => {
+    if (!options?.historyOnly) visible.push(msg);
+    toast(msg, ms, options);
+  };
+  t.after(() => { st.sm = run; W.showGameAlert = showAlert; W.showToast = toast; });
+  st.sm = { ...run, active: true, runSeed: 17, eventIndex: 0, flags: {}, profUsed: { 0: true },
+    team: [{ id: 'm', name: 'Eevee', build: { m: ['Tackle'] } }] };
+  let history = '';
+  W.showGameAlert = text => { history = text; };
+  for (let i = 0; i < 2; i++) assert.doesNotMatch(W.__renderCityActionsForTest(0), /^ERR:/);
+  W.openNotificationHistory();
+  assert.equal(history.match(/Relic Keeper/g)?.length, 1);
+  assert.match(st.journalRenderHTML(), /Relic Keeper/);
+  assert.doesNotMatch(visible.join(' '), /Relic Keeper/);
+});
+
+test('the returning Diviner grants the favor once and waits for an explicit retry after a refused write', async t => {
+  const { window: W } = await loadEngine();
+  installWritableStorage(W);
+  const st = W.__storyTest;
+  const run = st.sm;
+  t.after(() => { st.sm = run; });
+  const eventIndex = st.STORY_EVENTS_RAW.findIndex(row => row[1] === 'City' && row[2] === 'City3');
+  st.sm = { ...run, active: true, runSeed: 18, eventIndex, storyCityVisit: 3, scenesShown: {}, flags: {},
+    citiesArrived: { 0: true, 1: true, 2: true }, wanderByEventIdx: { [eventIndex]: { done: true } },
+    storyChoices: { 'road.discovery.3': 'pass' }, team: [{ id: 'm', name: 'Eevee', build: { m: ['Tackle'] } }] };
+  W.localStorage.setItem('pbs_story_meta', JSON.stringify({ tutorialsSeen: { 'tutorial-hidden-power-mentor': true } }));
+  const write = W.localStorage.setItem;
+  let attempts = 0;
+  W.localStorage.setItem = (key, value) => {
+    if (key === 'pbs_story_save' && ++attempts === 1) throw Error('Save refused');
+    write(key, value);
+  };
+  W.StoryMode.enterCity();
+  assert.equal(attempts, 1);
+  assert.equal(W.document.querySelector('.story-city-arrival'), null);
+  assert.ok(!st.sm.hiddenPowerChoosePending);
+  W.document.querySelector('#story-battle-save-retry button').click();
+  assert.equal(st.sm.hiddenPowerChoosePending, true);
+  assert.equal(W.document.querySelectorAll('.story-city-arrival').length, 1);
+  assert.equal(W.document.querySelector('.story-tutorial-overlay'), null);
 });
 
 test('tutorial scenes no longer carry the separate action-cue block', () => {

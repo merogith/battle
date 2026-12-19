@@ -71,6 +71,8 @@ try {
         assert.equal(await visitor.textContent(), 'Brock, the Rock-type Gym Leader, is visiting from Pewter City.');
         assert.match(await visitor.evaluate(node => getComputedStyle(node).fontFamily), /system-ui/);
         const card = page.locator('#story-world-city');
+        await page.locator('#scene-town').click();
+        await page.locator('[data-place-view="stories"]').click();
         assert.equal(await card.locator('summary').textContent(), title);
         await card.locator('summary').click();
         const entry = card.locator(`[data-world-source="road"][data-world-choice="${id}"]`);
@@ -93,11 +95,14 @@ try {
     });
     const beforeAtlas = await snapshot();
     const town = page.getByRole('region', { name: 'City', exact: true });
+    await town.locator('#scene-back').click();
+    await town.locator('#scene-back').click();
     await town.getByRole('heading', { name: 'Flintreach Town' }).waitFor();
     assert.equal(await town.locator('.world-town-landmark').isVisible(), true);
     const badges = await page.evaluate(() => window.StoryMode.state.badges);
-    assert.equal(await town.getByText(`${badges}/8 Badges`, { exact: true }).isVisible(), true);
     await town.locator('button.story-city-objective').waitFor();
+    await town.locator('#scene-menu').click();
+    assert.equal(await town.getByText(`${badges}/8 Badges`, { exact: true }).isVisible(), true);
     const openAtlas = page.getByRole('button', { name: 'Journey Atlas', exact: true });
     await openAtlas.click();
     const atlas = page.getByRole('dialog', { name: 'Journey Atlas' });
@@ -163,6 +168,8 @@ try {
     await arrive.click();
     await acknowledgeTips(page);
     const notes = page.locator('#story-world-city');
+    await page.locator('#scene-town').click();
+    await page.locator('[data-place-view="stories"]').click();
     assert.match(await notes.locator('summary').textContent(), /Next warden shift · 2 notes/);
     await notes.locator('summary').click();
     const privateNote = notes.locator('[data-world-source="chapter-3"]');

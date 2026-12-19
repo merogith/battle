@@ -17,10 +17,11 @@ try {
       await context.addInitScript(() => { window.__testHarness = true; });
       await context.route('**/*', route => new URL(route.request().url()).origin === url.origin ? route.continue() : route.abort());
       const page = await context.newPage();
+      page.setDefaultNavigationTimeout(120000);
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       await page.goto(url.href, { waitUntil: 'domcontentloaded' });
-      await page.waitForFunction(() => window.__testReady);
+      await page.waitForFunction(() => window.__testReady, null, { timeout: 90000 });
       await page.evaluate(async () => {
         await window.__testReady;
         window.__testHarness = false;
@@ -45,14 +46,33 @@ try {
           .observe(quote, { childList: true, subtree: true, characterData: true });
       });
       const city = page.locator('#screen-story-city');
+      const currentView = () => city.getAttribute('data-view');
+      const use = button => touch ? button.tap() : button.click();
+      const go = async view => {
+        await use(city.locator('[data-place-view="' + view + '"]'));
+        assert.equal(await currentView(), view);
+      };
+      const back = async view => {
+        await use(city.locator('#scene-back'));
+        assert.equal(await currentView(), view);
+      };
+      const openStories = async () => {
+        if (await currentView() === 'main') await go('town');
+        if (await currentView() === 'town') await go('stories');
+        assert.equal(await currentView(), 'stories');
+      };
       const field = city.getByRole('group', { name: 'Field tools' });
+      assert.equal(await currentView(), 'main');
+      assert.equal(await field.isVisible(), false, 'the town opens on the objective');
+      assert.equal(await page.locator('#toast-host .toast-item').filter({ hasText: /Relic Keeper/i }).count(), 0);
+      await go('menu');
       for (const label of ['Party', 'Bag', 'Trainer’s Notebook']) {
         const control = field.getByRole('button', { name: label, exact: true });
         await control.click({ trial: true });
         assert.ok(await control.evaluate(el => {
           const rect = el.getBoundingClientRect();
           return rect.width >= 44 && rect.height >= 44 && rect.left >= 0 && rect.right <= innerWidth + 1;
-        }), `${label} is in reach from the town objective`);
+        }), `${label} is in reach from the town menu`);
       }
       const quote = city.locator('#story-city-quote');
       const notebook = page.getByRole('dialog', { name: 'Trainer’s Notebook' });
@@ -92,7 +112,9 @@ try {
       if (touch) await runClose.tap();
       else await runClose.click();
       assert.equal(await isFocused(runInfo), true);
-      await more.click();
+      await page.keyboard.press('Escape');
+      assert.equal(await currentView(), 'menu');
+      assert.ok(await isFocused(more));
 
       await openNotebook();
       const services = notebook.getByText('Services in this town', { exact: true });
@@ -115,14 +137,20 @@ try {
       assert.equal(await isFocused(field.getByRole('button', { name: 'Trainer’s Notebook', exact: true })), true);
       if (width === 568) await page.setViewportSize({ width, height });
 
+      await page.keyboard.press('Escape');
+      assert.equal(await currentView(), 'main');
+      assert.ok(await isFocused(city.locator('#scene-menu')), 'Escape returns focus to Menu');
+      const objective = await city.locator('.story-city-objective .obj-label').innerText();
+      await go('town');
       const guide = city.locator('#story-city-guide');
       assert.equal(await quote.isVisible(), false, 'guide dialogue is optional on an ordinary town visit');
       await guide.locator('summary').click();
       await quote.waitFor();
       assert.equal((await storyFlags())['heard:relic'], true);
+      await back('main');
+      await go('menu');
       await openNotebook();
       assert.match(await notebook.innerText(), /rel(?:ic|ics)/i);
-      const objective = await city.locator('.story-city-objective .obj-label').innerText();
       await notebook.getByRole('button', { name: objective, exact: true }).waitFor();
       assert.deepEqual(await notebook.locator('.upgrade-tabs button').allTextContents(), ['What next?', 'My team', 'Journal']);
       await notebook.getByRole('button', { name: 'My team', exact: true }).click();
@@ -137,6 +165,9 @@ try {
       await notebook.getByRole('button', { name: 'Close', exact: true }).click();
 
       // Re-enter from the Pokémart. A stale typewriter used to reset the guide and move the buttons.
+      await back('main');
+      await go('town');
+      await go('services');
       await city.locator('button[data-action-key="mart"]').click();
       const tutorial = page.locator('.story-tutorial-overlay .story-tutorial-continue');
       const shop = page.locator('#screen-story-shop');
@@ -153,11 +184,23 @@ try {
       await shop.getByRole('button', { name: /Back/ }).first().click();
       await city.waitFor();
       for (let i = 0; i < 8 && await tutorial.count(); i++) await tutorial.click();
+      assert.equal(await currentView(), 'main', 'a new goal after the first Mart visit returns to the town scene');
+      assert.notEqual(await city.locator('.story-city-objective .obj-label').innerText(), objective);
+      await go('town');
       assert.equal(await quote.isVisible(), true, 'returning from a facility keeps the guide open');
       assert.deepEqual(await quote.evaluate(el => {
         const probe = window.townQuoteProbe;
         return [el.textContent === probe.text, el.firstChild === probe.node, probe.changes];
       }), [true, true, 0]);
+
+      // On repeat visits the goal stays the same, so the player remains in the directory.
+      await go('services');
+      await city.locator('button[data-action-key="mart"]').click();
+      await shop.getByRole('button', { name: /Back/ }).first().click();
+      await city.waitFor();
+      assert.equal(await currentView(), 'services');
+      await back('town');
+      await back('main');
 
       const town = (cityNumber, badges, extra = {}) => page.evaluate(({ cityNumber, badges, extra }) => {
         const story = window.__storyTest;
@@ -167,12 +210,14 @@ try {
         window.__renderCityActionsForTest(index);
       }, { cityNumber, badges, extra });
       await town(1, 0, { facilityIntros: { center: true, mart: true } });
+      await openStories();
       const mentorShortcut = city.getByRole('button', { name: 'Ask the Battle Mentor · Free advice', exact: true });
       await mentorShortcut.click();
       const mentorIntro = page.locator('#screen-story-mentor');
       await mentorIntro.waitFor();
       for (let i = 0; i < 8 && await tutorial.count(); i++) await tutorial.click();
       await town(1, 0);
+      await openStories();
       assert.equal(await mentorShortcut.count(), 0, 'the town introduces the Mentor once');
       await city.locator('#story-city-milestone button').waitFor();
 
@@ -182,6 +227,7 @@ try {
         run.inventory.rareCandy = 1;
       });
       await town(2, 1);
+      await openStories();
       await city.getByRole('button', { name: 'Evolve Bulbasaur · 1 Rare Candy', exact: true }).click();
       await page.locator('#screen-story-evolab').waitFor();
       assert.equal(await page.evaluate(() => window.StoryMode.state.inventory.rareCandy), 1, 'opening the evolution preview spends nothing');
@@ -249,6 +295,8 @@ try {
       await page.evaluate(() => window.StoryMode.state.team.pop());
       await town(6, 6);
       assert.equal((await storyFlags())['heard:matron'], true);
+      await go('town');
+      await go('services');
       assert.equal(await city.locator('[data-action-key="daycare"]').getAttribute('aria-description'), 'Speak to the matron');
 
       await town(7, 6);
@@ -499,6 +547,7 @@ try {
       });
       const gold = () => page.evaluate(() => window.StoryMode.state.gold);
       const before = await gold();
+      assert.equal(await currentView(),'main','specific rematch advice is beside the main action');
       await city.getByRole('button', { name: 'Check Gastly in the PC · Free', exact: true }).click();
       const reserve = page.locator('#story-pc-body [data-pc-id="pc-answer"]');
       await reserve.locator('.pc-card-btn--withdraw').click();

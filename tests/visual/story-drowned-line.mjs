@@ -26,7 +26,13 @@ try {
         await click('[data-stop="'+mark+'"]');
         await page.locator('.rail-world[aria-busy="true"]').waitFor({state:'hidden'});
     };
-    const hub=async()=>click('.rail-entry');
+    const hub=async()=>{
+        if(await page.locator('#scene-town').isVisible()){
+            await click('#scene-town');
+            await click('[data-place-view="stories"]');
+        }
+        await click('.rail-entry:visible');
+    };
     const travel=async map=>{await visit('T');await click('[data-station="'+map+'"]');};
     const choose=async answer=>{
         await visit('W');

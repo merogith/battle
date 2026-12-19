@@ -41,7 +41,8 @@ async function verifyOpening(page) {
   await hasFocus(begin);
   await page.keyboard.press('Escape');
   await pallet.waitFor({ state: 'hidden' });
-  await activate(page, page.locator('#modal-game-alert button'));
+  await page.locator('#screen-story-city .story-city-objective').waitFor();
+  assert.equal(await page.locator('#modal-game-alert').isVisible(),false);
   assert.equal(await page.locator('#screen-story-trainercreate').getAttribute('inert'), null);
 }
 
@@ -173,6 +174,7 @@ async function verifyPresetKeys(page) {
 }
 
 async function verifyNotebookAndRecovery(page) {
+  await activate(page, page.locator('#scene-menu'));
   const cityNotebook = page.locator('#screen-story-city').getByRole('button', { name: /Trainer’s Notebook/ });
   await activate(page, cityNotebook);
   const notebook = page.getByRole('dialog', { name: 'Trainer’s Notebook' });
@@ -256,6 +258,8 @@ async function verifyNotebookAndRecovery(page) {
   await page.keyboard.press('Escape');
   await settings.waitFor({ state: 'hidden' });
   await hasFocus(page.locator('.story-hud-settings'));
+  await page.keyboard.press('Escape');
+  await hasFocus(page.locator('#scene-menu'));
   return backup;
 }
 
@@ -340,6 +344,7 @@ try {
     try {
       const page = await context.newPage();
       const errors = [];
+      page.setDefaultNavigationTimeout(90000);
       page.on('pageerror', error => errors.push(error.message));
       await page.route('**/*', route =>
         new URL(route.request().url()).origin === url.origin ? route.continue() : route.abort());

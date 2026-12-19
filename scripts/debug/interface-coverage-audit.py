@@ -17,7 +17,7 @@ from game_scope import build_scope, classic_view_kind, render_scope, source_bloc
 ROOT = Path(__file__).resolve().parents[2]
 REGISTER = ROOT / 'docs/PLAYTEST_COVERAGE_REGISTER.csv'
 ROOT_GROUPS = {
-    'app and shared views': 'battle.html index.html game-upgrades.js game-upgrades.css home-menu.css world-location.css story-activities.css world-presentation.js',
+    'app and shared views': 'battle.html index.html game-upgrades.js game-upgrades.css home-menu.css world-location.css story-activities.css scene-town.css scene-road.css world-presentation.js',
     'combat presentation': 'battle-motion.js battle-move-profiles.js battle-encounter-profiles.js move-anim-map.js move-sfx-map.js',
     'online transport and configuration': 'online-config.js online-config.example.js online-pvp.js',
     'app delivery': 'game-update.js sw.js manifest.webmanifest offline-assets.json .nojekyll',
@@ -183,7 +183,7 @@ def main():
         observed_dynamic.update(trace['dynamic'])
     traced_sources = sorted({*ROOT_GROUPS['app and shared views'].split(), 'competitive/arena.js',
                              'data/story/adventure.js', 'online-pvp.js'} -
-                            {'game-upgrades.css', 'home-menu.css', 'world-location.css', 'story-activities.css'})
+                            {'game-upgrades.css', 'home-menu.css', 'world-location.css', 'story-activities.css', 'scene-town.css', 'scene-road.css'})
     call_sites = [site for path in traced_sources for site in candidate_sites(path)]
     issues = {
         'feature_scope': game['problems'],

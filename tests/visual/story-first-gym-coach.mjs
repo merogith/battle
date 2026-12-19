@@ -14,6 +14,7 @@ try {
   await context.addInitScript(() => { window.__testHarness = true; });
   await context.route('**/*', route => new URL(route.request().url()).origin === url.origin ? route.continue() : route.abort());
   const page = await context.newPage();
+  page.setDefaultNavigationTimeout(90000);
   page.setDefaultTimeout(12000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));

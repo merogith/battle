@@ -4,6 +4,8 @@ Use the stable action keys below to find a facility in the live city menu, the N
 
 ## Find every city service
 
+Choose Explore and then Town services. Required first stops can also be entered directly from the town scene. A free gift needs no purchase. At the Pallet Mart use the labeled Pallet exit to return for the rival battle. When the objective is unchanged a visit from the directory restores the service launcher. The Notebook directory and its existing shortcuts still work.
+
 | Town anchor | Facility changes and local availability |
 | --- | --- |
 | C0 Pallet Town | Oak's Lab, Pokémart or Department Store on Easy and Very Easy, Relics Browse/Manage, Move Tutor and Battle Mentor once a fighter is available, Center/PC, Bag, Party, Notebook, Pokédex and Atlas. First Relic claim is free. |

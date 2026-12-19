@@ -124,6 +124,7 @@ try {
       const run = window.StoryMode.state;
       return { party: run.team, rng: run._strngState, save: localStorage.getItem('pbs_story_save') };
     });
+    await city.locator('#scene-menu').tap();
     await openParty.waitFor();
     let inspectionBaseline = await readOnlySnapshot();
     const assertPartyActive = async () => {
