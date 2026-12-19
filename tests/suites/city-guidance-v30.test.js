@@ -29,6 +29,28 @@ before(async () => {
 const INTROS_ALL = { mart: 1, tutor: 1, mentor: 1, nature: 1, evolab: 1, stoneShop: 1, link: 1, fanclub: 1, dept: 1, casino: 1, dojo: 1, evtrainer: 1, colress: 1, artifacts: 1, safari: 1, center: 1, relic: 1, bag: 1, party: 1, daycare: 1, pits: 1 };
 const PROF_ALL = { 0: true, 1: true, 2: true, 3: true, 4: true, 5: true, 6: true, 7: true, 8: true, 9: true };
 
+test('Flintreach separates a scout report and training from the local mystery', () => {
+  const run = setSm({ badges: 0, storyChoices: { 'road.discovery.1': 'scout' } });
+  render(SER.findIndex(r => r[1] === 'City' && r[2] === 'City1'));
+  const stories = W.document.querySelector('#town-stories');
+  assert.ok(stories.querySelector('#story-adventure-city'));
+  assert.ok(stories.querySelector('#story-world-city'));
+  assert.equal(stories.querySelector('#story-city-visitor,#story-city-milestone,.story-city-prep-tip'), null);
+  assert.match(W.document.querySelector('#town-prep').textContent, /Scout report/);
+  assert.equal(W.document.querySelector('[data-place-view="prep"]').hidden, false);
+  assert.equal(run.storyChoices['road.discovery.1'], 'scout');
+});
+
+test('a late save without the four-badge flag does not announce an old milestone', () => {
+  setSm({ badges: 5 });
+  const notices = [];
+  const toast = W.showToast;
+  W.showToast = line => notices.push(line);
+  try { render(SER.findIndex(r => r[1] === 'City' && r[2] === 'City5')); }
+  finally { W.showToast = toast; }
+  assert.ok(!notices.some(line => /Four badges/.test(line)));
+});
+
 // A fully-polished mon — triggers NO gap chip (item + ability + 4 moves +
 // chosen nature + EVs, final-stage species so the evolve chip stays quiet).
 const polishedMon = (id) => ({

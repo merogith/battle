@@ -154,7 +154,16 @@
           },true))
         : card(s.active ? s.goal : 'Begin your adventure');
       objective.classList.add('upgrade-objective');
+      if (s.guidance) append(objective,element('p',s.guidance));
       append(p,objective);
+      if (s.active && s.recap?.length) {
+        const recap = append(element('details'),element('summary','Last time'));
+        const lead = s.team[0]?.nickname || s.team[0]?.name;
+        const context = [s.location,lead && lead + ' leads your party',s.badges + '/8 badges'].filter(Boolean);
+        append(recap,element('p',context.join(' · ')));
+        for (const chapter of s.recap) append(recap,element('p',chapter));
+        append(p,recap);
+      }
       if (s.errand) append(p,card('Current errand',s.errand));
       else if (s.discoveryHints?.length) append(p,card('Heard in town',s.discoveryHints.at(-1)));
       const shortcuts = element('div',null,'upgrade-notebook-shortcuts');

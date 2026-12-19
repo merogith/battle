@@ -85,21 +85,31 @@
         if (city === 1) delete next.approach;
         return next;
     }
-    function memory(f, slot) {
+    function memory(f, slot, atHall = false) {
         if (!slot?.id || !f?.visits) return '';
         const match = city => f.visits[city]?.partner === slot.id;
-        if (match(1) && f.visits[1].returned) return 'Two taps, just like the night you found the service steps together.';
-        if (match(1) && f.visits[1].choice === 'help') return 'Still listening for Iona’s answer from the far bank.';
-        if (match(1) && f.visits[1].choice === 'scout') return 'Draws the bend of the culvert in the dirt again.';
-        if (match(5) && f.visits[5].solved) return 'Keeps time with the rattle you heard under the boardwalk.';
-        if (match(7) && f.visits[7].solved) return 'Turns to the mountains at the first crackle of a radio.';
+        // Bring the two flashes from the pier back at the Hall of Fame.
+        const signal = match(1) && f.visits[1].returned ? 'Two taps, just like the night you found the service steps together.' : '';
+        if (atHall && signal) return signal;
+        // A familiar face at camp remembers the latest thing you did together.
+        // Passing a turnoff never replaces an earlier discovery.
+        if (match(9) && f.visits[9].choice !== 'pass') return 'Leaves a space beside you, just like your rival did on the last bench.';
         if (match(8) && f.visits[8].solved) return 'Checks that your reflection is keeping up.';
+        if (match(7) && f.visits[7].solved) return 'Turns to the mountains at the first crackle of a radio.';
+        if (match(6) && f.visits[6].solved) return 'At the clink of a food dish, looks back toward Bay Nine.';
+        if (match(5) && f.visits[5].solved) return 'Keeps time with the rattle you heard under the boardwalk.';
+        if (match(4) && f.visits[4].solved) return 'Listens for the bell you found together in the thicket.';
+        if (match(3) && f.visits[3].solved) return 'Checks under the roots for another hidden nest.';
+        if (match(2) && f.visits[2].solved) return 'Tilts an ear at a creak that sounds like the old lift.';
+        if (signal) return signal;
+        if (match(1) && f.visits[1].choice === 'help') return 'Nudges the lantern twice, the way Iona did to say thanks.';
+        if (match(1) && f.visits[1].choice === 'scout') return 'Draws the bend of the culvert in the dirt again.';
         if (match(1)) return 'Takes the high side of the path, just as on Breakwater Road.';
         return '';
     }
     function lampHint(choices) {
         const answer = choices['road.discovery.1'];
-        if (answer === 'help') return 'Dena’s lamp is on. The relay up the hill still hasn’t answered.';
+        if (answer === 'help') return 'Iona’s lamp is on. The relay up the hill still hasn’t answered.';
         if (answer === 'scout') return 'Mara found the same chalk mark at the relay. She wants a second look.';
         return '';
     }
@@ -186,7 +196,7 @@
                 e.stopPropagation();
                 if (busy || !dialog.isConnected) return;
                 fn();
-                if (!['commit','pass','walk','leave-walk','investigate'].includes(key)) rememberPosition();
+                if (!['commit','pass','escort','walk','leave-walk','investigate'].includes(key)) rememberPosition();
             };
             return el;
         }
@@ -231,12 +241,15 @@
                 if (scene.habitat) say(opts.hasHabitat ? 'Search ' + scene.habitat.toLowerCase() + ' before entering town.' : 'You can search the grass before town.');
                 say(opts.tip);
             }
-            button('commit',helping ? 'Lend a hand' : 'Follow this lead',()=>finish(choice),true);
+            button('commit',helping ? 'Collect '+reward.label : 'Mark the trail',()=>finish(choice),true);
             goBack();
         }
         const outcomes = () => {
             button('scout',scene.scout[0],()=>decide('scout'));
-            button('help',scene.help[0],()=>decide('help'));
+            if (city === 1) {
+                const escort = button('escort','Escort Iona across',()=>finish('help'));
+                make(escort,'small','field-consequence','Receive '+reward.label);
+            } else button('help',scene.help[0],()=>decide('help'));
             goBack();
         };
         function signalBox(aim = -1) {
@@ -465,7 +478,8 @@
                 ['Split up with your rival',patrol],['Listen under the boardwalk',lake],['Inspect the freight yard',freight],
                 ['Tune the relay',relay],['Look in the water',mirror],['Sit at the overlook',overlook]][city];
             const info = root.JourneyGuide?.crossing(city,destination.replace(/^To /,''),opts.sign&&!located);
-            button('pass',info?.action||shortcuts[city],()=>finish('pass'),true);
+            const onward = button('pass',info?.action||shortcuts[city],()=>finish('pass'),true);
+            if(info?.skip) make(onward,'small','field-consequence',info.skip);
             button(city===1?'investigate':'inspect',detour[0],detour[1]);
             if (city === 9 && opts.sign && !located) button('trail','Follow the ranger’s trail',tracks);
             if (opts.walk) button('walk','Explore on foot',()=>walkRoad(city===1?

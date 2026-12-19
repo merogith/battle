@@ -4,7 +4,7 @@ Use the stable action keys below to find a facility in the live city menu, the N
 
 ## Find every city service
 
-Choose Explore and then Town services. Required first stops can also be entered directly from the town scene. A free gift needs no purchase. At the Pallet Mart use the labeled Pallet exit to return for the rival battle. When the objective is unchanged a visit from the directory restores the service launcher. The Notebook directory and its existing shortcuts still work.
+Choose Explore and then Town services. Required first stops can also be entered directly from the town scene. A free gift needs no purchase. The first Pallet clerk offers Head to the pier or Browse supplies. Both choices grant the same five Balls once on a successful save. Heading out returns to the rival objective before combat. The ordinary Pallet exit is still available while browsing. Explore → Battle prep also carries relevant Mentor, scout, practice and tutor guidance. When the objective is unchanged a visit from the directory restores the service launcher. The Notebook directory and its existing shortcuts still work.
 
 | Town anchor | Facility changes and local availability |
 | --- | --- |

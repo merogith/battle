@@ -56,10 +56,10 @@ try {
         await use(city.locator('#scene-back'));
         assert.equal(await currentView(), view);
       };
-      const openStories = async () => {
+      const openPrep = async () => {
         if (await currentView() === 'main') await go('town');
-        if (await currentView() === 'town') await go('stories');
-        assert.equal(await currentView(), 'stories');
+        if (await currentView() === 'town') await go('prep');
+        assert.equal(await currentView(), 'prep');
       };
       const field = city.getByRole('group', { name: 'Field tools' });
       assert.equal(await currentView(), 'main');
@@ -210,14 +210,14 @@ try {
         window.__renderCityActionsForTest(index);
       }, { cityNumber, badges, extra });
       await town(1, 0, { facilityIntros: { center: true, mart: true } });
-      await openStories();
+      await openPrep();
       const mentorShortcut = city.getByRole('button', { name: 'Ask the Battle Mentor · Free advice', exact: true });
       await mentorShortcut.click();
       const mentorIntro = page.locator('#screen-story-mentor');
       await mentorIntro.waitFor();
       for (let i = 0; i < 8 && await tutorial.count(); i++) await tutorial.click();
       await town(1, 0);
-      await openStories();
+      await openPrep();
       assert.equal(await mentorShortcut.count(), 0, 'the town introduces the Mentor once');
       await city.locator('#story-city-milestone button').waitFor();
 
@@ -227,7 +227,7 @@ try {
         run.inventory.rareCandy = 1;
       });
       await town(2, 1);
-      await openStories();
+      await openPrep();
       await city.getByRole('button', { name: 'Evolve Bulbasaur · 1 Rare Candy', exact: true }).click();
       await page.locator('#screen-story-evolab').waitFor();
       assert.equal(await page.evaluate(() => window.StoryMode.state.inventory.rareCandy), 1, 'opening the evolution preview spends nothing');

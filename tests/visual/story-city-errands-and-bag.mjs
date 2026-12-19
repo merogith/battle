@@ -13,7 +13,12 @@ const errors = [];
 page.on('pageerror', error => errors.push(error.message));
 
 const button = (name, host = page) => host.getByRole('button', { name, exact: typeof name === 'string' });
-const offer = button(/Optional errand/);
+const offer = page.locator('#town-errand button[onclick*="showErrandOffer"]');
+const openStories = async () => {
+    if (await page.locator('#scene-back').isVisible()) await page.locator('#scene-back').click();
+    await page.locator('#scene-town').click();
+    await page.locator('[data-place-view="stories"]').click();
+};
 const scene = page.locator('.story-narr-root:visible');
 const bag = page.locator('#modal-story-bag');
 const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('pbs_story_save')));
@@ -75,6 +80,7 @@ try {
 
     const tools = page.getByRole('group', { name: 'Field tools' });
     const openBag = tools.getByRole('button', { name: 'Bag', exact: true });
+    await page.locator('#scene-menu').click();
     await openBag.click();
     const calcium = bag.locator('.story-bag-item').filter({ hasText: 'Calcium' });
     const itemName = calcium.locator('.name');
@@ -126,8 +132,10 @@ try {
     await button('Close', bag).click();
     assert.equal(await tools.getByRole('button', { name: 'Bag', exact: true }).evaluate(el => el === document.activeElement), true);
 
-    await offer.click();
+    await openStories();
     assert.match(await offer.innerText(), /Talk to Mine Foreman/);
+    assert.match(await offer.innerText(), /Sealed Ledger.*Kettlestone/);
+    await offer.click();
     assert.match(await scene.innerText(), /Mine Foreman/i);
     assert.match(await scene.innerText(), /Flintreach Town/i);
     await button(/Keep walking/, scene).click();
@@ -142,11 +150,13 @@ try {
     await reloadToStoryMenu();
     await continueRun();
     await page.getByRole('heading', { name: 'Flintreach Town', exact: true }).waitFor();
+    await openStories();
     assert.equal(await offer.count(), 0);
     await setCheckpoint(2);
     await reloadToStoryMenu();
     await continueRun();
     const ledger = button(/Hand over Sealed Ledger/);
+    await openStories();
     const gold = (await saved()).gold;
     await ledger.click();
     assert.match(await scene.innerText(), /Reward: 1,200 G/);
@@ -157,7 +167,7 @@ try {
     await setCheckpoint(4, true);
     await reloadToStoryMenu();
     await continueRun();
-    await tools.getByRole('button', { name: 'Bag', exact: true }).waitFor();
+    await openStories();
     await offer.click();
     await button(/Take the job/, scene).click();
     await button('Continue →', scene).click();
@@ -171,6 +181,7 @@ try {
     assert.equal((await saved()).errands.recover_trail_pouch.recovered, true);
     await reloadToStoryMenu();
     await continueRun();
+    await openStories();
     await pouch.click();
     await button('Continue →', scene).click();
     assert.equal((await saved()).errands.recover_trail_pouch.state, 'done');
@@ -189,7 +200,9 @@ try {
         window.StoryMode.upgrades.save();
         window.StoryMode.enterCity();
     });
-    await button(/^Bag/).click();
+    while (await page.locator('#scene-back').isVisible()) await page.locator('#scene-back').click();
+    await page.locator('#scene-menu').click();
+    await openBag.click();
     await button('Training', bag).click();
     assert.equal(await bag.locator('[data-bag-item="ultra"]').isVisible(), false);
     await button('Use', bag.locator('[data-bag-item="expShareVoucher"]')).press('Enter');

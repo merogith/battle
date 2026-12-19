@@ -1,0 +1,120 @@
+/* One local lead. Keep its saved outcome and the archive separate. */
+#story-adventure-city .story-chapter-card {
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    gap:0;
+    padding:0;
+    border:0;
+    border-radius:0;
+    background:none;
+}
+#story-adventure-city .story-chapter-invitation:not([hidden]) {
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    align-content:end;
+    isolation:isolate;
+    position:relative;
+    gap:0;
+    min-height:170px;
+    padding:20px 14px 14px;
+    background:#102936;
+    border-radius:10px;
+    border:1px solid #5b787d;
+    text-align:left;
+}
+#story-adventure-city .chapter-landscape,
+#story-adventure-city .story-chapter-invitation::before {
+    position:absolute;
+    inset:0;
+    z-index:-1;
+    width:100%;
+    height:100%;
+    border-radius:inherit;
+    pointer-events:none;
+}
+#story-adventure-city .chapter-landscape { object-fit:cover; z-index:-2; }
+#story-adventure-city .story-chapter-invitation::before {
+    content:'';
+    background:linear-gradient(to top,#081c2a 0%,#061a28c9 46%,#07172265 74%,#081d2814);
+}
+#story-adventure-city .story-chapter-card .story-chapter-eyebrow {
+    grid-area:auto;
+    color:#aaf1dc;
+    font:650 13px/1.35 system-ui,sans-serif !important;
+    text-shadow:0 1px 5px #020f17,0 1px 3px #020f17;
+}
+#screen-story-city #story-adventure-city button[data-adventure-open] {
+    grid-area:auto;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    position:static;
+    justify-self:stretch;
+    gap:12px;
+    width:100%;
+    min-height:44px;
+    padding:5px 0;
+    color:#fff7db;
+    font:700 clamp(21px,5vw,25px)/1.14 Georgia,serif !important;
+    text-shadow:0 1px 5px #041422;
+    cursor:pointer;
+    background:none;
+    border:none;
+    border-radius:0;
+    box-shadow:none;
+}
+/* The whole scene is the touch target. The text remains its accessible name. */
+#story-adventure-city button[data-adventure-open]::before {
+    content:'';
+    position:absolute;
+    inset:0;
+    border-radius:10px;
+}
+#story-adventure-city button[data-adventure-open]::after {
+    content:'';
+    width:9px;
+    height:9px;
+    margin-right:4px;
+    border-top:2px solid #ffd379;
+    border-right:2px solid #ffd379;
+    transform:rotate(45deg);
+    flex-shrink:0;
+}
+#story-adventure-city button[data-adventure-open]:is(:focus-visible,:hover)::before { outline:2px solid #ffd379; }
+#story-adventure-city .story-chapter-card .story-chapter-teaser {
+    grid-area:auto;
+    color:#f1f5ee;
+    max-width:52ch;
+    font:400 15px/1.38 system-ui,sans-serif !important;
+    overflow-wrap:anywhere;
+    text-wrap:pretty;
+}
+#screen-story-city #story-adventure-city button[data-adventure-archive] {
+    justify-self:end;
+    padding:7px;
+    background:none;
+    border:none;
+    box-shadow:none;
+    cursor:pointer;
+    min-height:44px;
+    text-shadow:0 1px 5px #020f17,0 1px 3px #020f17;
+    font:600 14px/1.3 system-ui,sans-serif !important;
+    color:#c1eee5;
+}
+#screen-story-city #story-adventure-city button[data-adventure-archive]:hover { text-decoration:underline; }
+@media (min-width:500px) and (max-height:450px) {
+    #story-adventure-city .story-chapter-card {
+        grid-template-columns:minmax(0,1fr) auto;
+        align-items:center;
+        gap:5px;
+    }
+    #story-adventure-city .story-chapter-invitation:not([hidden]) {
+        min-height:116px;
+        padding:9px 12px;
+    }
+    #story-adventure-city .story-chapter-invitation::before {
+        background:linear-gradient(100deg,#061a28f0 0%,#061a28bb 68%,#061a2855);
+    }
+    #screen-story-city #story-adventure-city button[data-adventure-open] { font-size:20px !important; }
+    #story-adventure-city .story-chapter-card .story-chapter-teaser { font-size:14px !important; }
+}

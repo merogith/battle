@@ -90,13 +90,13 @@ try {
     assert.match(await root.innerText(),/wet stone/);
     await act('assist');
     await capture('signal-found');
-    await act('help');
+    assert.match(await action('escort').innerText(),/Poké Ball/);
     await page.evaluate(()=>{window.__storyExternalSave=true;});
-    await act('commit');
+    await act('escort');
     assert.match(await root.innerText(),/save|reload/i);
     assert.deepEqual(await page.evaluate(()=>[window.__storyTest.sm.balls.poke,window.fieldCount]),[2,0]);
     await page.evaluate(()=>{window.__storyExternalSave=false;});
-    await act('commit');
+    await act('escort');
     const first = await state();
     assert.equal(first.balls.poke,3);
     assert.equal(first.inventory.potion,1);
@@ -160,21 +160,25 @@ try {
     await page.locator('[data-arrival-dismiss]:visible').tap();
     const okay = page.locator('#modal-game-alert:visible').getByRole('button',{name:'OK'});
     for(let i=0;i<5 && await okay.isVisible();i++) await okay.tap();
-    const townStop = async selector=>{
+    const townStop = async (selector,view)=>{
         if(!await page.locator(selector).isVisible()){
-            if(!await page.locator('[data-place-view="stories"]').isVisible())await page.locator('#scene-town').tap();
-            await page.locator('[data-place-view="stories"]').tap();
+            if(await page.locator('#scene-town').isVisible())await page.locator('#scene-town').tap();
+            const destination=page.locator('[data-place-view="'+view+'"]');
+            if(!await destination.isVisible())await page.locator('#scene-back').tap();
+            await destination.tap();
         }
+        assert.equal(await page.locator('#screen-story-city').getAttribute('data-view'),view);
         await page.locator(selector).tap();
     };
-    await townStop('.field-return');
+    await townStop('.field-return','stories');
     await act('rub');
     await act('record');
     assert.equal((await state()).fieldJourney.visits[1].returned,true);
-    await townStop('.field-return');
+    assert.match(await page.locator('.field-return').innerText(),/Mineshaft Pass/);
+    await townStop('.field-return','stories');
     assert.equal(await action('rub').count(),0);
     await act('town');
-    await townStop('.field-lesson');
+    await townStop('.field-lesson','prep');
     await capture('move-lesson');
     await act('guess-0');
     assert.match(await root.innerText(),/damage/i);

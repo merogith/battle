@@ -50,6 +50,19 @@ test('the shutter puzzle is repeatable and has a visible answer on every tide', 
     assert.equal(targets.size, 3);
 });
 
+test('a later shared discovery changes camp conversation without rewriting another partner’s memory', () => {
+    const run = { fieldJourney:field.start(42) };
+    const lead = { id:'a' }, friend = { id:'b' };
+    run.fieldJourney=field.arrive(run,1,'help',{aligned:true},lead);
+    assert.match(field.memory(run.fieldJourney,lead),/Iona/);
+    assert.doesNotMatch(field.memory(run.fieldJourney,lead),/far bank/);
+    run.fieldJourney=field.arrive(run,2,'scout',{aligned:true},friend);
+    run.fieldJourney=field.arrive(run,5,'help',{aligned:true},lead);
+    assert.match(field.memory(run.fieldJourney,lead),/boardwalk/);
+    assert.match(field.memory(run.fieldJourney,friend),/lift/);
+    run.fieldJourney=field.arrive(run,8,'pass',{aligned:false},lead);
+    assert.match(field.memory(run.fieldJourney,lead),/boardwalk/);
+});
 test('a bonded memory stays with the individual after evolution and is never attributed to a replacement', () => {
     assert.ok(field);
     const run = { fieldJourney: field.start(42), team: [{ id:'one',name:'Rolycoly' }] };

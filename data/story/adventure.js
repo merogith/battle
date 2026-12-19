@@ -85,6 +85,37 @@ function hasTrail(chapter, chapters, choices) {
     }));
 }
 
+// Keep personal accounts inside their scenes. The public invitation only
+// points at a place to revisit or an action available in the saved outcome.
+const townAftermath = {
+    'chapter-1': { listen:'Mara’s next stop is the ore lift.', act:'The relay light is on again. The walker made it to shelter.' },
+    'chapter-2': 'The next lead is in the academy records room.',
+    'chapter-3': 'Mara’s taking the trail to the ranger post.',
+    'chapter-4': 'The trail leads down to the lakeside boardwalk.',
+    'chapter-5': 'Look for the lit booth at Bay Nine.',
+    'chapter-6': 'The old relay on the pass is still in use.',
+    'chapter-7': 'The next stop is beneath the cathedral stairs.',
+    'chapter-8': 'Ask about disputed returns at the Plateau.',
+    'chapter-9': 'Look for the service entrance at the Crucible.',
+};
+
+function townInvitation(chapter, chapters, choices, option) {
+    const place = chapter.place;
+    if (!option) {
+        const roadHint = chapter.id === 'chapter-1' && globalThis.FieldJourney?.lampHint(choices);
+        return ['Optional story · ' + place, roadHint || chapter.invitation];
+    }
+    const found = choices[secretKey(chapter.id)];
+    if (!found && hasTrail(chapter, chapters, choices)) {
+        return ['New lead · ' + place, chapter.city === 1 ?
+            'Compare records to look closer at the brass token.' :
+            'Compare records to see how this connects to an earlier stop.', 'Compare records · ' + place];
+    }
+    const hint = townAftermath[chapter.id];
+    const label = found ? 'Discovery found' : 'Visited';
+    return [label + ' · ' + place, (typeof hint === 'string' ? hint : hint?.[option.id]) || 'Return to the scene.'];
+}
+
 function sound(key, volume) {
     if (key) globalThis.StoryFx?.playSfx?.(key, volume);
 }
@@ -121,13 +152,21 @@ export async function mountAdventure(host, city, bridge) {
     let origin;
     const card = element('aside', 'story-chapter-card');
     const invitation = element('div', 'story-chapter-invitation');
-    const eyebrow = city === 1 ? element('p', 'story-chapter-eyebrow', 'Optional story') : null;
+    // The Crucible and compact chapter embeds keep their existing text layout.
+    const town = city !== null && host.id === 'story-adventure-city';
+    const eyebrow = town || city === 1 ? element('p', 'story-chapter-eyebrow', 'Optional story') : null;
+    const landscape = town ? element('img', 'chapter-landscape') : null;
     const teaser = element('p', 'story-chapter-teaser');
     const open = button('', 'open', '', () => {
         origin = open;
         const saved = chosen(here, snapshot().choices);
         openScene(here, { saved, fromArchive: false, readOnly: false });
     }, true);
+    if (landscape) {
+        landscape.alt = '';
+        landscape.addEventListener('error', () => { landscape.hidden = true; });
+        invitation.append(landscape);
+    }
     if (eyebrow) invitation.append(eyebrow);
     invitation.append(open, teaser);
     const archiveButton = button('Field Archive', 'archive', '', () => {
@@ -151,11 +190,22 @@ export async function mountAdventure(host, city, bridge) {
             open.textContent = option ? `Read ${here.title}` : here.title;
             if (option) open.setAttribute('aria-label', `Read ${here.title} again`);
             else open.removeAttribute('aria-label');
-            if (eyebrow) eyebrow.hidden = Boolean(option);
-            const roadHint = here.id === 'chapter-1' && globalThis.FieldJourney?.lampHint(choices);
-            teaser.textContent = option ? option.townNote || '' : roadHint || here.invitation;
+            if (landscape) {
+                const image = scenery[here.art];
+                if (image && !landscape.hasAttribute('src')) {
+                    landscape.src = new URL(`../../sprites/backgrounds/story/${image}`, import.meta.url).href;
+                }
+                const [label, text, lead] = townInvitation(here, chapters, choices, option);
+                open.dataset.storyLead = lead || (option ? '' : here.title);
+                eyebrow.textContent = label;
+                teaser.textContent = text;
+            } else {
+                if (eyebrow) eyebrow.hidden = Boolean(option);
+                const roadHint = here.id === 'chapter-1' && globalThis.FieldJourney?.lampHint(choices);
+                teaser.textContent = option ? option.townNote || '' : roadHint || here.invitation;
+            }
             teaser.hidden = !teaser.textContent;
-            if (option && here.secret.requires.length && !choices[secretKey(here.id)] && hasTrail(here, chapters, choices)) {
+            if (!town && option && here.secret.requires.length && !choices[secretKey(here.id)] && hasTrail(here, chapters, choices)) {
                 bridge.notice?.(`records:${here.id}`, `Two records match. Reopen ${here.title} to compare them.`);
             }
         }

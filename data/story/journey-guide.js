@@ -24,14 +24,15 @@
         return card(s.road||'On the road',s.wild?'Wild Pokémon are up ahead. Check your Bag for balls before leaving.':'Follow the road to the next town. Stops along the way are optional.');
     }
     function crossing(city,destination,trail) {
-        return {action:'Continue toward '+destination, detail:trail?
+        const detour=['','the rescue','the lift','the notebook','the patrol','the boardwalk','the freight yard','the relay','the reflection','the overlook'];
+        return {action:'Continue toward '+destination,skip:'Skip '+detour[city]+' this run',detail:trail?
             'Optional stop · Check the spring for tracks before leaving.':
             city===9?'Optional stop · Inspect the register before leaving.':
             'Optional · Investigate before leaving. You can come back for letters.'};
     }
-    const parents={town:'main',menu:'main',walk:'town',services:'town',stories:'town'};
+    const parents={town:'main',menu:'main',walk:'town',services:'town',stories:'town',prep:'town'};
     const parentOf=view=>Object.hasOwn(parents,view)?parents[view]:'main';
-    const titles={main:'',menu:'Menu',town:'Explore',services:'Town services',stories:'Local stories',walk:'On foot'};
+    const titles={main:'',menu:'Menu',town:'Explore',services:'Town services',stories:'Local stories',walk:'On foot',prep:'Battle prep'};
     const el=id=>document.getElementById(id);
     function show(view,focus=true) {
         const scene=el('screen-story-city');
@@ -55,10 +56,21 @@
     function updateClue(){
         const title=el('town-walk')?.querySelector('.walk-title')?.textContent;
         el('scene-walk-lead').textContent=title?title.split(' · ').pop():'Look for hidden paths';
-        const story=el('story-adventure-city')?.querySelector('button') ||
-            el('story-world-city')?.querySelector('summary') ||
-            el('story-city-secondary')?.querySelector('button');
-        el('scene-story-lead').textContent=story?.textContent.trim() || 'Notes from the road';
+        const chapter=el('story-adventure-city').querySelector('[data-adventure-open]');
+        const errand=el('town-errand').querySelector('strong');
+        const world=el('story-world-city');
+        const lead=errand || world.querySelector('.field-return')?.firstChild ||
+            world.querySelector('.rail-entry span') || chapter || world.querySelector('summary');
+        el('scene-story-lead').textContent=chapter?.dataset.storyLead || lead?.textContent.trim() || 'Notes from the road';
+        // Pallet has no chapter. Do not send players to an empty list once the errand is gone.
+        el('scene-story-lead').parentElement.hidden=!lead && el('screen-story-city').dataset.place==='0';
+        const prep=el('town-prep');
+        const scout=prep.querySelector('.story-city-thread');
+        const action=el('story-city-milestone').querySelector('button') || prep.querySelector('button:not([hidden])');
+        const hint=el('scene-prep-lead');
+        hint.parentElement.hidden=!scout && !action;
+        hint.textContent=scout?(action?'Scout report and training':'Scout report'):action?.querySelector('strong')?.textContent || action?.textContent.trim() || '';
+        if(hint.parentElement.hidden && el('screen-story-city').dataset.view==='prep')show('town',false);
     }
     function updateTown(city,run) {
         const scene=el('screen-story-city');
@@ -80,6 +92,12 @@
         updateClue();
         if(scene.dataset.controlsReady)return;
         scene.dataset.controlsReady='1';
+        // Chapter data and the tutor preview can finish loading while Explore is open.
+        const observer=new MutationObserver(()=>{
+            if(scene.dataset.view==='town')updateClue();
+        });
+        for(const id of ['story-adventure-city','story-city-milestone','story-world-city'])
+            observer.observe(el(id),{childList:true,subtree:true,characterData:true});
         const back=()=>show(parentOf(scene.dataset.view));
         el('scene-back').onclick=back;
         for(const b of scene.querySelectorAll('[data-place-view]'))b.onclick=()=>show(b.dataset.placeView);

@@ -92,7 +92,7 @@
         [33, 6], [34, 6], [41, 7], [42, 7], [48, 8], [49, 8]]);
 
     const features = new Map([
-        [68, ['pallet-rival', 'Pallet Town', 'Lab forecourt', 'The boats are already out. Two fresh sets of footprints lead to the forecourt.', 'harbor', '#ffe4aa', '#665b72', '#182832']],
+        [68, ['pallet-rival', 'Pallet Town', 'Pallet pier', 'The boats are already out. Your rival waits at the end of the pier.', 'harbor', '#ffe4aa', '#665b72', '#182832']],
         [12, ['lindenbell-rival', 'Lindenbell Town', 'Academy steps', 'Late light stretches across the steps. Your rival has left room beside them.', 'panes', '#a4eac6', '#346f59', '#152920']],
         [39, ['brasslock-rival', 'Brasslock City', 'Freight square', 'The crossing bells stop. Your rival is still waiting on this side of the rails.', 'shutters', '#f5c6a0', '#7f553e', '#271814']],
         [56, ['victory-road-1', 'Victory Road', 'Lower ascent', 'Stone steps climb out of the mist. A trainer takes the wider side of the path.', 'ascent', '#a9dce7', '#435b76', '#171f33']],

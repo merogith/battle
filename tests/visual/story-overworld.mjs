@@ -157,6 +157,7 @@ try {
         assert.equal(await panel.locator('.field-primary').count(),1);
         assert.equal(await next.getAttribute('class'),'field-primary');
         assert.match(await next.innerText(),/Continue toward/);
+        assert.match(await next.innerText(),/Skip .+ this run/);
         if(i===1)await shot('breakwater');
         const toWalk=panel.locator('[data-field-action="walk"]');
         await toWalk.tap();
@@ -210,10 +211,18 @@ try {
             await walk(town,'home');
             assert.deepEqual(await snapshot(),prior);
             await back();await shot('around');await back();
-            for(const view of ['services','stories']){
+            for(const view of ['services','stories','prep']){
                 await around(view);
-                const panel=town.locator(view==='services'?'#story-action-buttons':'#town-stories');
+                const panel=town.locator(view==='services'?'#story-action-buttons':'#town-'+view);
                 assert.ok(await panel.isVisible());
+                if(view==='stories'){
+                    await town.locator('[data-adventure-open]').waitFor();
+                    assert.equal(await town.locator('.field-lesson:visible,#story-city-visitor:visible,.story-city-prep-tip:visible').count(),0);
+                }
+                if(view==='prep'){
+                    assert.equal(await town.locator('.field-lesson:visible').count(),1);
+                    assert.equal(await town.locator('#story-world-city:visible,#story-adventure-city:visible').count(),0);
+                }
                 await shot(view);
                 await page.keyboard.press('Escape');await page.keyboard.press('Escape');
                 await checkGoal();

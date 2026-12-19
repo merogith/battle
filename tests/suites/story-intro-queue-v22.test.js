@@ -168,6 +168,26 @@ test('the Mart remains eligible until Continue and saves its five-ball gift once
     assert.equal(writes[0].balls.poke, 5);
 });
 
+test('the first clerk only sends players to the pier after an explicit choice and a saved gift', t => {
+    const { play, writes, rejectNextSave } = tutorialFixture(t);
+    let departures = 0;
+    const choice = { label: 'Head to the pier', stay: 'Browse supplies', onPick: () => departures++ };
+    const show = () => play('firstMart', null, choice);
+    rejectNextSave();
+    assert.ok(show());
+    W.document.querySelector('.story-tutorial-next').click();
+    assert.equal(departures, 0);
+    assert.equal(ST.sm.balls.poke, 0);
+    assert.ok(show());
+    const next = W.document.querySelector('.story-tutorial-next');
+    next.click();
+    next.click();
+    assert.equal(departures, 1);
+    assert.equal(show(), false);
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0].balls.poke, 5);
+});
+
 test('NG+ skips a previously read tutorial and persists its gift for the new run', t => {
     const { storage, writes, play } = tutorialFixture(t);
     storage.set('pbs_story_meta', JSON.stringify({ tutorialsSeen: { [MART_TUTORIAL]: true } }));

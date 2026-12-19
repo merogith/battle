@@ -8,7 +8,7 @@ const guide=host.JourneyGuide;
 test('one town view at a time with a predictable way back',()=>{
     assert.equal(guide.parentOf('menu'),'main');
     assert.equal(guide.parentOf('town'),'main');
-    for(const view of ['services','stories','walk'])assert.equal(guide.parentOf(view),'town');
+    for(const view of ['services','stories','walk','prep'])assert.equal(guide.parentOf(view),'town');
     assert.equal(guide.parentOf('unknown'),'main');
     const starter=guide.explain({city:0,starter:true});
     assert.match(starter.goal,/Oak/);
@@ -34,6 +34,7 @@ test('the current action explains its real gate before mentioning a future desti
 test('road guidance distinguishes the crossing from local exploration',()=>{
     for(let i=1;i<=9;i++){
         const info=guide.crossing(i,'Destination',i===9);
+        assert.match(info.skip,/^Skip .+ this run$/);
         assert.match(info.action,/Destination/);
         assert.match(info.detail,/optional/i);
         if(i===9)assert.match(info.detail,/spring/);

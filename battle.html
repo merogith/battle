@@ -3803,7 +3803,6 @@
         #screen-story-city #story-city-tips:not(:has(> :not([hidden]):not(:empty))),
         #story-city-primary:empty, #story-city-milestone:empty, #story-city-secondary:empty { display: none; }
         #story-city-secondary { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; min-width: 0; }
-        #story-city-milestone:not(:empty) + #story-city-secondary .story-city-prep-tip:not(.story-city-defeat-tip) { display: none; }
         #story-city-milestone > button { width: 100%; text-align: left; }
         #story-city-milestone small { display: block; color: var(--city-muted); }
         #screen-story-city .story-city-guide {
@@ -6426,9 +6425,26 @@
         }
         .story-tutorial-scroll-hint { color: var(--accent); font: 0.8125rem/1.35 system-ui, sans-serif; }
         .story-tutorial-overlay--lesson .story-tutorial-continue { min-height: 44px; flex-shrink: 0; }
+        .story-tutorial-overlay:has(.story-tutorial-next) { justify-content:safe center; }
+        .story-tutorial-overlay:has(.story-tutorial-next) .story-tutorial-scene {
+            width:min(100%, 460px); scrollbar-gutter:auto;
+        }
+        .story-tutorial-overlay:has(.story-tutorial-next) .story-dialog-text {
+            font:500 1rem/1.45 system-ui,sans-serif !important;
+        }
+        .upgrade-large-text .story-tutorial-overlay:has(.story-tutorial-next) .story-dialog-text { font-size:1.125rem !important; }
+        .story-tutorial-footer:has(.story-tutorial-next) { width:min(100%, 460px); gap:8px; }
+        .story-tutorial-footer:has(.story-tutorial-next) .story-tutorial-scroll-hint { width:100%; text-align:center; }
+        .story-tutorial-footer:has(.story-tutorial-next) button {
+            flex:1 1 152px; min-height:46px; margin:0; padding:9px; border-radius:8px;
+            font:700 15px/1.25 system-ui,sans-serif !important; cursor:pointer; animation:none;
+        }
+        .story-tutorial-next { color:#30210a; border:1px solid #ffe4a6; background:#ffd37a; }
         @media (max-height: 480px) {
             .story-tutorial-overlay--lesson { gap: 8px; padding-block: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom)); }
             .story-tutorial-scene .story-tutorial-sprite { width: 56px; height: 56px; }
+            .story-tutorial-overlay:has(.story-tutorial-next) .story-tutorial-scene { flex-direction:row; }
+            .story-tutorial-overlay:has(.story-tutorial-next) .story-tutorial-dialog-host { flex:1; min-width:0; }
             .story-tutorial-overlay--lesson .story-tutorial-continue { margin-top: 0; }
         }
 
@@ -10297,6 +10313,7 @@
     <link rel="stylesheet" href="story-activities.css">
     <link rel="stylesheet" href="home-menu.css">
     <link rel="stylesheet" href="scene-town.css">
+    <link rel="stylesheet" href="scene-chapter.css">
     <link rel="stylesheet" href="scene-road.css">
     <script src="data/game-storage.js"></script>
     <script src="data/app/offline-worker.js"></script>
@@ -11112,14 +11129,19 @@
                         <button type="button" data-place-view="walk"><span>Walk around</span><small id="scene-walk-lead"></small></button>
                         <button type="button" data-place-view="services"><span>Town services</span><small id="scene-service-lead"></small></button>
                         <button type="button" data-place-view="stories"><span>Local stories</span><small id="scene-story-lead"></small></button>
+                        <button type="button" data-place-view="prep" hidden><span>Battle prep</span><small id="scene-prep-lead"></small></button>
                     </nav>
                     <div id="town-walk"></div>
-                    <section id="town-stories" tabindex="-1" aria-label="Optional stories and advice">
-                    <p id="story-city-visitor" class="story-city-visitor" hidden></p>
-                    <div id="story-world-city" hidden></div>
+                    <section id="town-stories" tabindex="-1" aria-label="Local stories">
                     <div id="story-adventure-city" hidden></div>
+                        <div id="town-errand"></div>
+                        <div id="story-world-city" hidden></div>
+                    </section>
+                    <section id="town-prep" tabindex="-1" aria-label="Battle prep">
+                        <p id="story-city-visitor" class="story-city-visitor" hidden></p>
+                        <div id="story-city-secondary"></div>
                     <div id="story-city-milestone"></div>
-                    <div id="story-city-secondary"></div>
+                        <button type="button" class="field-lesson" hidden>Practice a move matchup · Free</button>
                     </section>
                 </div>
                 <details class="story-city-guide" id="story-city-guide">
@@ -46398,13 +46420,20 @@
                 const s = line.restore(run.drownedLine, run.runSeed, reach);
                 const name = document.createElement('span');
                 name.textContent = 'The Drowned Line · ' + line.seals(s) + '/3 tickets';
-                const lead = !run.drownedLine ? 'Follow the rail behind the quarry gate' :
-                    line.unlocked(s) ? 'Platform Zero · Read the casebook' :
-                    line.seals(s) === 3 ? 'Take the handcar to Platform Zero' :
-                    (reach >= 8 && !s.choices[2]) ? 'Take the handcar to Vespergate' :
-                    (reach >= 5 && !s.choices[1]) ? 'Look beneath the Glasswater intake' :
-                    'Continue at ' + line.maps[s.map][1];
-                entry.replaceChildren(name, document.createTextNode(lead));
+                const next = !s.choices[0] ? 0 : !s.choices[1] ? 1 : !s.choices[2] ? 2 : 3;
+                const clue = document.createElement('small');
+                const here = line.maps[s.map][1];
+                // Opening this door restores the saved station, even from a later town.
+                const lead = !run.drownedLine ? (city === 1 ? 'Follow the rail behind the quarry gate' : 'Travel to Bell Quarry in Flintreach') :
+                    'Continue at ' + here;
+                clue.textContent = line.unlocked(s) ? 'Read the casebook at Platform Zero.' :
+                    !run.drownedLine ? 'The lift is still running after the last shift.' :
+                    next === 3 ? 'The handcar can reach Platform Zero.' :
+                    next === 2 && reach < 8 ? 'The last station opens when you reach Vespergate.' :
+                    next === 1 && reach < 5 ? 'The next station opens when you reach Glasswater.' :
+                    Math.floor(s.map / 2) !== next ? 'Take the handcar to ' + ['Flintreach','Glasswater','Vespergate'][next] + '.' :
+                    ['Check the brake beside the lift.', 'Look for a way to power the gate.', 'Look beneath the intake.', 'Someone is waiting behind the grate.', 'Listen to the three bells.', 'Find the witness beyond the mirrors.'][s.map];
+                entry.replaceChildren(name, document.createTextNode(lead), clue);
             };
             entry.onclick = () => {
                 if (sm !== run || document.querySelector('.rail-world') || _narrationIsLive()) return;
@@ -46458,7 +46487,8 @@
             if (!host) return;
             const notes = _storyWorldNotes(city);
             if (city !== null) _renderTownNoticeboard(notes);
-            const key = JSON.stringify([city, notes, !!sm.fieldJourney?.visits?.[1], sm.runSeed, sm.drownedLine?.choices]);
+            const visit = city === 1 && sm.fieldJourney?.visits?.[1];
+            const key = JSON.stringify([city, notes, visit?.choice, visit?.returned, sm.runSeed, sm.drownedLine?.choices]);
             // Replaying the same seed creates a fresh run and a new save target.
             if (host._worldViewKey === key && host._worldRun === sm) return;
             host._worldRun = sm;
@@ -46510,21 +46540,25 @@
                 details.append(entry);
             }
             host.append(details);
-            if (city === 1 && sm.fieldJourney?.visits?.[1]) {
+            if (visit) {
                 const steps = document.createElement('button');
                 steps.type = 'button';
                 steps.className = 'field-return';
-                steps.textContent = 'Take the service steps back to the lamp';
+                _labelSignalSteps(steps, visit);
                 steps.onclick = () => _openFieldRoad(1, null, true);
-                host.append(steps);
-                const practice = document.createElement('button');
-                practice.type = 'button';
-                practice.className = 'field-lesson';
-                practice.textContent = 'Practice a move matchup · Free';
-                practice.onclick = () => _openFieldRoad(1, null, true, true);
-                host.append(practice);
+                host.prepend(steps);
             }
             if (focused) summary.focus({ preventScroll: true });
+        }
+
+        function _labelSignalSteps(steps, visit) {
+            steps.textContent = visit.returned ? 'Revisit the signal lamp' : 'Take the steps back to the signal lamp';
+            const hint = document.createElement('small');
+            hint.textContent = visit.returned ? 'Arrow copied. Try the lower release on Mineshaft Pass.' :
+                visit.choice === 'scout' ? 'The groove in the culvert leads underneath the lamp.' :
+                visit.choice === 'help' ? 'Iona left a cord on the rail. Where does it lead?' :
+                'The relief crew left the gate open.';
+            steps.append(hint);
         }
 
         function _renderTownNoticeboard(notes) {
@@ -46544,11 +46578,11 @@
             }
         }
 
-        function _storyRoadScoutTip(city) {
+        function _storyRoadScoutTip(city, alreadyIntroduced = false) {
             if (city === 9) return 'Bring a lead that can take a hit. Rapid Spin or Defog can clear entry hazards before they wear down your team.';
             const type = _storyGymIdentity(city)?.type;
             if (!type) return 'Before the Gym, check that you have two partners with different attacking types.';
-            const intro = `The next Gym favors ${type} types.`;
+            const intro = alreadyIntroduced ? '' : `The next Gym favors ${type} types.`;
             for (const slot of sm.team || []) {
                 if (!slot?.build || slot.isEgg) continue;
                 for (const entry of slot.build.m || []) {
@@ -46718,7 +46752,11 @@
                         _narrationLive = false;
                         _narrationLiveEl = null;
                     }
-                    if (revisit) window.WorldPresentation.setAmbience(window.WorldPresentation.city(city));
+                if (revisit) {
+                    window.WorldPresentation.setAmbience(window.WorldPresentation.city(city));
+                    const steps = document.querySelector('#story-world-city .field-return');
+                    if (steps && sm === run && sm.eventIndex === idx) _labelSignalSteps(steps, run.fieldJourney.visits[1]);
+                }
                     try { onDone?.(); } finally { _narrationMountNext(); }
                 },
             });
@@ -46818,15 +46856,20 @@
         // in sm.routeShown (stamp BEFORE render → tab-close mid-overlay can't
         // replay; the v26 migration back-fills past rows so resumes are clean).
         // Returns true (and renders) when it fired, false otherwise.
+        function _pendingRouteCrossing(idx) {
+            if (sm.routeShown?.[idx]) return null;
+            const rc = _routeCitiesForBattle(idx);
+            if (!rc || _routeCitiesForBattle(idx - 1)) return null;
+            const route = _routeLinesFor(rc.fromCity, rc.toCity);
+            return route && { rc, route };
+        }
         function _maybeShowRouteInterstitial(ev, onDone) {
             if (!sm) return false;
             if (!sm.routeShown || typeof sm.routeShown !== 'object') sm.routeShown = {};
             const idx = sm.eventIndex | 0;
-            if (sm.routeShown[idx]) return false;
-            const rc = _routeCitiesForBattle(idx);
-            if (!rc || _routeCitiesForBattle(idx - 1)) return false;
-            const route = _routeLinesFor(rc.fromCity, rc.toCity);
-            if (!route) return false;
+            const crossing = _pendingRouteCrossing(idx);
+            if (!crossing) return false;
+            const { rc, route } = crossing;
             if (sm.fieldJourney && !sm.storyChoices?.[_roadDiscoveryKey(rc.toCity)] && _openFieldRoad(rc.toCity, onDone)) return true;
             sm.routeShown[idx] = true;
             sm.roadDiscoveriesEnabled = true;
@@ -48260,60 +48303,23 @@
             document.body.appendChild(ov);
         }
         window.enterJournal = enterJournal;
-        // ── Narration overhaul (v26): "Previously…" recap ─────────────────────
-        // Once-per-session catch-up on the villain + extra threads, built from
-        // sm.storyEventsFired. Session-scoped (module flag, not persisted) so a
-        // resume gets one recap, not one per city hub re-entry.
-        let _recapShownThisSession = false;
+        // The Notebook can recap discovered threads without interrupting Continue.
         function _storyRecapLines() {
             if (!sm) return [];
             const fired = sm.storyEventsFired || {};
             const lines = [];
-            const threadRecap = (beats, label, sigil) => {
+            const threadRecap = (beats, label) => {
                 if (!beats) return;
-                let total = 0, done = 0, lastTitle = '';
-                for (const k in beats) {
-                    const b = beats[k];
-                    if (!b || b.kind !== 'event') continue;
-                    total++;
-                    if (fired[b.sceneKey]) {
-                        done++;
-                        const sc = (typeof STORY_SCENES === 'object') ? STORY_SCENES[b.sceneKey] : null;
-                        if (sc && sc.title) lastTitle = sc.title;
-                    }
-                }
-                if (!done) return;
-                lines.push(sigil + ' ' + label + ' — ' + done + ' of ' + total + ' beats seen.' + (lastTitle ? ' Last: "' + lastTitle + '".' : ''));
+                const chapter = Object.values(beats).reverse().find(beat =>
+                    beat?.kind === 'event' && fired[beat.sceneKey] && STORY_SCENES[beat.sceneKey]?.title);
+                if (chapter) lines.push(label + ' · ' + STORY_SCENES[chapter.sceneKey].title);
             };
-            threadRecap(MAIN_STORY_BEATS, 'Main Story', '★');
-            threadRecap(sm.tracks && VILLAIN_STORY_BEATS[sm.tracks.villain], 'Villain · ' + _threadLabel(sm.tracks && sm.tracks.villain), '⚔');
-            threadRecap(sm.tracks && EXTRA_STORY_BEATS[sm.tracks.extra], 'Mystery · ' + _threadLabel(sm.tracks && sm.tracks.extra), '👁');
+            threadRecap(MAIN_STORY_BEATS, 'Main Story');
+            threadRecap(VILLAIN_STORY_BEATS[sm.tracks?.villain], _threadLabel(sm.tracks?.villain));
+            threadRecap(EXTRA_STORY_BEATS[sm.tracks?.extra], _threadLabel(sm.tracks?.extra));
             return lines;
         }
         window._storyRecapLines = _storyRecapLines;
-        function _maybeShowStoryRecap(onDone) {
-            if (_recapShownThisSession) return false;
-            const lines = _storyRecapLines();
-            if (!lines.length) return false; // nothing worth recapping yet
-            _recapShownThisSession = true;
-            try {
-                _renderNarrativeOverlay({
-                    banner: '— Previously —',
-                    nameplate: 'Your Adventure So Far',
-                    name: '',
-                    lines: ['Badge ' + (sm.badges | 0) + '/8 earned.'].concat(lines),
-                    typewriter: true,
-                    continueLabel: 'Continue →',
-                    onDone: () => { try { onDone && onDone(); } catch (e) {} }
-                });
-            } catch (e) {
-                console.warn('[Story] recap failed', e);
-                try { onDone && onDone(); } catch (e2) {}
-                return false;
-            }
-            return true;
-        }
-        window._maybeShowStoryRecap = _maybeShowStoryRecap;
         // Mark every city up to and including the player's current event index as
         // "already arrived." Used by the v15+ migration (so resuming a save doesn't
         // pop a stray welcome overlay) and by the dev seeder URLs (so jumping into
@@ -53153,6 +53159,7 @@
                     // Track-end rewards + boss mechanics (PR-5).
                     grantTrackEndReward: (beat, opts) => _storyGrantTrackEndReward(beat, opts),
                     catchIntroSceneId: (st) => _catchIntroSceneId(st),
+                    nextStoryStop: (phase) => _storyComputeUpNext({ phase }),
                     displayTownNameForCityRow: (cityEv) => getStoryDisplayTownNameForCityRow(cityEv),
                     gymVisitor: _storyGymVisitor,
                     scheduledStoryTrainer: _scheduledStoryTrainer,
@@ -55343,7 +55350,7 @@
                 ],
             },
             firstWild: {
-                metaKey: 'tutorial-first-wild',
+                metaKey: 'tutorial-first-wild', inline: true,
                 sprite: 'Oak', name: 'Prof. Oak', nameplate: 'Your First Catch',
                 lines: [
                     'Go on, throw a Poké Ball. This one’s a sure catch.',
@@ -55368,10 +55375,9 @@
             },
             firstMart: {
                 metaKey: 'tutorial-first-mart',
-                sprite: 'Clerk', name: 'Mart Clerk', nameplate: 'Pokémart',
+                sprite: 'Clerk', name: 'Mart Clerk', nameplate: 'Mart Clerk',
                 lines: [
-                    'Oak said you’d be along. Take five Poké Balls for the road.',
-                    'They’re in your Bag. You can head back to the pier now, or take a look around.'
+                    'These five Poké Balls are yours. Oak paid for them before I’d even opened the shutters.'
                 ],
                 reward: { pokeBall: 5 }
             },
@@ -55430,6 +55436,7 @@
                 sprite: 'Veteran', name: 'Move Tutor', nameplate: 'Move Tutor',
                 lines: [
                     'Choose a partner and a move slot. Pick a move, then Teach. More badges open up stronger moves.',
+                    'Your starter can learn moves one tier ahead of this town, even after evolving.',
                     'I’ll put a Heart Scale here for you. That pays for your first lesson.'
                 ],
                 reward: { heartScale: 1 }
@@ -55574,7 +55581,7 @@
          *  are HTML-escaped per-line so prose like "Joy's" survives the
          *  attribute-quote pass. Click-to-dismiss is bound on the overlay
          *  background and the Continue button. */
-        function _showStoryTutorialScene(scene, onDone) {
+        function _showStoryTutorialScene(scene, onDone, choice) {
             if (!scene) { try { onDone && onDone(); } catch (e) {} return; }
             const ov = document.createElement('div');
             ov.className = 'story-tutorial-overlay story-tutorial-overlay--lesson';
@@ -55626,12 +55633,14 @@
                 </div>
                 <div class="story-tutorial-footer">
                     <span class="story-tutorial-scroll-hint" hidden>Scroll for more</span>
-                    <button type="button" class="story-tutorial-continue">Continue →</button>
+                    ${choice ? `<button type="button" class="story-tutorial-next">${_esc(choice.label)}</button>` : ''}
+                    <button type="button" class="story-tutorial-continue">${choice ? _esc(choice.stay) : 'Continue →'}</button>
                 </div>
             `;
             const reader = ov.querySelector('.story-tutorial-scene');
             const hint = ov.querySelector('.story-tutorial-scroll-hint');
             const continueBtn = ov.querySelector('.story-tutorial-continue');
+            const nextBtn = ov.querySelector('.story-tutorial-next');
             const needsScroll = () => reader.scrollHeight > reader.clientHeight + 1;
             const updateScrollHint = () => {
                 hint.hidden = !needsScroll();
@@ -55639,13 +55648,13 @@
             };
             const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(updateScrollHint) : null;
             let dismissed = false;
-            const dismiss = function () {
+            const dismiss = function (proceed = false) {
                 if (dismissed) return;
                 dismissed = true;
                 resize?.disconnect();
                 ov.remove();
                 releaseDialog();
-                try { onDone && onDone(); } catch (e) { console.error('[StoryTutorial] onDone threw:', e); }
+                try { onDone && onDone(proceed === true); } catch (e) { console.error('[StoryTutorial] onDone threw:', e); }
             };
             reader.addEventListener('keydown', event => {
                 if (event.key !== 'Enter' || event.defaultPrevented) return;
@@ -55653,6 +55662,7 @@
                 dismiss();
             });
             continueBtn.onclick = function (e) { e.stopPropagation(); dismiss(); };
+            if (nextBtn) nextBtn.onclick = function (e) { e.stopPropagation(); dismiss(true); };
             ov.onclick = function (e) { if (e.target === ov) dismiss(); };
             document.body.appendChild(ov);
             reader.addEventListener('scroll', updateScrollHint, { passive: true });
@@ -55662,7 +55672,7 @@
             setTimeout(() => {
                 if (!dismissed) {
                     updateScrollHint();
-                    (needsScroll() ? reader : continueBtn).focus({ preventScroll: true });
+                    (needsScroll() ? reader : nextBtn || continueBtn).focus({ preventScroll: true });
                 }
             }, 0);
         }
@@ -55671,7 +55681,7 @@
 
         /** onDone fires after completion or an immediate skip. Returns true
          *  while the tutorial overlay is waiting for Continue. */
-        function playStoryTutorial(sceneId, onDone) {
+        function playStoryTutorial(sceneId, onDone, choice) {
             const scene = STORY_TUTORIAL_SCENES[sceneId];
             const key = scene && (scene.metaKey || ('tutorial-' + sceneId));
             if (!scene || _storyRunSceneSeen(key)) {
@@ -55687,8 +55697,9 @@
             }
             const visit = { run, seed, callbacks: typeof onDone === 'function' ? [onDone] : [] };
             openStoryTutorials.set(key, visit);
-            const finish = () => {
+            const finish = (proceed = false) => {
                 if (openStoryTutorials.get(key) !== visit) return;
+                let committed = false;
                 try {
                     if (sm === run && sm.runSeed === seed && !_storyRunSceneSeen(key)) {
                         // The lesson and its reward reach the same save. On failure
@@ -55706,6 +55717,7 @@
                             writeStoryMeta(meta);
                         }
                         scene.onReward?.();
+                        committed = true;
                     }
                 } catch (e) {
                     console.error('[StoryTutorial] completion failed:', e);
@@ -55715,15 +55727,17 @@
                         try { callback(); } catch (e) { console.error('[StoryTutorial] onDone threw:', e); }
                     }
                 }
+                // Only an explicit selection on a successfully saved visit may leave the shop.
+                if (proceed && committed && sm === run && sm.runSeed === seed) choice?.onPick();
             };
-            if (!settings.replayTutorials && readStoryMeta().tutorialsSeen[key]) {
+            if (scene.inline || (!settings.replayTutorials && readStoryMeta().tutorialsSeen[key])) {
                 // Returning players skip the overlay and still claim the
                 // welcome gift once for the new run.
                 finish();
                 return false;
             }
             try {
-                _showStoryTutorialScene(scene, finish);
+                _showStoryTutorialScene(scene, finish, choice);
             } catch (e) {
                 openStoryTutorials.delete(key);
                 throw e;
@@ -58389,11 +58403,6 @@
             if (sm.atCrucible) { enterCrucible(); return; }
             const ev = STORY_EVENTS_RAW[sm.eventIndex];
             const cidx = getCityIndex(ev);
-            // Only recap a later run resumed from a menu in a familiar town.
-            // A new arrival or a walk back from a shop is already mid-story.
-            if (sm.badges > 0 && sm.citiesArrived?.[cidx] &&
-                document.querySelector('#screen-menu:not(.hidden), #screen-story-menu:not(.hidden)') &&
-                _maybeShowStoryRecap(() => enterCity())) return;
             if (cidx === 0 && sm.profUsed?.[0] && !_storyRunSceneSeen('pallet-starter-bond')) {
                 _showStarterBondScene((sm.team || []).find(slot => slot?.starter || slot?.build?.starter));
             }
@@ -58411,7 +58420,7 @@
                         // the prose + Begin button exceed the height; plain center would push
                         // the button below an unscrollable fold. safe center aligns to the top
                         // and scrolls when it overflows, centers when it fits.
-                        _coldOv.innerHTML = '<div class="story-opening-card"><h1>Pallet Town</h1><p>The boats are out. Someone left the lamp on at the end of the pier.</p><p>Oak lets you in before you knock. Something small and wide awake has already got one paw on your boot.</p><button type="button">Begin →</button></div>';
+                        _coldOv.innerHTML = '<div class="story-opening-card"><h1>Pallet Town</h1><p>The last boat is gone. The pier lamp blinks twice.</p><p>You blink twice back. How did you know to do that?</p><button type="button">Begin →</button></div>';
                         if (sm.fieldJourney?.echo) {
                             const line = document.createElement('p');
                             line.textContent = window.FieldJourney.echoLine(sm.fieldJourney.echo);
@@ -58990,11 +58999,11 @@
             // Milestone tips fire once per save as a calm toast on entry — no permanent
             // quote-box clutter. Rival gate / route-blocker hints become tip-rail items below.
             if (!sm.storyMilestoneTips) sm.storyMilestoneTips = { m4: false, m8: false };
-            if (sm.badges >= 8 && !sm.storyMilestoneTips.m8) {
+            if (sm.badges === 8 && cityIdx === 8 && !sm.storyMilestoneTips.m8) {
                 try { window.showToast('Eight badges. The Plateau gate opens.', 3600); } catch (e) {}
                 sm.storyMilestoneTips.m8 = true;
                 save();
-            } else if (sm.badges >= 4 && !sm.storyMilestoneTips.m4) {
+            } else if (sm.badges === 4 && cityIdx === 4 && !sm.storyMilestoneTips.m4) {
                 try { window.showToast('Four badges. Halfway up the mountain.', 3200); } catch (e) {}
                 sm.storyMilestoneTips.m4 = true;
                 save();
@@ -59006,7 +59015,7 @@
             const party = (sm.team || []).filter(slot => slot?.build && !slot.isEgg);
             const scoutTip = !sm.gymCleared?.[cityIdx] && !sm.hofPartySnapshot
                 && sm.storyChoices?.['road.discovery.' + cityIdx] === 'scout'
-                && typeof _storyRoadScoutTip === 'function' ? _storyRoadScoutTip(cityIdx) : '';
+                && typeof _storyRoadScoutTip === 'function' ? _storyRoadScoutTip(cityIdx, !!_storyGymVisitor(cityIdx)) : '';
             const canIntroduceMentor = cityIdx === 1 && !sm.facilityIntros?.mentor;
             const prepTip = (!scoutTip || canIntroduceMentor) && !(hasProf && !profUsedHere) && !_pendingIntros.length
                 ? _cityPrepSuggestion(cityIdx, actions, party) : null;
@@ -59465,17 +59474,26 @@
                 }
             }
             if (tipsEl) {
-                let _railHtml = '';
+                let errand = '';
                 // Local errands surface at their destination. Active threads are in the Notebook.
                 try {
                     const _activeErr = _errandActiveForCity(cityIdx);
                     if (_activeErr) {
-                        _railHtml += `<button type="button" class="story-city-tip story-city-local" onclick="window.StoryMode.showErrandComplete('${_esc(_activeErr.id)}')"><span class="story-city-local-icon" aria-hidden="true">✉</span><span><strong>Hand over ${_esc(_activeErr.item?.name || 'the package')}</strong><small>Errand ready to complete</small></span></button>`;
+                        errand = `<button type="button" class="story-city-tip story-city-local" onclick="window.StoryMode.showErrandComplete('${_esc(_activeErr.id)}')"><span class="story-city-local-icon" aria-hidden="true">✉</span><span><strong>Hand over ${_esc(_activeErr.item?.name || 'the package')}</strong><small>Errand ready to complete</small></span></button>`;
                     } else {
                         const offer = _errandOfferForCity(cityIdx);
-                        if (offer) _railHtml += `<button type="button" class="story-city-tip story-city-local" onclick="window.StoryMode.showErrandOffer(${cityIdx})"><span class="story-city-local-icon" aria-hidden="true">✉</span><span><strong>Talk to ${_esc(offer.npc.name)}</strong><small>Optional errand</small></span></button>`;
+                        if (offer) {
+                            const portrait = offer.npc.sprite && getTrainerSprite(offer.npc.sprite);
+                            const icon = portrait ? `<img class="town-errand-speaker" alt="" src="${_esc(portrait)}" onerror="this.hidden=true">` : '';
+                            const task = offer.kind === 'recover' ? 'Find the lost ' : 'Deliver the ';
+                            const to = STORY_TOWN_NAMES[offer.toCity];
+                            const lead = offer.item?.name && to ? task + offer.item.name + (offer.kind === 'recover' ? ' on the way to ' : ' to ') + to : 'Ask about the job';
+                            errand = `<button type="button" class="story-city-tip story-city-local" onclick="window.StoryMode.showErrandOffer(${cityIdx})">${icon}<span><strong>Talk to ${_esc(offer.npc.name)}</strong><small>${_esc(lead)}</small></span></button>`;
+                        }
                     }
                 } catch (e) {}
+                document.getElementById('town-errand').innerHTML = errand;
+                let _railHtml = '';
                 if (scoutTip) {
                     _railHtml += `<div class="story-city-prep-tip story-city-tips-sugg story-city-thread"><strong>Scout report</strong> ${_esc(scoutTip)}</div>`;
                 }
@@ -59492,6 +59510,9 @@
                 coach.replaceChildren();
                 _storyRenderDefeatPrepTip(coach, cityIdx, actions, party);
             }
+            const practice = document.querySelector('#town-prep .field-lesson');
+            practice.hidden = !(cityIdx === 1 && sm.fieldJourney?.visits?.[1] && party.length);
+            practice.onclick = practice.hidden ? null : () => _openFieldRoad(1, null, true, true);
             _renderStoryCityMoveMilestone(cityIdx, prepTip?.key === 'mentor');
             btn.innerHTML = _emit('quest',   'icons/story/story_gym.png?v=20260516',   'Story')
                           + _emit('recover', 'icons/story/story_center.png?v=20260516', 'Team &amp; Storage')
@@ -60403,13 +60424,13 @@
         function _storyRefreshCityHubInPlace() {
             try {
                 const ev = STORY_EVENTS_RAW[sm.eventIndex];
-                const returningFromErrand = document.activeElement?.matches('#story-city-secondary .story-city-local');
+                const returningFromErrand = document.activeElement?.matches('#town-errand .story-city-local');
                 if (typeof updateHUD === 'function') updateHUD();
                 if (typeof renderTeamPanel === 'function') renderTeamPanel();
                 if (ev && typeof renderCityActions === 'function') renderCityActions(ev);
                 if (returningFromErrand) {
-                    const next = document.querySelector('#story-city-secondary .story-city-local')
-                        || document.querySelector('#story-city-primary button');
+                    const next = document.querySelector('#town-errand .story-city-local')
+                        || document.getElementById('scene-back');
                     next?.focus({ preventScroll: true });
                 }
             } catch (e) { console.warn('[Story] hub refresh', e); }
@@ -62469,7 +62490,7 @@
                 typewriter: false,
                 lines: [
                     `${_esc(slot.nickname || pokemonDisplayName(slot.name))} ${_esc(window.FieldJourney?.firstGesture(slot.name, baseStats[slot.name]?.t1) || "takes a step toward you.")}`,
-                    'Your starter can learn moves one tier ahead of each town, even after evolving. Visit the Move Tutor to try it. Stop at the Mart for Balls before you leave.',
+                    '“I left something for you two at the Mart.”',
                 ],
                 continueLabel: 'Continue to Pallet Town',
                 onDone: () => { if (inLab && !document.getElementById('screen-story-professor')?.classList.contains('hidden')) enterCity(); },
@@ -64479,8 +64500,8 @@
             classic: {
                 sprite: 'Oak', name: 'Prof. Oak', nameplate: 'Prof. Oak',
                 lines: [
-                    '“Your rival’s out on the steps. I said you’d want a minute. They said they had one.”',
-                    '“Let your partner see where you are before you ask for a move. It helps to hear a familiar voice with that much sky over your head.”',
+                    '“Your rival’s by the pier lamp. I asked what those two flashes meant.”',
+                    '“They said you’d remember.”',
                 ]
             }
         };
@@ -64569,6 +64590,8 @@
             const team = (sm.team || []).filter(slot => slot?.id && slot.build && !slot.isEgg);
             const voucher = (sm.inventory?.heartScale | 0) > 0;
             const dex = getPssDex();
+            const gymType = !sm.gymCleared?.[city] && _storyGymIdentity(city)?.type;
+            const scouting = gymType && sm.storyChoices?.[_roadDiscoveryKey(city)] === 'scout';
             const lessons = await Promise.all(team.map(async slot => {
                 const starter = !!(slot.starter || slot.build.starter);
                 const previousTier = _storyMoveTierForCity(city - 1, starter);
@@ -64586,12 +64609,17 @@
                     if (details.cat === 'Status' && !_txCompetitiveTag(move)) continue;
                     const canonical = dex?.moves?.get(move);
                     if (canonical?.selfdestruct || canonical?.flags?.charge || canonical?.flags?.recharge) continue;
+                    // A paid example beside the scout report must match its advice.
+                    const offense = details.cat !== 'Status';
+                    const matchup = gymType && offense ? getMoveEffectiveness(details.type, gymType) : 1;
+                    if (matchup < 1 || (scouting && matchup <= 1)) continue;
                     const score = _txMoveHeuristic(move, mon, slot.build, slot.name);
-                    if (!best || score > best.score) best = { slot, move, tier, power: details.pow, type: details.type, score, cost: _moveCostForStage(_moveTagForSpecies(slot.name, move)), voucher };
+                    if (!best || matchup > best.matchup || (matchup === best.matchup && score > best.score))
+                        best = { slot, move, tier, matchup, power: details.pow, type: details.type, score, cost: _moveCostForStage(_moveTagForSpecies(slot.name, move)), voucher };
                 }
                 return best;
             }));
-            return lessons.filter(Boolean).sort((a, b) => Number(!!b.slot.favorite) - Number(!!a.slot.favorite) || b.score - a.score)[0];
+            return lessons.filter(Boolean).sort((a, b) => b.matchup - a.matchup || Number(!!b.slot.favorite) - Number(!!a.slot.favorite) || b.score - a.score)[0];
         }
 
         function _renderStoryCityMoveMilestone(cityIdx, introducingMentor) {
@@ -64624,7 +64652,7 @@
                     title.textContent = `Teach ${selected.slot.nickname || selected.slot.name} ${selected.move}`;
                     const price = `${selected.cost.toLocaleString()}G${(sm.inventory?.heartScale | 0) > 0 ? ' or 1 Heart Scale' : ''}`;
                     const description = selected.power ? `${selected.power} power ${selected.type} attack` : `Tier ${selected.tier} utility`;
-                    detail.textContent = `Move Tutor · ${description} · ${price}`;
+                    detail.textContent = `${selected.matchup > 1 ? 'Strong against ' + _storyGymIdentity(cityIdx).type + ' · ' : ''}Move Tutor · ${description} · ${price}`;
                 } else {
                     title.textContent = `Tier ${tier} lessons are open`;
                     detail.textContent = 'Browse new lessons at the Move Tutor';
@@ -71162,6 +71190,9 @@
                     if (!_catchState?.roamingSlot && _shouldFireWildBeforeBattle(battleIdx)) {
                         return { icon: '🌿', text: 'One more wild on this route' };
                     }
+                    if (_campIsDueForTransition(battleIdx) && !_campDone(battleIdx)) {
+                        return { icon: '⛺', text: 'Camp' };
+                    }
                     const row = STORY_EVENTS_RAW[battleIdx];
                     return _storyEventRowToUpNext(row);
                 }
@@ -71170,10 +71201,17 @@
                 if (!row) return null;
                 if (row[1] === 'Battle') {
                     const battleIdx = sm.eventIndex | 0;
-                    // If a route wild is still queued before this battle, that's the
-                    // *actual* next thing the player will see, not the trainer.
+                    // Keep the preview in the same order as enterBattleEvent.
+                    const crossing = _pendingRouteCrossing(battleIdx);
+                    if (crossing) {
+                        const place = window.WorldPresentation?.route(crossing.rc.toCity);
+                        return { icon: '🗺', text: place?.name || 'The road ahead' };
+                    }
                     if (_shouldFireWildBeforeBattle(battleIdx) || _shouldFireRoamingBeforeBattle(battleIdx) || _shouldFireCatchTutorialBeforeBattle(battleIdx)) {
                         return { icon: '🌿', text: 'A wild encounter on the road' };
+                    }
+                    if (_campIsDueForTransition(battleIdx) && !_campDone(battleIdx)) {
+                        return { icon: '⛺', text: 'Camp' };
                     }
                 }
                 return _storyEventRowToUpNext(row);
@@ -71749,7 +71787,7 @@
             // guaranteed (100% on first throw, no flee) — no missed-throw
             // disappointment on the very first try.
             if (_catchState.tutorialMode) {
-                _catchState.message = `Professor’s lesson — a wild ${wildMon.name}. Spend one Poké Ball for a guaranteed catch, then continue along the route.`;
+                _catchState.message = `Oak: “See how ${wildMon.name} came right up to you? Throw one Poké Ball. This catch is guaranteed.”`;
             }
             // Safari opening flavor — keyed by grade so the player gets an
             // observation cue before they pick Bait or Rock. Replaces the
@@ -71809,16 +71847,10 @@
                 }
             } catch (e) {}
             {
-                // Story-embedded tutorial scenes — NPC cameo with sprite +
-                // dialogue + Continue. Each scene fires once per run (per-run-
-                // deduped via sm.scenesShown). The catch screen is already
-                // rendered behind the overlay; on Continue the player drops
-                // into the live encounter. _catchIntroSceneId picks the one
-                // scene for this catch state and folds in the INTRO-1 guard so
-                // the intro route node's catchTutorial → wildRoute chain no
-                // longer stacks firstWild + firstWildRoute back-to-back.
-                const _introScene = _catchIntroSceneId(_catchState);
-                if (_introScene) _enqueueIntroTutorial(_introScene);
+                // The guaranteed catch already shows Oak's advice beside the Ball.
+                // Keep its saved tutorial flag and replay entry without blocking the throw.
+                const intro = _catchIntroSceneId(_catchState);
+                if (intro) _enqueueIntroTutorial(intro);
             }
             const runBtn = document.getElementById('story-catch-run-btn');
             if (runBtn) {
@@ -71841,7 +71873,7 @@
             const screen = document.getElementById('screen-story-catch');
             if (!screen) return;
             const { safariMode, tutorialMode, roamingLabel } = _catchState;
-            const title = safariMode ? 'Safari Zone' : tutorialMode ? 'Catch Tutorial' : roamingLabel ? 'Roaming Encounter' : 'Wild Encounter';
+            const title = safariMode ? 'Safari Zone' : tutorialMode ? 'Your first catch' : roamingLabel ? 'Roaming Encounter' : 'Wild Encounter';
             screen.classList.toggle('story-safari-encounter', safariMode);
             screen.setAttribute('aria-label', title);
             screen.querySelector('.story-screen-head-text').textContent = title;
@@ -71942,7 +71974,9 @@
                     <strong>${have} Safari Balls left</strong>
                 </div>`;
             } else {
-                ballRows = ['poke', 'great', 'ultra', 'master'].map(k => {
+                // The first throw is guaranteed. Do not invite a rare Ball spend when a standard Ball is available.
+                const balls = _catchState.tutorialMode && sm.balls?.poke > 0 ? ['poke'] : ['poke', 'great', 'ultra', 'master'];
+                ballRows = balls.map(k => {
                     const have = (sm.balls && (sm.balls[k] | 0)) || 0;
                     const mult = _CATCH_BALL_MULT[k];
                     const display = _BALL_DISPLAY[k];
@@ -72766,7 +72800,13 @@
             IntroQueue.enqueue({
                 priority: INTRO_PRIORITY.facility_first_time,
                 run: (done) => {
-                    try { playStoryTutorial(sceneId, done); }
+                    const toPier = sceneId === 'firstMart' && sm.eventIndex === 0 && sm.team?.length &&
+                        !sm.atCrucible && !sm.campReturnPoint;
+                    try {
+                        playStoryTutorial(sceneId, done, toPier ? {
+                            label: 'Head to the pier', stay: 'Browse supplies', onPick: () => enterCity(),
+                        } : null);
+                    }
                     catch (e) { console.warn('[Story] mart tutorial failed', e); done(); }
                 }
             });
@@ -76865,7 +76905,7 @@
                 const plaque = document.createElement('p');
                 plaque.className = 'story-hof-inscription';
                 const witness = hofRun.team?.find(slot => !slot?.isEgg && window.FieldJourney?.memory(hofRun.fieldJourney, slot));
-                plaque.textContent = witness ? (witness.nickname || witness.name) + ' · ' + window.FieldJourney.memory(hofRun.fieldJourney, witness) : inscription;
+                plaque.textContent = witness ? (witness.nickname || witness.name) + ' · ' + window.FieldJourney.memory(hofRun.fieldJourney, witness, true) : inscription;
                 lower.appendChild(plaque);
 
                 const remarks = document.createElement('details');
@@ -85286,6 +85326,8 @@
                 };
             }).filter(Boolean);
             return { active: !!sm.active, city, inCity, inCrucible, openingRivalDefeat, goal: goal || 'Continue your journey',
+                location: inCrucible ? 'The Crucible' : inCity ? getStoryDisplayTownNameForCityRow(row) : '',
+                guidance: objective ? hub.querySelector('#story-city-primary .journey-reason')?.textContent : '',
                 badges: sm.badges | 0, gold: sm.gold | 0, team, cap: _storyMaxPartySize(),
                 errand: _errandShortLabel(Object.values(sm.errands || {}).find(st => st?.state === 'active')),
                 discoveryHints: inCity ? _readCityDiscoveryHints(_cityDiscoveryHintIds(city)) : [],

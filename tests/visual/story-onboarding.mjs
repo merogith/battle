@@ -226,7 +226,7 @@ try {
     await page.waitForFunction(() => document.getElementById('story-prof-status').textContent.includes('joined your team'));
     const bondScene = page.getByRole('dialog').filter({ hasText: 'Your first partner' });
     await bondScene.waitFor();
-    assert.match(await bondScene.innerText(), /one tier ahead/);
+    assert.doesNotMatch(await bondScene.innerText(), /tier|Move Tutor/i, 'the first lesson is taught at the Tutor');
     assert.ok((await bondScene.innerText()).includes(species));
     assert.ok(await bondScene.locator('img').count() > 0);
     const closeBond = bondScene.getByRole('button', { name: 'Continue to Pallet Town', exact: true });
@@ -238,23 +238,39 @@ try {
     assert.equal(await city.getAttribute('data-view'), 'main');
     assert.match(await city.locator('#story-city-primary').innerText(), /buy/i);
     assert.equal(await city.locator('.toast-item').filter({ hasText: /Relic Keeper/ }).count(), 0);
+    const gold = await city.locator('#story-hud-gold').textContent();
     await tapInView(page, objective, `${profile} Pokémart objective`);
-    const tutorial = page.locator('.story-tutorial-overlay .story-tutorial-continue');
-    await tutorial.tap();
-    await page.waitForFunction(() => document.querySelector('#story-shop-grid .story-shop-item-qty')?.textContent === '×5');
+    const clerk = page.getByRole('dialog', { name: 'Mart Clerk', exact: true });
+    const pier = clerk.getByRole('button', { name: 'Head to the pier', exact: true });
+    const browse = clerk.getByRole('button', { name: 'Browse supplies', exact: true });
+    await pier.waitFor();
+    assert.match(await clerk.innerText(), /five Poké Balls/);
+    assert.ok(await clerk.locator('.story-tutorial-scene').evaluate(reader =>
+      reader.scrollHeight <= reader.clientHeight + 1), 'read the whole welcome before choosing a destination');
+    await capture('clerk');
+    const straightThrough = width === 390;
+    await tapInView(page, straightThrough ? pier : browse, `${profile} first stop at the Mart`);
+    const savedRun = () => page.evaluate(() => JSON.parse(localStorage.getItem('pbs_story_save')));
+    await clerk.waitFor({state:'hidden'});
+    assert.equal((await savedRun()).balls.poke, 5);
     assert.equal(await alert.isVisible(), false, 'the gift has no second alert');
-    const item = page.locator('#story-shop-grid .story-shop-item').first();
-    const quantity = item.locator('.story-shop-item-qty');
-    assert.equal(await quantity.innerText(), '×5');
-    await showSaved(page, page.locator('#screen-story-shop'));
-    await capture('mart');
-    await tapInView(page, item.getByRole('button', { name: 'Buy', exact: true }), `${profile} first Buy`);
-    assert.equal(await quantity.innerText(), '×6');
-
     const shop = page.locator('#screen-story-shop');
     const cityBack = shop.getByRole('button', { name: /^Back to (?:Pallet(?: Town)?|City|Town services)$/i }).first();
-    assert.match(await cityBack.innerText(),/Pallet/);
-    await cityBack.press('Enter');
+    if (straightThrough) {
+      await objective.waitFor();
+      assert.equal(await shop.isVisible(),false);
+      assert.equal(await city.locator('#story-hud-gold').textContent(),gold,'heading to the pier spends nothing');
+    } else {
+      const item = page.locator('#story-shop-grid .story-shop-item').first();
+      const quantity = item.locator('.story-shop-item-qty');
+      assert.equal(await quantity.innerText(), '×5');
+      await showSaved(page, shop);
+      await capture('mart');
+      await tapInView(page, item.getByRole('button', { name: 'Buy', exact: true }), `${profile} first Buy`);
+      assert.equal(await quantity.innerText(), '×6');
+      assert.match(await cityBack.innerText(),/Pallet/);
+      await cityBack.press('Enter');
+    }
     await objective.waitFor();
     assert.equal(await city.getAttribute('data-view'), 'main');
     assert.match(await city.locator('#story-city-primary').innerText(), /rival[\s\S]*heal/i);

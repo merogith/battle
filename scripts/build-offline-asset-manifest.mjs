@@ -62,7 +62,7 @@ const BOOT_FILES = [
   'battle.html', 'index.html', 'manifest.webmanifest', 'game-update.js', 'home-menu.css', 'game-upgrades.js', 'game-upgrades.css',
   'online-config.js', 'online-pvp.js', 'move-anim-map.js', 'move-sfx-map.js', 'sw.js',
   'battle-encounter-profiles.js', 'battle-move-profiles.js', 'battle-motion.js',
-  'world-presentation.js', 'world-location.css', 'scene-town.css', 'scene-road.css', 'story-activities.css',
+  'world-presentation.js', 'world-location.css', 'scene-town.css', 'scene-chapter.css', 'scene-road.css', 'story-activities.css',
   'competitive/index.html', 'competitive/arena.css', 'competitive/arena.js',
   'competitive/arena-client.js', 'competitive/showdown-worker.js',
   'competitive/classic-simulation.js', 'competitive/showdown-engine.js',

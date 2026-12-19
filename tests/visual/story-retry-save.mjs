@@ -184,7 +184,8 @@ try {
       await page.getByText(/joined your team!/).waitFor();
       const bond = page.getByRole('dialog').filter({ hasText: 'Your first partner' });
       await bond.waitFor();
-      assert.match(await bond.innerText(), /one tier ahead of each town/);
+      assert.match(await bond.innerText(), /Mart/);
+      assert.ok(await bond.locator('img').count() > 0);
       await bond.getByRole('button', { name: 'Continue to Pallet Town', exact: true }).click();
       await page.locator('#screen-story-professor').waitFor({state:'hidden'});
       await reach(page, objective);

@@ -75,7 +75,7 @@ test('the Fan Club explains vitamin amounts, with IV details available below the
 
 test('the Move Tutor teaches the first action and offers recommendations in the picker', () => {
   const b = sceneBlock('firstMoveTutor');
-  ['Choose a partner and a move slot', 'then Teach', 'badges open up stronger moves', 'Heart Scale', 'heartScale: 1']
+  ['Choose a partner and a move slot', 'then Teach', 'badges open up stronger moves', 'one tier ahead', 'even after evolving', 'Heart Scale', 'heartScale: 1']
     .forEach(f => present(b, f, 'firstMoveTutor'));
   ['Suggested moves', 'Same set as the Battle Mentor', 'data-apply-set']
     .forEach(f => present(HTML, f, 'Move Tutor picker'));

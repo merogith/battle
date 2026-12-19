@@ -143,6 +143,9 @@ try {
       await openChapter.waitFor();
       assert.equal(await goal.isVisible(), false, 'only the chosen local stories are shown');
       assert.match(await invitation.innerText(), /Optional story/);
+      assert.match(await invitation.innerText(), /Field relay/);
+      const landscape = invitation.locator('.chapter-landscape');
+      await landscape.evaluate(image=>image.decode());
       assert.equal(await invitation.evaluate(el => {
         const prep = document.getElementById('story-city-secondary');
         return Boolean(el.compareDocumentPosition(prep) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -151,12 +154,13 @@ try {
       await page.evaluate(() => window.showToast('🏅 First Catch — Capture your first wild Pokémon.', 5000));
       const docked = city.locator('.story-toast-dock .toast-item');
       await docked.waitFor();
-      for (const [width, height] of [[430, 880], [844, 390]]) {
+      for (const [width, height] of [[430, 880], [568, 260], [844, 390]]) {
         await page.setViewportSize({ width, height });
         await page.waitForFunction(([width, height]) => innerWidth === width && innerHeight === height,
           [width, height]);
         assert.equal(await view(), 'stories', 'rotation preserves the chosen view');
-        await openChapter.scrollIntoViewIfNeeded();
+        await invitation.scrollIntoViewIfNeeded();
+        assert.ok(await invitation.evaluate(el=>el.scrollWidth<=el.clientWidth+1), 'chapter stays inside the panel');
         if (out) await page.screenshot({ path: join(out, `${width}x${height}-chapter-city.png`), animations: 'disabled' });
         for (const action of [openChapter, archive]) {
           const geometry = await action.evaluate(el => {
@@ -187,6 +191,30 @@ try {
       console.log('Global notice pauses across the Casino screen and resumes in the city');
 
       await item.waitFor({ state: 'detached' });
+      await page.setViewportSize({ width:390, height:844 });
+      await openChapter.tap();
+      await dialog.locator('[data-adventure-next]').tap();
+      await dialog.locator('[data-adventure-next]').tap();
+      await dialog.locator('[data-adventure-pick="listen"]').tap();
+      await dialog.locator('[data-adventure-done]').tap();
+      const readAgain = invitation.getByRole('button', { name:'Read The Empty Circle again', exact:true });
+      await readAgain.waitFor();
+      assert.match(await invitation.innerText(), /New lead/);
+      assert.match(await invitation.innerText(), /Compare records/);
+      assert.doesNotMatch(await invitation.innerText(), /Gate-token rubbing|Optional story/);
+      if (out) await page.screenshot({path:join(out,'chapter-followup.png')});
+      await readAgain.tap();
+      await dialog.locator('[data-adventure-secret]').tap();
+      const discovery = page.getByRole('dialog',{name:'Under the Dent',exact:true});
+      await discovery.locator('[data-adventure-done]').tap();
+      await invitation.getByText('Discovery found', {exact:false}).waitFor();
+      assert.doesNotMatch(await invitation.innerText(), /Compare records/);
+      await archive.tap();
+      const archivePanel = page.getByRole('dialog',{name:'Field Archive',exact:true});
+      await archivePanel.getByRole('button',{name:'Close',exact:true}).tap();
+      await archivePanel.waitFor({state:'hidden'});
+      assert.equal(await view(),'stories');
+      console.log('Chapter choice, saved clue, discovery and Archive return');
       await page.evaluate(() => {
         window.showToast('A local lead from town', 5000, { townOnly: true });
         window.showToast('A second local lead', 5000, { townOnly: true });

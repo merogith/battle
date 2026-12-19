@@ -54,9 +54,16 @@ test('HUD objective subline includes the Main story status', () => {
     assert.match(line, /Badge 4\/8/, 'objective subline still shows badge progress');
 });
 
-test('recap lines include the Main story thread', () => {
+test('Last time gives the latest discovered chapter from each thread without spoilers or internal counters', () => {
     plantRun();
+  const before = JSON.stringify(ST.sm);
     const lines = ST.storyRecapLines();
     const joined = lines.join('\n');
-    assert.match(joined, /★ Main Story — \d+ of \d+ beats seen/, 'recap must include the Main thread');
+  assert.equal(lines.length, 2);
+  assert.match(joined, /Main Story/);
+  assert.ok(joined.includes(ST.STORY_SCENES['main.event2'].title));
+  assert.ok(!joined.includes(ST.STORY_SCENES['main.event1'].title));
+  assert.match(joined, /Rocket/);
+  assert.doesNotMatch(joined, /beats seen|Cubone/);
+  assert.equal(JSON.stringify(ST.sm), before);
 });

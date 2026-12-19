@@ -88,18 +88,18 @@
       "scopes": ["city", "story", "mobile", "progression"],
       "views": ["battle.html#screen-story-menu", "battle.html#screen-story-trainercreate", "battle.html#screen-story-professor"],
       "catalogs": {"city-live-actions": ["professor"], "tutorial-scenes": "*"},
-      "checks": ["tests/visual/story-onboarding.mjs", "tests/suites/story-guidance-polish.test.js", "tests/visual/keyboard-navigation.mjs", "tests/visual/story-starter-parity.mjs", "tests/visual/navigation-unification.mjs"],
+      "checks": ["tests/visual/story-onboarding.mjs", "tests/visual/story-first-crossing.mjs", "tests/visual/story-resume-notebook.mjs", "tests/suites/story-guidance-polish.test.js", "tests/visual/keyboard-navigation.mjs", "tests/visual/story-starter-parity.mjs", "tests/visual/navigation-unification.mjs"],
       "registerEntries": ["story-run-configuration", "J01", "J02", "J19", "any-player-selected-route"],
       "register": ["onboarding"]
     },
     {
       "id": "story-towns",
-      "title": "Town scenes, Menu, Explore, residents, gates and Gym handoffs",
+      "title": "Town scenes, Menu, Explore, Local stories, Battle prep, gates and Gym handoffs",
       "guide": "WORLD.md",
       "scopes": ["city", "story", "mobile", "progression"],
       "views": ["battle.html#screen-story-city"],
       "catalogs": {"town-arrival-guides": "*", "town-landmarks": "*", "town-scenes": "*", "errands": "*", "timeline-rows": "*", "city-action-labels": "*", "city-live-actions": ["gym", "league", "route", "tr", "vr"], "discovery-hints": "*", "rival-cameo-cities": "*"},
-      "checks": ["tests/visual/story-overworld.mjs", "tests/suites/overworld.test.js", "tests/suites/journey-guide.test.js", "tests/visual/story-first-gym-coach.mjs", "tests/visual/field-tools-integrity.mjs", "tests/visual/story-north-road-world.mjs", "tests/visual/story-city-notifications.mjs", "tests/visual/story-gym-intermission.mjs", "tests/visual/story-town-tools.mjs"],
+      "checks": ["tests/visual/story-overworld.mjs", "tests/visual/story-local-leads.mjs", "tests/visual/story-city-errands-and-bag.mjs", "tests/suites/overworld.test.js", "tests/suites/journey-guide.test.js", "tests/visual/story-first-gym-coach.mjs", "tests/visual/field-tools-integrity.mjs", "tests/visual/story-north-road-world.mjs", "tests/visual/story-city-notifications.mjs", "tests/visual/story-gym-intermission.mjs", "tests/visual/story-town-tools.mjs"],
       "registerEntries": ["gym", "gym-receipt", "gym-intermission", "first-badge-reward", "milestone-action", "npc-dynamic", "facilities", "first-gym-preparation", "J03", "J22"],
       "register": ["timeline", "errands", "gym-intermissions", "gym-badges", "overworld"],
       "cases": ["facilities.city-layout", "story-review.town-field-tools", "story-review.defeat-free-preparation", "story-singles.town-preparation"]
@@ -111,7 +111,7 @@
       "scopes": ["city", "story", "mobile", "progression"],
       "views": [],
       "catalogs": {"roads": "*", "road-outcomes": "*", "road-scenes": "*"},
-      "checks": ["tests/visual/story-overworld.mjs","tests/suites/overworld.test.js","tests/suites/journey-guide.test.js", "tests/visual/story-north-road-world.mjs", "tests/visual/story-field-journey.mjs", "tests/suites/field-journey.test.js", "tests/suites/field-evidence.test.js", "tests/suites/drowned-line.test.js", "tests/visual/story-drowned-line.mjs", "scripts/debug/story-playthrough.mjs"],
+      "checks": ["tests/visual/story-overworld.mjs","tests/suites/overworld.test.js","tests/suites/journey-guide.test.js", "tests/visual/story-north-road-world.mjs", "tests/visual/story-field-journey.mjs", "tests/visual/story-first-crossing.mjs", "tests/suites/field-journey.test.js", "tests/suites/field-evidence.test.js", "tests/suites/drowned-line.test.js", "tests/visual/story-drowned-line.mjs", "scripts/debug/story-playthrough.mjs"],
       "registerEntries": ["road", "routes-and-city-hubs", "route-retry", "late-road-or-gym", "J04"],
       "register": ["roads", "drowned-line", "overworld"]
     },
@@ -325,7 +325,7 @@
       "scopes": ["city", "story", "mobile", "field-tools"],
       "views": [],
       "catalogs": {"notebook-pages": "*", "notebook-directory": "*", "city-live-actions": ["journal"]},
-      "checks": ["tests/visual/story-overworld.mjs", "tests/visual/story-town-tools.mjs", "tests/visual/story-city-notifications.mjs"],
+      "checks": ["tests/visual/story-overworld.mjs", "tests/visual/story-town-tools.mjs", "tests/visual/story-resume-notebook.mjs", "tests/visual/story-city-notifications.mjs"],
       "registerEntries": ["notebook"],
       "register": ["overworld"]
     },

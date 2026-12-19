@@ -36,6 +36,10 @@
 #screen-story-city:not([data-view="town"]) :is(#story-city-guide,#journey-nav),
 #screen-story-city:not([data-view="services"]) #story-action-buttons,
 #screen-story-city:not([data-view="stories"]) #town-stories,
+#screen-story-city:not([data-view="prep"]) #town-prep,
+#screen-story-city #journey-nav button[hidden],
+#screen-story-city #town-prep [hidden],
+#screen-story-city #town-errand:empty,
 #screen-story-city #scene-town[hidden] { display:none !important; }
 #screen-story-city :is(button,summary,select):focus-visible {
     outline:3px solid #fff4bf; outline-offset:-3px;
@@ -138,7 +142,46 @@
 #screen-story-city #journey-nav small { grid-column:1; color:#bcd8d7; font:450 15px/1.35 system-ui,sans-serif; }
 #screen-story-city #story-city-guide { background:#112d3beb; }
 #screen-story-city #story-action-buttons { width:100%; max-height:none; overflow:visible; }
-#screen-story-city #town-stories { display:grid; min-width:0; grid-template-columns:minmax(0,1fr); background:#0b2330ee; padding:14px; border-radius:10px; gap:12px; }
+#screen-story-city :is(#town-stories,#town-prep) {
+    display:grid; min-width:0; grid-template-columns:minmax(0,1fr); gap:12px;
+}
+#screen-story-city :is(#town-errand,#town-prep) button,
+#screen-story-city #story-world-city > button {
+    min-height:48px; margin:0; width:100%; cursor:pointer; padding:12px 16px;
+    background:#102c39f7; border:1px solid #48707a; border-radius:9px;
+    white-space:normal; text-align:left; font:600 16px/1.35 system-ui,sans-serif !important;
+    color:var(--ivory); overflow-wrap:anywhere;
+}
+#screen-story-city #town-errand button { justify-content:flex-start; gap:12px; }
+#screen-story-city #town-errand .town-errand-speaker {
+    flex:none; width:48px; height:52px; image-rendering:pixelated; object-fit:contain;
+}
+#screen-story-city #town-errand .story-city-local > span { flex:1; text-align:left; }
+#screen-story-city #town-errand :is(strong,small) { display:block; text-align:left; }
+#screen-story-city :is(#town-errand,#town-prep) small,
+#screen-story-city #story-world-city > button small {
+    display:block; margin-top:4px; color:#c0d7dc; font:450 15px/1.35 system-ui,sans-serif !important;
+}
+#screen-story-city #story-world-city:not([hidden]) { display:grid; gap:10px; min-width:0; margin:0; }
+#screen-story-city #story-world-city .rail-entry span { color:var(--tideline); }
+#screen-story-city #story-world-city .story-world-notes {
+    background:#071e2be8; color:#d5e4e6; border-color:#426571; margin:0;
+}
+#screen-story-city #story-world-city .story-world-notes > summary { padding:12px 16px; }
+#screen-story-city #town-prep {
+    background:#0b2330f5; border:1px solid var(--city-edge); border-radius:10px; padding:16px;
+}
+#screen-story-city #town-prep .story-city-visitor {
+    font:600 17px/1.4 system-ui,sans-serif; margin:0; color:var(--lamplight);
+}
+#screen-story-city #town-prep #story-city-secondary:not(:empty) { display:grid; gap:12px; }
+#screen-story-city #town-prep:has(#story-city-milestone button) #story-city-secondary:not(:has(.story-city-thread)) { display:none; }
+#screen-story-city #town-prep .story-city-thread {
+    color:#e4eded; font:450 16px/1.45 system-ui,sans-serif !important; padding:0;
+}
+#screen-story-city #town-prep .story-city-thread strong { display:block; color:var(--tideline); }
+#screen-story-city #town-prep button { background:#173946; }
+#screen-story-city :is(#town-errand,#town-prep,#story-world-city) button:hover { background:#205260; }
 #screen-story-city #story-hud {
     flex:0 1 auto; display:flex; flex-direction:column; align-items:stretch; justify-content:flex-start;
     width:calc(100% - var(--gutter) * 2); margin:14px auto 16px; max-width:580px; min-height:0;
