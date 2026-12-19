@@ -197,7 +197,23 @@ async function play(seed) {
     throw new Error('Could not reach ' + target + ' · ' + (await page.locator('.screen:not(.hidden)').evaluateAll(nodes => nodes.map(node => node.id))).join(', '));
   }
 
+  async function mainView() {
+    await ready(city);
+    if (await city.getAttribute('data-view') === 'services') await click(city.locator('#scene-back'), 'Back to Explore');
+    if (['town', 'menu'].includes(await city.getAttribute('data-view'))) await click(city.locator('#scene-back'), 'Back to objective');
+    await ready(city.locator('.story-city-objective'));
+  }
+
+  async function services() {
+    await ready(city);
+    if (await city.getAttribute('data-view') === 'services') return;
+    await mainView();
+    await click(city.locator('#scene-town'), 'Explore town');
+    await click(city.locator('[data-place-view="services"]'), 'Town services');
+  }
+
   async function visit(key, target) {
+    await services();
     await ready(facility(key));
     await click(facility(key), 'Open ' + key);
     await ready(target);
@@ -235,6 +251,8 @@ async function play(seed) {
   }
 
   async function saveQuit() {
+    await mainView();
+    await click(city.locator('#scene-menu'), 'Town menu');
     const quit = city.getByRole('button', { name: 'Save and quit to Story menu' });
     await ready(quit);
     await click(quit, 'Save & Quit');
@@ -388,6 +406,7 @@ async function play(seed) {
 
   async function safari(mode) {
     const before = await saveState();
+    await services();
     await ready(facility('safari'));
     await click(facility('safari'), 'Open Safari Zone');
     if (before.safari?.freeEntryUsed) {
@@ -502,7 +521,7 @@ async function play(seed) {
       assert.deepEqual(ledger(live), ledger(saved), 'Every committed transaction must be persisted');
       assert.equal(saved.eventIndex, seeded.eventIndex, 'Side activities may not silently move the campaign');
       assert.equal(saved.badges, seeded.badges);
-      await ready(city.locator('.story-city-objective'));
+      await mainView();
       record.after = snapshot(saved);
       record.inputCount = report.inputs.length - record.startInput;
     }

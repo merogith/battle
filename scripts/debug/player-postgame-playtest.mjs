@@ -63,7 +63,17 @@ async function advanceTo(page, goal, { choice, click = false } = {}) {
   throw new Error(`Could not reach ${goal}. Visible controls: ${await page.getByRole('button').filter({ visible: true }).allTextContents()}`);
 }
 
+async function openServices(page) {
+  const city = page.locator('#screen-story-city');
+  await city.waitFor();
+  if (await city.getAttribute('data-view') === 'menu') await advanceTo(page, city.locator('#scene-back'), { click: true });
+  if (await city.getAttribute('data-view') === 'main') await advanceTo(page, city.locator('#scene-town'), { click: true });
+  if (await city.getAttribute('data-view') === 'town') await advanceTo(page, city.locator('[data-place-view="services"]'), { click: true });
+}
+
 async function developerAction(page, label) {
+  const menu = page.locator('#screen-story-city #scene-menu');
+  if (await menu.isVisible()) await advanceTo(page, menu, { click: true });
   await page.getByRole('button', { name: 'Settings', exact: true }).filter({ visible: true }).first().click();
   await page.locator('#modal-settings').getByRole('button', { name: 'Data', exact: true }).click();
   const details = page.locator('#modal-settings details').filter({ hasText: 'Developer / Story tools' });
@@ -186,9 +196,14 @@ try {
     await advanceTo(page, visible(page, '#screen-story-city'));
     answers.push('25000', '4', '28');
     await developerAction(page, /Dev: Story jump/);
-    const safari = button(page.locator('#screen-story-city'), /Safari Zone/);
-    const center = button(page.locator('#screen-story-city'), /Pokémon Center/);
-    await advanceTo(page, safari);
+    const city = page.locator('#screen-story-city');
+    const safari = button(city, /Safari Zone/);
+    const center = button(city, /Pokémon Center/);
+    const findService = async target => {
+      await openServices(page);
+      await advanceTo(page, target);
+    };
+    await findService(safari);
     await page.evaluate(() => {
       window.StoryMode.state.runSeed = 1;
       window.StoryMode.state._strngState = null;
@@ -290,7 +305,7 @@ try {
     const savedSafari = await page.evaluate(() => JSON.parse(localStorage.getItem('pbs_story_save')).safari);
     assert.equal(savedSafari.session, undefined, 'leaving clears the saved visit');
     await record(page, 'safari-underground', 'exit-receipt');
-    await advanceTo(page, safari);
+    await findService(safari);
     assert.deepEqual((await story(page, ['balls'])).balls, before.balls, 'Safari Balls do not touch inventory');
 
     await safari.click();
@@ -307,7 +322,7 @@ try {
     assert.equal((await story(page, ['gold'])).gold, before.gold - 10000, 're-entry charges the fee once');
     await leave.click();
     await button(confirmation, 'OK').click();
-    await advanceTo(page, center);
+    await findService(center);
     await center.click();
     const underground = visible(page, '#story-pc-tab-underground-btn');
     await advanceTo(page, underground);
@@ -330,6 +345,7 @@ try {
     await developerAction(page, 'Debug: Mystery first encounter');
     const approach = button(page.locator('#screen-story-city'), /Masked Figure Waits/);
     const command = visible(page, '#command-menu');
+    await openServices(page);
     await advanceTo(page, approach);
     await approach.click();
     const returnTo = button(page.locator('#screen-story-city'), /Figure Is Still Waiting/);
@@ -354,6 +370,7 @@ try {
     await developerAction(page, 'Dev: Auto-win battle');
     await advanceTo(page, visible(page, '#screen-story-city'));
     assert.equal((await story(page, ['mfEncounter1'])).mfEncounter1, 'won');
+    await openServices(page);
     assert.equal(await page.getByRole('button', { name: /Figure at the Edge|Masked Figure Waits/ }).filter({ visible: true }).count(), 0);
     await record(page, 'mystery-edge', 'challenge-resolved');
   });

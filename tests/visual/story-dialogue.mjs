@@ -93,9 +93,14 @@ try {
     const dialog = page.locator('dialog.story-chapter-dialog[open]');
     const settings = page.locator('#modal-settings');
     const gear = page.getByRole('button', { name: 'Settings', exact: true }).filter({ visible: true }).first();
+    const city = page.locator('#screen-story-city');
+    const view = () => city.getAttribute('data-view');
     const dialogueVolume = settings.getByRole('slider', { name: 'Dialogue volume' });
     const closeSettings = () => settings.getByRole('button', { name: 'Close settings' }).tap();
     const openAudio = async () => {
+        if (await view() === 'stories') await city.locator('#scene-back').tap();
+        if (await view() === 'town') await city.locator('#scene-back').tap();
+        if (await view() === 'main') await city.locator('#scene-menu').tap();
         await gear.tap();
         await settings.getByRole('button', { name: 'Audio', exact: true }).tap();
     };
@@ -109,16 +114,20 @@ try {
     const start = async () => {
         await page.goto(url.href, { waitUntil: 'domcontentloaded' });
         await page.locator('#app-loading-overlay').waitFor({ state: 'hidden' });
-        await card.waitFor();
+        const menu = city.locator('#scene-menu');
+        await menu.waitFor();
         for (let pass = 0; pass < 20; pass++) {
-            if (await card.tap({ trial: true, timeout: 250 }).then(() => true, () => false)) return;
+            if (await menu.tap({ trial: true, timeout: 250 }).then(() => true, () => false)) return;
             const overlay = page.locator('[data-arrival-dismiss]:visible, [data-narr-continue="1"]:visible, .story-tutorial-continue:visible, #modal-game-alert:not(.hidden) button:visible').last();
             if (await overlay.isVisible()) await overlay.tap({ timeout: 600 }).catch(() => {});
         }
-        throw Error('Chapter 7 card remained behind an overlay');
+        throw Error('Town menu remained behind an overlay');
     };
     const relayLine = dialogueLines['relay-reserve'];
     const enterVoicedPanel = async () => {
+        if (await view() === 'menu') await city.locator('#scene-back').tap();
+        if (await view() === 'main') await city.locator('#scene-town').tap();
+        if (await view() === 'town') await city.locator('[data-place-view="stories"]').tap();
         await card.tap();
         await dialog.locator('[data-adventure-next]').tap();
         await dialog.getByText('Relay terminal', { exact: true }).waitFor();

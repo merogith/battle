@@ -32,6 +32,22 @@ async function advance(page, target) {
   assert.fail(`Could not reach ${target}`);
 }
 
+async function findService(page, target) {
+  const city = page.locator('#screen-story-city');
+  await city.waitFor();
+  if (await city.getAttribute('data-view') === 'main') {
+    const explore = city.locator('#scene-town');
+    await advance(page, explore);
+    await explore.click();
+  }
+  if (await city.getAttribute('data-view') === 'town') {
+    const services = city.locator('[data-place-view="services"]');
+    await advance(page, services);
+    await services.click();
+  }
+  await advance(page, target);
+}
+
 async function checkpoint(page, city, changes, afterGym = false) {
   await page.evaluate(({ city, changes, afterGym }) => {
     const run = window.StoryMode.state;
@@ -100,7 +116,7 @@ async function caseRun(name, viewport, run, reducedMotion = 'reduce') {
 try {
   await caseRun('safari', { width: 430, height: 850 }, async page => {
     await checkpoint(page, 5, { badges: 4, gold: 35000, safari: { freeEntryUsed: true }, runSeed: 1, _strngState: null });
-    await advance(page, action(page, 'safari'));
+    await findService(page, action(page, 'safari'));
     await action(page, 'safari').click();
     await confirmButton(page, 'Cancel').click();
     assert.equal((await live(page, 'gold')).gold, 35000);
@@ -204,9 +220,9 @@ try {
     await confirmation.getByText(/unused Safari Balls expire/i).waitFor();
     await confirmButton(page, 'OK').tap();
     await exitReceipt.waitFor();
-    await advance(page, action(page, 'safari'));
+    await findService(page, action(page, 'safari'));
     await reloadAndContinue(page);
-    await advance(page, action(page, 'safari'));
+    await findService(page, action(page, 'safari'));
     assert.equal(await safSession(page), undefined);
     assert.deepEqual((await live(page, 'balls')).balls, ordinaryStock);
     await record(page, 'safari-left-and-reloaded');
@@ -214,7 +230,7 @@ try {
 
   await caseRun('safari-warden', { width: 568, height: 260 }, async page => {
     await checkpoint(page, 5, { badges: 4, safari: {}, runSeed: 5, scenesShown: {} });
-    await advance(page, action(page, 'safari'));
+    await findService(page, action(page, 'safari'));
     await action(page, 'safari').tap();
     const lesson = page.getByRole('dialog', { name: 'Safari Warden', exact: true });
     const reader = lesson.getByRole('group', { name: 'Tutorial text' });
@@ -254,7 +270,7 @@ try {
 
   await caseRun('roulette', { width: 844, height: 390 }, async page => {
     await checkpoint(page, 5, { badges: 4, gold: 35000 });
-    await advance(page, action(page, 'casino'));
+    await findService(page, action(page, 'casino'));
     await action(page, 'casino').click();
     const roulette = page.locator('#story-casino-tab-roulette');
     await advance(page, roulette);
@@ -292,7 +308,7 @@ try {
       return { gold: run.gold, rng: run._strngState, stats: run.casinoStats?.[game] || {}, inventory: run.inventory, result: run.casinoLastResults?.[game], replay: run.casinoSlotsReplay };
     }, game);
     const openTable = async tab => {
-      await advance(page, casino);
+      await findService(page, casino);
       await casino.click();
       const control = page.locator(`#story-casino-tab-${tab}`);
       await advance(page, control);
@@ -358,7 +374,7 @@ try {
       // The first table receives the chip from the real welcome tutorial. The
       // next tables start from the same funded-at-zero state in the same town.
       if (table.tab !== 'flip') await checkpoint(page, 5, { gold: 0, badges: 4, inventory: { casinoChip500: 1 } });
-      await advance(page, casino);
+      await findService(page, casino);
       await casino.click();
       const tab = page.locator(`#story-casino-tab-${table.tab}`);
       await advance(page, tab);
@@ -410,7 +426,7 @@ try {
     const flip = page.locator('#story-casino-flip-go');
     const streak = page.locator('#story-casino-flip-streak');
     const openFlip = async () => {
-      await advance(page, casino);
+      await findService(page, casino);
       await casino.click();
       await advance(page, flip);
     };
@@ -447,7 +463,7 @@ try {
     const scene = page.locator('#story-daycare-scene');
     const secret = page.locator('#story-daycare-secret');
     await checkpoint(page, 2, { badges: 1, daycare: { unlocked: true, freeEggClaimed: false, eggEventDone: false } });
-    await advance(page, daycare);
+    await findService(page, daycare);
     const numEggs = async () => {
       const { team, pcBox } = await live(page, 'team', 'pcBox');
       return [...team, ...pcBox].filter(slot => slot.isEgg).length;
@@ -471,7 +487,7 @@ try {
       window.StoryMode.state.pcBox.push({ id: 'daycare-pc-reserve', name: 'Rattata', build: window.makeBuild('Rattata') });
     });
     const picker = page.getByRole('dialog', { name: 'Daycare Inn' });
-    await advance(page, daycare);
+    await findService(page, daycare);
     await daycare.click();
     assert.ok(await picker.getByText('The trade is permanent.').isVisible());
     const partyTrade = picker.locator('[data-daycare-drop]:enabled').first();
@@ -517,7 +533,7 @@ try {
     assert.deepEqual((await hatch.locator('.story-daycare-hatchling > span').allTextContents()).sort(), destinations.sort());
     await record(page, 'daycare-two-eggs-hatched');
     await hatch.locator('[data-scene-cont]').click();
-    await advance(page, daycare);
+    await findService(page, daycare);
     await daycare.click();
     await secret.getByRole('button', { name: /No thanks/ }).click();
     assert.equal((await live(page, 'pits')).pits.fightClubUnlocked, false);
@@ -542,7 +558,7 @@ try {
     const hatch = page.locator('#story-hatch-scene');
     const egg = { id: 'side-hatch-recovery', name: 'Togepi', isEgg: true, eggSpecies: 'Togepi', eggLaidAtCity: 3 };
     const visitCenter = async () => {
-      await advance(page, center);
+      await findService(page, center);
       await center.click();
       await advance(page, back);
     };
@@ -609,7 +625,7 @@ try {
     assert.equal(await hatch.isVisible(), false);
 
     await reloadAndContinue(page);
-    await advance(page, center);
+    await findService(page, center);
     const recovered = await snapshot();
     assert.equal(recovered.dex?.caught, true);
     assert.equal(recovered.dex?.acquisition, 'hatch');

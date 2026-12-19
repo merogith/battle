@@ -163,6 +163,7 @@ try {
   await result.getByText('Soul Badge', { exact: true }).waitFor();
   assert.equal(await trainersWon(), 3, 'reopening the badge result keeps a single reward');
   await result.getByRole('button', { name: /^Continue/ }).click();
+  await page.locator('#screen-story-city #scene-menu').click();
   await page.locator('#screen-story-city').getByRole('button', { name: /Trainer’s Notebook/ }).click();
   await page.getByRole('button', { name: 'Journal', exact: true }).click();
   const badgeCase = page.getByRole('list', { name: '5 of 8 gym badges earned' });

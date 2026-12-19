@@ -131,6 +131,7 @@ try {
   const notebookButton = city.getByRole('button', { name: 'Trainer’s Notebook', exact: true });
   const advance = page.locator(':is(.story-tutorial-continue,[data-arrival-dismiss],[data-narr-continue],#modal-game-alert button):visible');
   while (await advance.count()) await advance.last().click({ timeout: 3000 });
+  await city.locator('#scene-menu').click();
   await notebookButton.click();
   const notebook = page.getByRole('dialog', { name: 'Trainer’s Notebook', exact: true });
   const journal = notebook.getByRole('button', { name: 'Journal', exact: true });
@@ -156,6 +157,9 @@ try {
   }
   await notebook.getByRole('button', { name: 'Close', exact: true }).click();
   assert.equal(await notebookButton.evaluate(button => document.activeElement === button), true);
+  await city.locator('#scene-back').click();
+  await city.locator('#scene-town').click();
+  await city.locator('[data-place-view="stories"]').click();
   const townArchive = city.getByRole('button', { name: 'Field Archive', exact: true });
   await townArchive.click();
   await archiveDialog.waitFor();
