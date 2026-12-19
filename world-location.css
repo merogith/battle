@@ -1,3 +1,128 @@
+/* Field crossings use the existing location plates and the active partner. */
+.field-road {
+    position: fixed;
+    inset: 0;
+    z-index: var(--sn-z-overlay, 30000);
+    display: flex;
+    padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: rgb(5 13 21 / .92);
+    color: #fff7db;
+    font: 16px/1.45 system-ui, sans-serif;
+    text-align: left;
+}
+.field-road, .field-road * { box-sizing: border-box; }
+.field-road:focus, .field-heading:focus { outline: none; }
+.field-frame {
+    width: min(660px,100%);
+    margin: auto;
+    background: #10232c;
+    border-radius: 16px;
+    border: 1px solid #567775;
+    box-shadow: 0 16px 70px #0008;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+.field-picture {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    background: linear-gradient(150deg,#355556,#0f262b);
+    overflow: hidden;
+}
+.field-landscape { width: 100%; height: 100%; position: absolute; inset: 0; object-fit: cover; }
+.field-companion {
+    position: absolute;
+    left: 7%;
+    bottom: 3%;
+    width: 23%;
+    height: 39%;
+    object-fit: contain;
+    filter: drop-shadow(0 5px 3px #0009);
+    image-rendering: pixelated;
+}
+.field-copy { padding: clamp(14px,3vw,24px); border-top: 3px solid #d5af63; overflow-wrap: anywhere; }
+.field-where { color: #8ddbc9; font-size: 12px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+.field-heading { margin: 4px 0 8px; color: #fff4d3; font: bold clamp(22px,4vw,30px)/1.1 Georgia,serif; text-align: left; }
+.field-line, .field-error { margin: 8px 0; color: #edf2eb; line-height: 1.45; }
+.field-line + .field-line { color: #addace; font-size: .94em; }
+.field-controls { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,165px),1fr)); gap: 8px; margin-top: 16px; }
+.field-road .field-controls button, #story-world-city .field-return, #story-world-city .field-lesson {
+    font-family: system-ui, sans-serif !important;
+    appearance: none;
+    min-height: 46px;
+    padding: 9px 12px;
+    white-space: normal;
+    line-height: 1.25;
+    color: #e6f9ef;
+    background: #20434b;
+    border: 1px solid #578886;
+    border-radius: 9px;
+    font-size: 15px;
+    font-weight: 650;
+    cursor: pointer;
+}
+.field-return, .field-lesson { margin: 6px auto 0; width: 100%; }
+.field-road .field-controls button:only-child,
+.field-road .field-controls button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.field-road .field-controls button.field-primary { background: #f3cb7c; color: #1d2729; border-color: #ffe5a7; }
+.field-road .field-controls button:is([data-field-action="pass"],[data-field-action="back"]) { border-color: #405862; background: transparent; }
+.field-controls button:hover, .field-return:hover, .field-lesson:hover { filter: brightness(1.13); }
+.field-road button:focus-visible, .field-return:focus-visible, .field-lesson:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.field-error { color: #ffc9b9; }
+.field-error:empty { display: none; }
+.field-picture button {
+    position: absolute;
+    width: 46px;
+    height: 46px;
+    margin: -23px 0 0 -23px;
+    padding: 0;
+    border-radius: 50%;
+    background: radial-gradient(circle,#fff9c9 0 10%,#ffe8a240 12% 41%,#ffe6a5 44% 47%,#122a31a6 49% 53%,transparent 55%);
+    border: 0;
+    box-shadow: none;
+    cursor: pointer;
+}
+.field-picture [data-field-action="wick"] { left: 46%; top: 31%; }
+.field-picture [data-field-action="pipe"] { left: 70%; top: 66%; }
+.field-signal {
+    position: absolute; left: 46%; top: 31%; width: 60%; height: 55%;
+    background: linear-gradient(105deg,#fff3aa,#ffe59055 75%,transparent);
+    clip-path: polygon(0 0,100% 42%,100% 98%);
+    transform-origin: 0 0;
+    transform: rotate(10deg);
+    pointer-events: none;
+}
+.field-signal[data-bank="-1"] { visibility: hidden; }
+.field-signal[data-bank="0"] { transform: rotate(58deg); }
+.field-signal[data-bank="1"] { transform: rotate(32deg); }
+.field-picture.is-lit { box-shadow: inset 0 0 45px #ffd99866; }
+.field-champions { display: flex; justify-content: center; gap: 2px; }
+.field-champions img { width: min(14%,60px); aspect-ratio: 1; object-fit: contain; image-rendering: pixelated; }
+@media (prefers-reduced-motion:no-preference) {
+    .field-picture button { animation: field-beacon 2.8s ease-in-out infinite alternate; }
+    .field-signal, .field-champions img { animation: field-arrive .4s ease-out both; }
+    .field-champions img:nth-child(even) { animation-delay: .12s; }
+    @keyframes field-beacon { to { filter: drop-shadow(0 0 7px #ffdc72); } }
+    @keyframes field-arrive { from { opacity: 0; } to { opacity: 1; } }
+}
+@media (min-width:530px) and (max-height:520px) {
+    .field-frame { display: grid; grid-template-columns: 44% 56%; width: min(920px,100%); }
+    .field-picture { align-self: center; }
+    .field-copy { border-top: none; border-left: 2px solid #d5af63; padding: 12px; max-height: calc(100dvh - 24px); overflow: auto; }
+    .field-heading { font-size: 20px; }
+    .field-line { font-size: 14px; }
+    .field-controls { grid-template-columns: 1fr 1fr; margin-top: 10px; }
+    .field-road .field-controls button { font-size: 14px; padding: 6px; }
+}
+@media (min-width:530px) and (max-height:300px) {
+    .field-frame { grid-template-columns: 41% 59%; }
+    .field-copy { padding: 8px 10px; }
+    .field-where { font-size: 11px; }
+    .field-heading { font-size: 18px; margin: 2px 0 4px; }
+    .field-line, .field-line + .field-line { font-size: 14px; line-height: 1.25; margin: 5px 0; }
+    .field-controls { margin-top: 6px; gap: 6px; }
+}
 /* Readable place frames for the town, road and Atlas. */
 #screen-story-menu {
     gap: 10px;

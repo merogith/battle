@@ -72,6 +72,12 @@ function matchingEchoes(chapter, readChoice) {
     return (chapter.echoes || []).filter(echo => readChoice(echo.from) === echo.choice);
 }
 
+function discoveryText(chapter, lakeChoice, hint = false) {
+    const secret = chapter.secret;
+    if (lakeChoice === 'act' && secret.rescueText) return hint ? secret.rescueHint : secret.rescueText;
+    return hint ? secret.hint : secret.text;
+}
+
 function hasTrail(chapter, chapters, choices) {
     return Boolean(chosen(chapter, choices)?.clue && chapter.secret.requires.every(id => {
         const earlier = chapters.find(entry => entry.id === id);
@@ -146,7 +152,8 @@ export async function mountAdventure(host, city, bridge) {
             if (option) open.setAttribute('aria-label', `Read ${here.title} again`);
             else open.removeAttribute('aria-label');
             if (eyebrow) eyebrow.hidden = Boolean(option);
-            teaser.textContent = option ? option.townNote || '' : here.invitation;
+            const roadHint = here.id === 'chapter-1' && globalThis.FieldJourney?.lampHint(choices);
+            teaser.textContent = option ? option.townNote || '' : roadHint || here.invitation;
             teaser.hidden = !teaser.textContent;
             if (option && here.secret.requires.length && !choices[secretKey(here.id)] && hasTrail(here, chapters, choices)) {
                 bridge.notice?.(`records:${here.id}`, `Two records match. Reopen ${here.title} to compare them.`);
@@ -370,7 +377,7 @@ export async function mountAdventure(host, city, bridge) {
                         const clue = source && chosen(source, current)?.clue;
                         return clue ? [{ title: source.title, clue }] : [];
                     });
-                    const caption = sceneBody(chapter, chapter.speaker.name, chapter.secret.text, footer, { phase: 'discovery', records });
+                    const caption = sceneBody(chapter, chapter.speaker.name, discoveryText(chapter, current[choiceKey('chapter-5')]), footer, { phase: 'discovery', records });
                     dialogueFocus(caption);
                 }));
                 const status = element('p', 'story-chapter-status');
@@ -380,7 +387,7 @@ export async function mountAdventure(host, city, bridge) {
                 const hint = element('details', 'story-chapter-hint');
                 const pendingClue = chapter.secret.requires.some(id => !chapters.some(entry => entry.id === id));
                 hint.append(element('summary', '', 'Clue hint'),
-                    element('p', '', pendingClue ? 'A record needed for this clue is temporarily unavailable.' : chapter.secret.hint));
+                    element('p', '', pendingClue ? 'A record needed for this clue is temporarily unavailable.' : discoveryText(chapter, current?.[choiceKey('chapter-5')], true)));
                 actions.append(hint);
             }
             const receipt = option.consequence ? element('details', 'story-chapter-hint') : null;
@@ -561,7 +568,9 @@ export async function mountAdventure(host, city, bridge) {
                     backWithinDialog = () => openArchive(archiveKey);
                     const footer = element('div', 'story-chapter-actions');
                     footer.append(button('Back to archive', 'done', '', backWithinDialog, true));
-                    dialogueFocus(sceneBody(chapter, chapter.speaker.name, chapter.secret.text, footer, { phase: 'discovery' }));
+                    const accounts = records.filter(record => record.secrets[chapter.id])
+                        .map(record => discoveryText(chapter, record.choices['chapter-5']));
+                    dialogueFocus(sceneBody(chapter, chapter.speaker.name, [...new Set(accounts)].join('\n\n'), footer, { phase: 'discovery' }));
                 }), archiveKey));
             }
             scenes.append(entry);

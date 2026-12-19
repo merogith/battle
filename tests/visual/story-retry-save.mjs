@@ -185,8 +185,8 @@ try {
       const bond = page.getByRole('dialog').filter({ hasText: 'Your first partner' });
       await bond.waitFor();
       assert.match(await bond.innerText(), /one tier ahead of each town/);
-      await bond.getByRole('button', { name: 'Back to the lab', exact: true }).click();
-      await page.locator('#screen-story-professor .story-shop-back-btn').click();
+      await bond.getByRole('button', { name: 'Continue to Pallet Town', exact: true }).click();
+      await page.locator('#screen-story-professor').waitFor({state:'hidden'});
       await reach(page, objective);
       const objectiveName = await objective.innerText();
       if (withBag && !objectiveName.includes('Pokémart')) {

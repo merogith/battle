@@ -10423,6 +10423,7 @@
 <body>
     <script src="data/story/adventure-progress.js"></script>
     <script src="data/story/random.js"></script>
+    <script src="data/story/field-journey.js"></script>
     <script src="data/story/frontier-challenges.js"></script>
     <script src="game-upgrades.js"></script>
     <div id="text-tooltip" class="white-outline hidden" style="background:#111; border:1px solid #fff; padding:8px; font-size:12px; max-width:250px; color: #ffd700;"></div>
@@ -46354,7 +46355,7 @@
             if (!host) return;
             const notes = _storyWorldNotes(city);
             if (city !== null) _renderTownNoticeboard(notes);
-            const key = JSON.stringify([city, notes]);
+            const key = JSON.stringify([city, notes, !!sm.fieldJourney?.visits?.[1]]);
             if (host._worldViewKey === key) return;
             const wasOpen = host._worldCity === city && host.querySelector('details')?.open;
             const focused = host.contains(document.activeElement);
@@ -46403,6 +46404,20 @@
                 details.append(entry);
             }
             host.append(details);
+            if (city === 1 && sm.fieldJourney?.visits?.[1]) {
+                const steps = document.createElement('button');
+                steps.type = 'button';
+                steps.className = 'field-return';
+                steps.textContent = 'Take the service steps back to the lamp';
+                steps.onclick = () => _openFieldRoad(1, null, true);
+                host.append(steps);
+                const practice = document.createElement('button');
+                practice.type = 'button';
+                practice.className = 'field-lesson';
+                practice.textContent = 'Practice a move matchup · Free';
+                practice.onclick = () => _openFieldRoad(1, null, true, true);
+                host.append(practice);
+            }
             if (focused) summary.focus({ preventScroll: true });
         }
 
@@ -46449,6 +46464,127 @@
                 : { gift: { greatBall: 1 }, label: 'Great Ball', use: 'Use it for a better chance at your next wild catch.' };
         }
 
+        function _commitRoadChoice(city, value, cityRow, approach) {
+            const scene = STORY_ROAD_DISCOVERIES[city];
+            const key = _roadDiscoveryKey(city);
+            const reward = _roadHelpReward(scene, city);
+            const canSearchHabitat = !!scene.habitat && _shouldOfferWander(city);
+            if (sm.storyChoices?.[key]) return false;
+            const oldChoices = sm.storyChoices;
+            const oldBalls = sm.balls;
+            const oldInventory = sm.inventory;
+            const oldWander = sm.wanderByEventIdx;
+            const oldField = sm.fieldJourney, oldShown = sm.routeShown, oldEnabled = sm.roadDiscoveriesEnabled;
+            if (approach) {
+                sm.fieldJourney = window.FieldJourney.arrive(sm, city, value, approach.puzzle, approach.partner);
+                sm.routeShown = { ...oldShown, [approach.idx]: true };
+                sm.roadDiscoveriesEnabled = true;
+                if (city === 9 && approach.puzzle.located && sm.roamingLegendary?.pending?.name) {
+                    sm.fieldJourney.trail = { species: sm.roamingLegendary.pending.name, located: true };
+                }
+            }
+            sm.storyChoices = { ...oldChoices, [key]: value };
+            if (value === 'help') {
+                sm.balls = { ...oldBalls };
+                sm.inventory = { ...oldInventory };
+                _storyGrantBundle(reward.gift);
+            }
+            if (value !== 'scout' && canSearchHabitat && !oldWander?.[cityRow]?.pendingEncounter) {
+                sm.wanderByEventIdx = { ...oldWander, [cityRow]: { ...oldWander?.[cityRow], done: true } };
+            }
+            if (save()) {
+                const visits = Object.keys(STORY_ROAD_DISCOVERIES).map(stop => sm.storyChoices[_roadDiscoveryKey(stop)]);
+                if (visits.filter(value => value === 'scout').length >= 3) _storyAchievementUnlock('r_road_scout');
+                if (visits.filter(value => value === 'help').length >= 3) _storyAchievementUnlock('r_road_helper');
+                return true;
+            }
+            sm.fieldJourney = oldField;
+            sm.routeShown = oldShown;
+            sm.roadDiscoveriesEnabled = oldEnabled;
+            sm.storyChoices = oldChoices;
+            sm.balls = oldBalls;
+            sm.inventory = oldInventory;
+            sm.wanderByEventIdx = oldWander;
+            return false;
+        }
+
+        function _quarryLesson(lead) {
+            const target = _storyGymIdentity(1)?.type || 'Rock';
+            const lesson = [];
+            for (const entry of lead?.build?.m || []) {
+                const name = String(entry).split(/\s*\/\s*/)[0];
+                const move = movesDB[name];
+                if (!move || move.cat === 'Status' || !(move.pow > 0) || !isMoveAllowed(name)) continue;
+                lesson.push({ name, type: move.type, target, multiplier: getMoveEffectiveness(move.type, target) });
+            }
+            if (!lesson.length) lesson.push({ name: 'A Water attack', type: 'Water', target, multiplier: getMoveEffectiveness('Water', target), example: true });
+            return lesson;
+        }
+
+        function _openFieldRoad(city, onDone, revisit = false, practice = false) {
+            const run = sm, idx = sm.eventIndex | 0;
+            const field = window.FieldJourney;
+            const place = window.WorldPresentation?.route(city);
+            const scene = STORY_ROAD_DISCOVERIES[city];
+            if (!field || !place || !scene || !run.fieldJourney) return false;
+            if (_narrationLiveEl?.classList.contains('field-road') || _narrationQueue.some(el => el.classList.contains('field-road'))) return true;
+            const lead = (run.team || []).find(slot => slot && !slot.isEgg);
+            const cityRow = revisit ? idx : STORY_EVENTS_RAW.findIndex((row, i) => i > idx && row[1] === 'City');
+            const pending = run.roamingLegendary?.pending?.name;
+            const quarry = [3,5,7].includes(city) && field.quarry(run.fieldJourney, _fieldRoamerPool());
+            let closed = false;
+            const ov = field.panel({
+                run, city, place, title: place.name, destination: (revisit ? 'From ' : 'To ') + STORY_TOWN_NAMES[city],
+                scene, companion: lead && (lead.nickname || pokemonDisplayName(lead.name)),
+                sprite: lead && getSprite(spriteDisplayName(lead), !!lead.build?._isShiny),
+                reward: _roadHelpReward(scene, city), tip: _storyRoadScoutTip(city),
+                hasHabitat: scene.habitat && _storyRoadHabitatCandidates(scene, storySettingsGens(), cityRow).length > 0,
+                lesson: practice ? _quarryLesson(lead) : null,
+                previous: run.storyChoices?.['adventure.chapter-5'], memory: field.memory(run.fieldJourney, lead),
+                clue: quarry && field.trailClue(city, _LEGENDARY_SIGNS[quarry] || 'Tracks cut across the road.'),
+                sign: city === 9 && pending && (_LEGENDARY_SIGNS[pending] || 'The birds have gone quiet.'),
+                revisit,
+                record(approach) {
+                    if (closed || run !== sm || sm.eventIndex !== idx || city !== 1 || revisit) return false;
+                    const before = run.fieldJourney;
+                    run.fieldJourney = { ...before, approach };
+                    if (save({ inlineError: true })) return true;
+                    run.fieldJourney = before;
+                    return false;
+                },
+                commit(choice, puzzle) {
+                    if (closed || run !== sm || sm.eventIndex !== idx) return false;
+                    if (!revisit) return _commitRoadChoice(city, choice, cityRow, { idx, partner: lead, puzzle });
+                    const before = run.fieldJourney;
+                    const first = before.visits[1];
+                    if (!first || first.returned) return false;
+                    run.fieldJourney = { ...before, visits: { ...before.visits, 1: { ...first, returned: true } } };
+                    if (save()) return true;
+                    run.fieldJourney = before;
+                    return false;
+                },
+                leave() {
+                    if (closed) return;
+                    closed = true;
+                    ov.remove();
+                    ov.__releaseNarrativeDialog?.({ restoreFocus: revisit });
+                    if (_narrationLiveEl === ov) {
+                        _narrationLive = false;
+                        _narrationLiveEl = null;
+                    }
+                    if (revisit) window.WorldPresentation.setAmbience(window.WorldPresentation.city(city));
+                    try { onDone?.(); } finally { _narrationMountNext(); }
+                },
+            });
+            ov.__startDialogue = () => {
+                if (revisit) window.WorldPresentation.setAmbience(place);
+                else window.WorldPresentation.arrive(place, 'road:' + (run.adventureRunId || run.runSeed) + ':' + idx);
+            };
+            if (_narrationIsLive()) _narrationQueue.push(ov);
+            else _narrationMount(ov);
+            return true;
+        }
+
         function _maybeShowRoadDiscovery(city) {
             const scene = STORY_ROAD_DISCOVERIES[city];
             const key = _roadDiscoveryKey(city);
@@ -46473,33 +46609,7 @@
                         reply: [scene.help[1], `Received <strong>${reward.label}</strong>. ${reward.use}`] },
                     { label: 'Keep to the main road', detail: 'Go straight to your destination', value: 'pass', reply: 'You follow the firm ground toward the next set of lights.' },
                 ],
-                commitChoice(pick) {
-                    if (sm.storyChoices?.[key]) return false;
-                    const oldChoices = sm.storyChoices;
-                    const oldBalls = sm.balls;
-                    const oldInventory = sm.inventory;
-                    const oldWander = sm.wanderByEventIdx;
-                    sm.storyChoices = { ...oldChoices, [key]: pick.value };
-                    if (pick.value === 'help') {
-                        sm.balls = { ...oldBalls };
-                        sm.inventory = { ...oldInventory };
-                        _storyGrantBundle(reward.gift);
-                    }
-                    if (pick.value !== 'scout' && canSearchHabitat && !oldWander?.[cityRow]?.pendingEncounter) {
-                        sm.wanderByEventIdx = { ...oldWander, [cityRow]: { ...oldWander?.[cityRow], done: true } };
-                    }
-                    if (save()) {
-                        const visits = Object.keys(STORY_ROAD_DISCOVERIES).map(stop => sm.storyChoices[_roadDiscoveryKey(stop)]);
-                        if (visits.filter(value => value === 'scout').length >= 3) _storyAchievementUnlock('r_road_scout');
-                        if (visits.filter(value => value === 'help').length >= 3) _storyAchievementUnlock('r_road_helper');
-                        return true;
-                    }
-                    sm.storyChoices = oldChoices;
-                    sm.balls = oldBalls;
-                    sm.inventory = oldInventory;
-                    sm.wanderByEventIdx = oldWander;
-                    return false;
-                },
+                commitChoice(pick) { return _commitRoadChoice(city, pick.value, cityRow); },
                 onDone: enterCity,
             });
             sceneElement.classList.add('story-road-discovery');
@@ -46571,6 +46681,7 @@
             if (!rc || _routeCitiesForBattle(idx - 1)) return false;
             const route = _routeLinesFor(rc.fromCity, rc.toCity);
             if (!route) return false;
+            if (sm.fieldJourney && !sm.storyChoices?.[_roadDiscoveryKey(rc.toCity)] && _openFieldRoad(rc.toCity, onDone)) return true;
             sm.routeShown[idx] = true;
             sm.roadDiscoveriesEnabled = true;
             try { save(); } catch (e) {}
@@ -48585,7 +48696,8 @@
                         remember: obj.loopChoices?.remember === true || obj.lastLoopChoice === 'remember',
                         forget: obj.loopChoices?.forget === true || obj.lastLoopChoice === 'forget',
                     },
-                    adventureArchive: obj.adventureArchive || null,
+                    fieldEcho: obj.fieldEcho || null,
+                adventureArchive: obj.adventureArchive || null,
                     tipsShown: (obj.tipsShown && typeof obj.tipsShown === 'object') ? obj.tipsShown : {},
                     tutorialsSeen: (obj.tutorialsSeen && typeof obj.tutorialsSeen === 'object') ? obj.tutorialsSeen : {},
                     pokedex: (obj.pokedex && typeof obj.pokedex === 'object') ? obj.pokedex : base.pokedex,
@@ -48641,6 +48753,7 @@
                 changed = true;
                 meta.lastLoopChoice = choice;
                 meta.lastLoopChoiceAt = committedAt;
+                meta.fieldEcho = window.FieldJourney?.trace(sm, choice) || null;
             }
             const rank = meta.loopChoices.remember && meta.loopChoices.forget
                 ? _storyAchievementSetProgress(meta, 'r_both_paths', 1) : 0;
@@ -49850,6 +49963,7 @@
                 sm.storyEventHostRows = d.storyEventHostRows && typeof d.storyEventHostRows === 'object' && !Array.isArray(d.storyEventHostRows)
                     ? d.storyEventHostRows : {};
                 sm.starterMemory = _normalizeStarterMemory(d.starterMemory);
+                sm.fieldJourney = window.FieldJourney?.restore(d.fieldJourney) || null;
                 sm.loopChoiceCommittedAt = Number.isSafeInteger(d.loopChoiceCommittedAt) && d.loopChoiceCommittedAt > 0 ? d.loopChoiceCommittedAt : 0;
                 sm.storyChoices = d.storyChoices && typeof d.storyChoices === 'object' && !Array.isArray(d.storyChoices) ? d.storyChoices : {};
                 // The old Road 4 gift only existed in prose. Give the current
@@ -52837,6 +52951,7 @@
                     routeCitiesForBattle: (i) => _routeCitiesForBattle(i),
                     backdropKeyForScene: (k, beat) => _backdropKeyForScene(k, beat),
                     maybeShowRouteInterstitial: (ev, cb) => _maybeShowRouteInterstitial(ev, cb),
+                    showFieldHall: () => showHallOfFame(),
                     storyThreadObjectiveLine: () => _storyThreadObjectiveLine(),
                     // City-hub guidance (v30) test handles.
                     pickCityGuideQuote: (c, ctx) => _pickCityGuideQuote(c, ctx),
@@ -54686,6 +54801,7 @@
                 banterPersona: { id: 'wildcard', tier: 0 },
             };
             sm._strngState = null;
+            sm.fieldJourney = window.FieldJourney?.start(sm.runSeed, readStoryMeta().fieldEcho) || null;
             // Roll the hidden story tracks after the new run and its seed are live.
             sm.tracks = { main: 'classic_v2', villain: _pickTrack(VILLAIN_TRACKS), extra: _newExtraTrack() };
             assignTrainers(enabledGens);
@@ -55689,7 +55805,7 @@
                     if (!encounter) return null;
                     return {
                         encounter,
-                        options: { forcedCatchRate: 0.30, forcedFleeRate: 1.0, roamingLabel: 'Roaming Pokémon', roamingSlot: pending.slot },
+                        options: { forcedCatchRate: window.FieldJourney?.catchRate(sm, speciesName) ?? 0.30, forcedFleeRate: 1.0, roamingLabel: 'Roaming Pokémon', roamingSlot: pending.slot },
                         markWildSeenOnPrepare: true,
                         preRender(onShown) {
                             try { _showRoamingLegendarySighting(speciesName, onShown, !!encounter.build._isShiny); }
@@ -58126,6 +58242,11 @@
                         // the button below an unscrollable fold. safe center aligns to the top
                         // and scrolls when it overflows, centers when it fits.
                         _coldOv.innerHTML = '<div class="story-opening-card"><h1>Pallet Town</h1><p>The boats are out. Someone left the lamp on at the end of the pier.</p><p>Oak lets you in before you knock. Something small and wide awake has already got one paw on your boot.</p><button type="button">Begin →</button></div>';
+                        if (sm.fieldJourney?.echo) {
+                            const line = document.createElement('p');
+                            line.textContent = window.FieldJourney.echoLine(sm.fieldJourney.echo);
+                            _coldOv.querySelector('button').before(line);
+                        }
                         const place = window.WorldPresentation?.city(0);
                         _paintWorldScene(_coldOv, place || { background: _storyCityBackgroundUrl(0) });
                         const _coldDismiss = function () {
@@ -58213,7 +58334,7 @@
                     ? 'The battle Bag is disabled.'
                     : 'Open the Bag during a fight to use a Potion.';
                 try { _storyShowOneTimeTip('welcome',
-                    `Follow the gold button at the top of town.\n\nYour team starts each battle healed. ${itemTip} Badges make room for more partners.`); } catch (e) {}
+                    `Oak is waiting in the lab. Choose a partner, then meet your rival at the pier.\n\nYour team starts each battle healed. ${itemTip} Badges make room for more partners.`); } catch (e) {}
             }
             // One-time teach: explain Gym Leaders + the badge → party-cap link the
             // first time the player enters a city that hosts a Gym Battle. City1
@@ -62167,14 +62288,16 @@
                 metaKey: 'pallet-starter-bond',
                 nameplate: professor.label || 'Prof. Oak',
                 sprite: professor.spriteFile || 'OakProfessor',
+                monSprite: spriteDisplayName(slot), monShiny: !!slot.build?._isShiny,
                 banner: 'Your first partner',
                 toneClass: 'story-pallet-rival story-opening-beat',
                 typewriter: false,
                 lines: [
-                    `“See how ${_esc(slot.nickname || pokemonDisplayName(slot.name))} watches your hands? Give it time and you’ll hardly need to say a word.”`,
-                    'Your starter can learn moves one tier ahead of each town, even after evolving. Look for Starter bond at the Move Tutor.',
+                    `${_esc(slot.nickname || pokemonDisplayName(slot.name))} ${_esc(window.FieldJourney?.firstGesture(slot.name, baseStats[slot.name]?.t1) || "takes a step toward you.")}`,
+                    'Your starter can learn moves one tier ahead of each town, even after evolving. Visit the Move Tutor to try it. Stop at the Mart for Balls before you leave.',
                 ],
-                continueLabel: inLab ? 'Back to the lab' : 'Continue to Pallet Town',
+                continueLabel: 'Continue to Pallet Town',
+                onDone: () => { if (inLab && !document.getElementById('screen-story-professor')?.classList.contains('hidden')) enterCity(); },
             });
         }
 
@@ -62273,7 +62396,7 @@
             if (isStarterPick && cityIdx === 0) {
                 const nextStep = document.createElement('span');
                 nextStep.className = 'story-prof-next-step';
-                nextStep.textContent = 'Return to Pallet Town and follow the gold objective.';
+                nextStep.textContent = 'Return to Pallet Town. Stop at the Mart before leaving for Flintreach.';
                 statusEl.append(nextStep);
             }
             const btnsEl = document.getElementById('story-prof-buttons');
@@ -62937,11 +63060,7 @@
                 sm.roamingLegendary.encountered = {};
             }
         }
-        function _storyQueueRoamingFromVictory(eventName) {
-            const slot = _ROAMING_TRIGGERS[eventName];
-            if (!slot) return;
-            _storyEnsureRoamingState();
-            if (sm.roamingLegendary.encountered[slot] || sm.roamingLegendary.pending) return;
+        function _fieldRoamerPool() {
             const gens = (typeof storySettingsGens === 'function') ? storySettingsGens() : [1,2,3,4,5,6,7,8,9];
             const genSet = new Set(gens);
             const owned = new Set((sm.team || []).map(t => t && t.name).filter(Boolean));
@@ -62953,9 +63072,19 @@
                 if (owned.has(name)) return false;
                 return true;
             });
+            return pool;
+        }
+        function _storyQueueRoamingFromVictory(eventName) {
+            const slot = _ROAMING_TRIGGERS[eventName];
+            if (!slot) return;
+            _storyEnsureRoamingState();
+            if (sm.roamingLegendary.encountered[slot] || sm.roamingLegendary.pending) return;
+            const pool = _fieldRoamerPool();
             if (!pool.length) return;
             const _rng = (sm && sm.active && typeof window.storyRngNext === 'function') ? window.storyRngNext : Math.random;
-            const pickName = pool[Math.floor(_rng() * pool.length)];
+            // Preserve the established battle stream even when the field clues select the species.
+            const rolled = pool[Math.floor(_rng() * pool.length)];
+            const pickName = window.FieldJourney?.quarry(sm.fieldJourney, pool) || rolled;
             sm.roamingLegendary.pending = { slot, name: pickName };
             return 'Rangers report something rare on the road ahead. Make room in your party or PC and bring your strongest ball. You will have one throw.';
         }
@@ -65136,7 +65265,7 @@
                 ambient: 'embers',
                 cast: _campCast,
                 html: `<div class="camp-place-line">${route ? `<strong>${_esc(route)}</strong>` : ''}<span>${searchStatus}</span></div>
-                    ${leadName ? `<p class="camp-lead-line"><strong>${leadName}</strong> settles by the fire.</p>` : ''}`,
+                    ${leadName ? `<p class="camp-lead-line"><strong>${leadName}</strong> · ${_esc(window.FieldJourney?.memory(sm.fieldJourney, lead) || 'Settles by the fire.')}</p>` : ''}`,
                 options,
             }], null, _CAMP_SCENE_ID, 'back');
         }
@@ -68353,6 +68482,19 @@
             if (rate && gotBadge && !trackProfile) storySpawnConfetti(conf, _isCareerFirstClear ? 42 : 20);
             contBtn.classList.add('story-victory-v2-continue');
             const card = ov.querySelector('.story-victory-v2-card');
+            if (battleEventName === 'Champion') {
+                const team = document.createElement('div');
+                team.className = 'field-champions';
+                for (const slot of sm.team.filter(s => s && !s.isEgg)) {
+                    const partner = document.createElement('img');
+                    partner.src = getSprite(spriteDisplayName(slot), !!slot.build?._isShiny);
+                    partner.alt = slot.nickname || pokemonDisplayName(slot.name);
+                    team.append(partner);
+                }
+                card.querySelector('.story-victory-v2-title').textContent = 'Champion defeated';
+                card.querySelector('.story-victory-v2-medallion')?.remove();
+                card.querySelector('.story-victory-v2-head').after(team);
+            }
             const next = card.querySelector('.story-victory-v2-next');
             const actions = document.createElement('div');
             actions.className = 'story-victory-actions';
@@ -71587,7 +71729,7 @@
                         <span class="story-role-cue" style="font-size:11px;color:var(--text-dim);">${_storyRoleCueHtml(enc)}</span>
                         <span style="font-size:10px;font-weight:bold;color:#111;background:${gradeBg};padding:2px 8px;letter-spacing:0.04em;">Grade ${grade}${_encShiny ? ' · ✨ SHINY' : ''}</span>
                     </div>
-                    ${kind === 'roaming' ? '<p class="story-catch-encounter-rule">If the throw misses, it leaves for this run.</p>' : ''}
+                    ${kind === 'roaming' ? '<p class="story-catch-encounter-rule">' + (window.FieldJourney?.catchRate(sm, enc.name) > 0.30 ? 'The quiet approach improves your odds. ' : '') + 'If the throw misses, it leaves for this run.</p>' : ''}
                 </div>
                 ${message}
                 ${unavailable}
@@ -76442,7 +76584,8 @@
                 const [inscription, ...words] = _variantHallOfFameCard().lines;
                 const plaque = document.createElement('p');
                 plaque.className = 'story-hof-inscription';
-                plaque.textContent = inscription;
+                const witness = hofRun.team?.find(slot => !slot?.isEgg && window.FieldJourney?.memory(hofRun.fieldJourney, slot));
+                plaque.textContent = witness ? (witness.nickname || witness.name) + ' · ' + window.FieldJourney.memory(hofRun.fieldJourney, witness) : inscription;
                 lower.appendChild(plaque);
 
                 const remarks = document.createElement('details');

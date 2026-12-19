@@ -211,17 +211,13 @@ try {
     const bondScene = page.getByRole('dialog').filter({ hasText: 'Your first partner' });
     await bondScene.waitFor();
     assert.match(await bondScene.innerText(), /one tier ahead/);
-    assert.ok((await bondScene.innerText()).includes(`See how ${species} watches`));
-    const closeBond = bondScene.getByRole('button', { name: 'Back to the lab', exact: true });
+    assert.ok((await bondScene.innerText()).includes(species));
+    assert.ok(await bondScene.locator('img').count() > 0);
+    const closeBond = bondScene.getByRole('button', { name: 'Continue to Pallet Town', exact: true });
+    assert.match(await bondScene.innerText(), /Mart/);
     await capture('starter-bond');
     await tapInView(page, closeBond, `${profile} Starter bond scene`);
-    const guidance = lab.getByText('Return to Pallet Town and follow the gold objective.', { exact: true });
-    await guidance.waitFor();
-    assert.ok(await guidance.evaluate(el => getComputedStyle(el).fontFamily === getComputedStyle(el.parentElement).fontFamily),
-      'Receipt guidance uses the readable body typeface');
-    await capture('starter-receipt');
-    assert.equal(await back.count(), 1);
-    await tapInView(page, back, `${profile} single Lab exit`);
+    await lab.waitFor({state:'hidden'});
 
     await tapInView(page, objective, `${profile} Pokémart objective`);
     const tutorial = page.locator('.story-tutorial-overlay .story-tutorial-continue');
