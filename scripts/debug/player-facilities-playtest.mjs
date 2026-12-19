@@ -83,7 +83,20 @@ async function loadGame(tab, url) {
   await tab.locator('#app-loading-overlay').waitFor({ state: 'hidden', timeout: 35000 });
 }
 
+async function openServices(tab) {
+  const hub = tab.locator('#screen-story-city');
+  if (await hub.getAttribute('data-view') === 'services') return;
+  if (await hub.getAttribute('data-view') === 'menu') await hub.locator('#scene-back').click();
+  await hub.locator('#scene-town').click();
+  await hub.locator('[data-place-view="services"]').click();
+}
+
 async function visit(key) {
+  await ready(city);
+  if (key === 'bag' || key === 'party') {
+    while (['services','town'].includes(await city.getAttribute('data-view'))) await city.locator('#scene-back').click();
+    if (await city.getAttribute('data-view') !== 'menu') await city.locator('#scene-menu').click();
+  } else await openServices(page);
   const control = city.locator(`[data-action-key="${key}"]`);
   await ready(control);
   await control.click();
@@ -811,6 +824,7 @@ try {
         };
       });
       await loadGame(second, fixture);
+      await openServices(second);
       await mart.click();
       await welcome.waitFor({ state: 'visible' });
       const interrupted = await giftState();
@@ -827,6 +841,7 @@ try {
       await loadGame(second, base);
       await second.locator('.menu-btn-quickplay--story').click();
       await second.getByRole('button', { name: /Continue Run/ }).click();
+      await openServices(second);
       await mart.click();
       const returned = await welcome.waitFor({ state: 'visible', timeout: 1200 }).then(() => true, () => false);
       if (returned) {

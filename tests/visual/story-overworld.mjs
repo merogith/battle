@@ -155,9 +155,9 @@ try {
         await panel.waitFor();
         const next=panel.locator('[data-field-action="pass"]');
         assert.equal(await panel.locator('.field-primary').count(),1);
-        assert.equal(await next.getAttribute('class'),'field-primary');
-        assert.match(await next.innerText(),/Continue toward/);
-        assert.match(await next.innerText(),/Skip .+ this run/);
+        assert.ok(!await next.evaluate(el=>el.classList.contains('field-primary')));
+        assert.match(await panel.locator('.field-primary').getAttribute('data-field-action'),/^(investigate|inspect|trail)$/);
+        assert.match(await next.innerText(),/^Go straight to .+/);
         if(i===1)await shot('breakwater');
         const toWalk=panel.locator('[data-field-action="walk"]');
         await toWalk.tap();

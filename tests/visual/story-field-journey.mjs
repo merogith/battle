@@ -53,7 +53,7 @@ try {
     await capture('coast');
     assert.equal(await root.locator('.overworld').count(),0);
     assert.equal(await action('lamp').count(),0);
-    assert.ok(await action('pass').evaluate(el=>el.classList.contains('field-primary')));
+    assert.ok(await action('investigate').evaluate(el=>el.classList.contains('field-primary')));
     for (const [width,height] of [[320,568],[568,260],[820,1180],[1280,790],[390,844]]){
         await page.setViewportSize({width,height});
         await capture('coast-'+width);
@@ -100,6 +100,7 @@ try {
     const first = await state();
     assert.equal(first.balls.poke,3);
     assert.equal(first.inventory.potion,1);
+    assert.equal(first.team[0].bonds.devotion,2,'a single step toward the Camp bond for the rescue');
     assert.equal(first.storyChoices['road.discovery.1'],'help');
     assert.equal(first.fieldJourney.approach,undefined);
     assert.equal(first._strngState,12345);
@@ -192,6 +193,41 @@ try {
     });
     await page.locator('.story-hof-inscription').waitFor();
     assert.match(await page.locator('.story-hof-inscription').innerText(),/Vaporeon.*Two taps/);
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.waitForFunction(()=>window.__testReady);
+    await page.evaluate(async()=>{
+        await window.__testReady;
+        const story=window.__storyTest;
+        story.sm={...story.sm,active:true,runSeed:42,storyDifficulty:'normal',settings:{enabledGens:[1,2]},
+            fieldJourney:window.FieldJourney.start(42),version:window.__STORY_SAVE_VER,
+            storyChoices:{},citiesArrived:{},routeShown:{},team:[
+                {name:'Eevee',id:'lead',build:{...window.makeBuild('Eevee'),m:['Tackle']}},
+                {name:'Charmeleon',nickname:'Cinder',id:'helper',build:{...window.makeBuild('Charmeleon'),m:['Ember']}}],
+            balls:{poke:2,master:1},inventory:{},pcBox:[],scenesShown:{},wanderByEventIdx:{},_strngState:12345};
+    });
+    await page.setViewportSize({width:390,height:844});
+    assert.equal(await walk(1),true);
+    await act('investigate');
+    assert.match(await action('partner').innerText(),/Cinder.*Ember/);
+    await capture('offer-move');
+    await act('partner');
+    assert.match(await root.innerText(),/Cinder used Ember/);
+    await root.locator('.field-companion').evaluate(img=>img.decode());
+    assert.ok(await root.locator('.field-signal').isVisible());
+    assert.equal((await state()).fieldJourney.approach.move,'Ember');
+    assert.match(await action('escort').innerText(),/Devotion \+1/);
+    await capture('partner-rescue');
+    await page.evaluate(()=>window.__storyExternalSave=true);
+    await act('escort');
+    assert.equal(await page.evaluate(()=>window.__storyTest.sm.team[1].bonds?.devotion),undefined);
+    await page.evaluate(()=>window.__storyExternalSave=false);
+    await act('escort');
+    const earned=await state();
+    assert.equal(earned.fieldJourney.visits[1].move,'Ember');
+    assert.equal(earned.fieldJourney.visits[1].partner,'helper');
+    assert.equal(earned.team[1].bonds.devotion,2);
+    assert.ok(!earned.team[0].bonds);
+    assert.equal(earned._strngState,12345);
     assert.deepEqual(errors,[]);
     console.log('Nine departures and investigations, reload, denied save, RNG, trail, return, lesson and Hall memory passed.');
 } finally { await browser.close(); }

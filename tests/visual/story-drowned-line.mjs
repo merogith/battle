@@ -1,3 +1,4 @@
+/* global state -- the browser battle engine inside page.evaluate */
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { mkdir } from 'node:fs/promises';

@@ -34,8 +34,7 @@ test('the current action explains its real gate before mentioning a future desti
 test('road guidance distinguishes the crossing from local exploration',()=>{
     for(let i=1;i<=9;i++){
         const info=guide.crossing(i,'Destination',i===9);
-        assert.match(info.skip,/^Skip .+ this run$/);
-        assert.match(info.action,/Destination/);
+        assert.equal(info.action,'Go straight to Destination');
         assert.match(info.detail,/optional/i);
         if(i===9)assert.match(info.detail,/spring/);
         else assert.match(info.detail,/before leaving/);

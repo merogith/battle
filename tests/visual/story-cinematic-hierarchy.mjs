@@ -175,12 +175,13 @@ async function verifyFinaleRecovery(page, capture, { partner, decision, failOnce
   const forget = narration.getByRole('button', { name: 'Try not to remember. Walk through clean.' });
   await readUntil(remember, 'the finale choice');
   assert.match(await narration.evaluate(node => getComputedStyle(node).backgroundImage), /bg_raid\.webp/);
-  await capture('run-one-choice');
-  assert.ok(await inReach(remember) && await inReach(forget), 'Both finale choices are in reach');
   const portrait = narration.locator('.story-finale-portrait');
-  assert.equal(await portrait.getAttribute('data-partner'), partner);
   const avatar = portrait.locator('img[src$="Cooltrainer~F.png"]');
   await avatar.waitFor({ state: 'visible' });
+  await avatar.evaluate(node => node.decode());
+  await capture('run-one-choice');
+  assert.ok(await inReach(remember) && await inReach(forget), 'Both finale choices are in reach');
+  assert.equal(await portrait.getAttribute('data-partner'), partner);
   assert.ok(await avatar.evaluate(node => node.complete && node.naturalWidth > 0), 'The selected avatar appears in the portrait');
   assert.match(await portrait.locator('figcaption').innerText(), {
     present: /First partner · Spark · Raichu/,

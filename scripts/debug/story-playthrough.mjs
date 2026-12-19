@@ -114,7 +114,9 @@ async function readPage(page) {
         const entry = window.STORY_EVENTS_RAW?.[sm?.eventIndex];
         return {
             screens, dialogs, content,
-            roadCity: Number(dialogElements.find(element => element.matches('.story-road-discovery'))?.dataset.roadDiscovery) || 0,
+            fieldRoad: Number(dialogElements.find(element => element.matches('.field-road'))?.dataset.road) || 0,
+            roadCity: Number(dialogElements.find(element => element.matches('.story-road-discovery'))?.dataset.roadDiscovery ||
+                dialogElements.find(element => element.matches('.field-road'))?.dataset.road) || 0,
             eventIndex: sm?.eventIndex ?? null, eventId: entry?.[0] ?? null,
             eventType: entry?.[1] ?? null, eventName: entry?.[2] ?? null,
             seed: sm?.runSeed == null ? null : sm.runSeed >>> 0,
@@ -405,6 +407,10 @@ async function main() {
                         activeChapter = null;
                         advanced = true;
                     }
+                } else if (chapterPending && city && !view.dialogs.length &&
+                    (await run('#scene-town:visible','explore-'+chapter) ||
+                     await run('[data-place-view="stories"]:visible','local-stories-'+chapter))) {
+                    advanced=true;
                 } else if (chapterPending && !view.dialogs.length &&
                            await run(`[data-adventure-open="${chapter}"]:visible`, 'chapter-open-' + chapter)) {
                     activeChapter = { id: chapter, choice: null, panels: 0, secret: false };
@@ -448,6 +454,21 @@ async function main() {
                 else if (await run('.story-vs-intro:visible [data-vs2-battle]', `vs-start-${eventName}`) ||
                            await run('.story-vs-intro:visible [data-vs2-pick="stoic"]', `vs-choices-${eventName}`)) advanced = true;
                 else if (await run('.story-tutorial-overlay:visible .story-tutorial-continue', `tutorial-${eventName}`)) advanced = true;
+                else if (view.fieldRoad && selectedRoadIndex >= 0) {
+                    const choice=selectedRoadChoice;
+                    const steps=choice==='pass'?['pass']:['commit', choice==='help'?'escort':'scout',
+                        choice, 'investigate', 'inspect','lamp','assist','lower','pods',
+                        choice==='help'?'ridge':'brush','listen','board','gate','voice','reflect'];
+                    for (const step of new Set(steps)) {
+                        if (!await run('.field-road:visible [data-field-action="'+step+'"]:visible','field-'+step+'-'+eventName)) continue;
+                        if (['commit','pass','escort'].includes(step)) {
+                            coverage.roadDecisions[view.roadCity] = choice;
+                            coverage.roadChoices = Object.keys(coverage.roadDecisions).length;
+                        }
+                        advanced=true;
+                        break;
+                    }
+                }
                 else if (selectedRoadIndex >= 0 && await run(
                     `.story-road-discovery[data-road-discovery="${view.roadCity}"]:visible [data-narr-choice-idx="${selectedRoadIndex}"]`,
                     `road-${selectedRoadChoice}-${eventName}`
@@ -583,7 +604,8 @@ async function main() {
                 } else if (view.screens.includes('screen-story-pokemoncenter')) {
                     advanced = await run('#screen-story-pokemoncenter .story-shop-back-btn', `leave-center-${eventName}`);
                 } else if (view.screens.includes('screen-story-city') && !chapterPending) {
-                    advanced = await run('#story-city-tips .story-city-objective:enabled:visible', `city-objective-${eventName}`);
+                    advanced = await run('#scene-back:visible','back-to-town-'+eventName) ||
+                        await run('#story-city-tips .story-city-objective:enabled:visible', `city-objective-${eventName}`);
                 }
             } catch (error) {
                 if (error.name !== 'TimeoutError') throw error;

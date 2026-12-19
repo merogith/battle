@@ -138,6 +138,8 @@ async function newJourney(name) {
 async function continueFromSave() {
     await boot();
     await page.locator('.menu-btn-quickplay--continue').tap();
+    // Cold data preparation happens before the first chapter control is mounted.
+    await page.locator('#screen-story-city:visible, #screen-story-crucible:visible').first().waitFor({timeout:45000});
 }
 
 async function waitForCityControl(target) {
@@ -147,12 +149,18 @@ async function waitForCityControl(target) {
         '.story-tutorial-overlay:visible .story-tutorial-continue',
         '[data-arrival-dismiss]:visible',
     ].join(', ')).last();
-    for (let pass = 0; pass < 45; pass++) {
+    const deadline = Date.now()+45000;
+    while (Date.now()<deadline) {
         if (await overlay.isVisible() && await overlay.tap({ trial: true, timeout: 350 }).then(() => true, () => false)) {
             await overlay.tap();
             continue;
         }
         if (await target.isVisible() && await target.tap({ trial: true, timeout: 350 }).then(() => true, () => false)) return;
+        const next=page.locator('#screen-story-city[data-view="menu"] #scene-back:visible, #scene-town:visible, [data-place-view="stories"]:visible').first();
+        if(await next.isVisible() && await next.tap({trial:true,timeout:350}).then(()=>true,()=>false)) {
+            await next.tap();
+            continue;
+        }
         await page.waitForTimeout(125);
     }
     throw Error('City control stayed blocked: ' + target);
@@ -250,7 +258,9 @@ async function pick(id, answer, { secret, echo, echoes = [] } = {}) {
     await capture(id + '-' + answer, { availableSecret: await control('secret').isVisible() });
     if (secret) {
         await control('secret').tap();
-        await modal().getByText(scene.secret.text, { exact: true }).waitFor();
+        const rescued = (await progress()).choices[chosen('chapter-5')] === 'act';
+        const testimony = rescued && scene.secret.rescueText ? scene.secret.rescueText : scene.secret.text;
+        await modal().getByText(testimony, { exact: true }).waitFor();
         await modal().getByRole('heading', { name: scene.secret.title, exact: true }).waitFor();
         assert.equal((await progress()).choices[discovery(id)], true);
         await capture(id + '-secret');
@@ -289,6 +299,11 @@ async function archive() {
 }
 
 async function recovery() {
+    if(await page.locator('#screen-story-city').isVisible()){
+        if(await page.locator('#screen-story-city[data-view="stories"]').isVisible())await page.locator('#scene-back').tap();
+        if(await page.locator('#screen-story-city[data-view="town"]').isVisible())await page.locator('#scene-back').tap();
+        if(await page.locator('#scene-menu').isVisible())await page.locator('#scene-menu').tap();
+    }
     await page.getByRole('button', { name: 'Settings', exact: true }).filter({ visible: true }).first().tap();
     await page.locator('#modal-settings').getByRole('button', { name: 'Data', exact: true }).tap();
     await page.locator('#modal-settings').getByRole('button', { name: 'Save & recovery', exact: true }).tap();
@@ -343,7 +358,11 @@ try {
     await rubbing.tap();
     await modal().getByRole('heading', { name: 'Survey Rubbing', exact: true }).waitFor();
     await modal().getByText(/A graphite circle with a dent/).waitFor();
-    await page.waitForFunction(() => document.querySelector('.story-archive-keepsake-art')?.naturalWidth === 192);
+    const artwork = modal().locator('.story-archive-keepsake-art');
+    assert.equal(await artwork.evaluate(async image => {
+        await image.decode();
+        return image.naturalWidth;
+    }),192);
     await capture('chapter-1-survey-rubbing');
     await control('done').tap();
     assert.equal(await rubbing.evaluate(button => button === document.activeElement), true);
@@ -376,7 +395,7 @@ try {
         restore.getByRole('button', { name: 'Restore this backup', exact: true }).tap(),
     ]);
     await page.locator('.menu-btn-quickplay--continue').tap();
-    await card('chapter-1').waitFor();
+    await waitForCityControl(card('chapter-1'));
     assert.deepEqual(await progress(), beforeReplay, 'Same-run restore erased a chapter choice or discovery');
     await openScene('chapter-1');
     await modal().getByText(catalog.get('chapter-1').choices[0].reply, { exact: true }).waitFor();

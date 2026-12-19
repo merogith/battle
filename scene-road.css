@@ -51,8 +51,7 @@ body:has(.field-road) #toast-host .story-save-toast { display:none; }
     white-space:normal;
     overflow-wrap:anywhere;
 }
-.field-road .field-controls button.field-primary,
-.field-road .field-controls button[data-field-action=pass] {
+.field-road .field-controls button.field-primary {
     background:var(--road-gold);
     color:#233039;
     border-color:#ffe6a9;
@@ -71,6 +70,12 @@ body:has(.field-road) #toast-host .story-save-toast { display:none; }
 .field-road .field-consequence {
     display:block; margin-top:3px; font:500 14px/1.2 system-ui,sans-serif; color:inherit;
 }
+.field-road .field-controls button[data-field-action=partner] {
+    color:#fff0c1; border-color:#caa768; background:#243c40;
+}
+.field-road [data-field-action=partner] .field-consequence { color:#b5eddb; }
+.field-road .field-controls button[data-field-action=pass] { font-weight:550 !important; }
+.field-road .field-controls button:focus-visible { outline:3px solid #fff; outline-offset:2px; }
 @media (max-height:360px) {
     .field-road .field-controls button:has(.field-consequence) { padding-block:4px; }
     .field-road .field-consequence { margin-top:1px; font-size:12px; }

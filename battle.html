@@ -46503,9 +46503,17 @@
             const focused = host.contains(document.activeElement);
             host._worldViewKey = key;
             host._worldCity = city;
-            host.hidden = !notes.length;
+            host.hidden = !notes.length && !visit;
             host.replaceChildren();
             _drownedEntry(host, city);
+            if (visit) {
+                const steps = document.createElement('button');
+                steps.type = 'button';
+                steps.className = 'field-return';
+                _labelSignalSteps(steps, visit);
+                steps.onclick = () => _openFieldRoad(1, null, true);
+                host.prepend(steps);
+            }
             if (!notes.length) return;
             const details = document.createElement('details');
             details.className = 'story-world-notes';
@@ -46547,14 +46555,6 @@
                 details.append(entry);
             }
             host.append(details);
-            if (visit) {
-                const steps = document.createElement('button');
-                steps.type = 'button';
-                steps.className = 'field-return';
-                _labelSignalSteps(steps, visit);
-                steps.onclick = () => _openFieldRoad(1, null, true);
-                host.prepend(steps);
-            }
             if (focused) summary.focus({ preventScroll: true });
         }
 
@@ -46622,6 +46622,16 @@
             const oldInventory = sm.inventory;
             const oldWander = sm.wanderByEventIdx;
             const oldField = sm.fieldJourney, oldShown = sm.routeShown, oldEnabled = sm.roadDiscoveriesEnabled;
+            // Put a single point into the same bond used by camp. A refused save
+            // must also undo this point. Scouting and helping are mutually exclusive.
+            const supporter = approach?.partner;
+            const path = approach && window.FieldJourney.bond(city,value);
+            const oldBonds = supporter?.bonds;
+            if (path && supporter && sm.team.includes(supporter) && !supporter.isEgg) {
+                const count = bondCount(supporter,path);
+                if (count < bondThreshold(path,supporter))
+                    supporter.bonds = { ...(oldBonds || defaultBonds()), [path]:count+1 };
+            }
             if (approach) {
                 sm.fieldJourney = window.FieldJourney.arrive(sm, city, value, approach.puzzle, approach.partner);
                 sm.routeShown = { ...oldShown, [approach.idx]: true };
@@ -46645,6 +46655,7 @@
                 if (visits.filter(value => value === 'help').length >= 3) _storyAchievementUnlock('r_road_helper');
                 return true;
             }
+            if (supporter) supporter.bonds = oldBonds;
             sm.fieldJourney = oldField;
             sm.routeShown = oldShown;
             sm.roadDiscoveriesEnabled = oldEnabled;
@@ -46752,7 +46763,15 @@
             const pending = run.roamingLegendary?.pending?.name;
             const quarry = [3,5,7].includes(city) && field.quarry(run.fieldJourney, _fieldRoamerPool());
             let closed = false;
+            const trick = field.technique(city,run.team,name=>!!movesDB[name] && isMoveAllowed(name));
             const ov = field.panel({
+                technique: trick && { ...trick, name:trick.slot.nickname || pokemonDisplayName(trick.slot.name),
+                    sprite:getSprite(spriteDisplayName(trick.slot), !!trick.slot.build?._isShiny) },
+                bondPreview(helper) {
+                    const slot = helper?.slot || lead, path = field.bond(city,'help');
+                    if (!slot || !path || bondCount(slot,path) >= bondThreshold(path,slot)) return '';
+                    return (slot.nickname || pokemonDisplayName(slot.name)) + ' · ' + path[0].toUpperCase()+path.slice(1)+' +1';
+                },
                 mail: _localNightMail(),
                 run, city, place, title: place.name, destination: (revisit ? 'From ' : 'To ') + STORY_TOWN_NAMES[city],
                 walk: (host, exit, stop) => _mountOverworld(host,2*city-1,exit,stop),
@@ -46775,7 +46794,10 @@
                 },
                 commit(choice, puzzle) {
                     if (closed || run !== sm || sm.eventIndex !== idx) return false;
-                    if (!revisit) return _commitRoadChoice(city, choice, cityRow, { idx, partner: lead, puzzle });
+                    if (!revisit) {
+                        const partner = puzzle.move && trick?.move === puzzle.move ? trick.slot : lead;
+                        return _commitRoadChoice(city, choice, cityRow, { idx, partner, puzzle });
+                    }
                     const before = run.fieldJourney;
                     const first = before.visits[1];
                     if (!first || first.returned) return false;
@@ -58445,14 +58467,38 @@
                     return false;
                 },
             };
+            const loading = document.createElement('p');
+            if (city !== null && !host.childElementCount) {
+                loading.textContent = 'Opening the local story…';
+                loading.setAttribute('role','status');
+                host.hidden = false;
+                host.append(loading);
+            }
             _adventureModule ||= import('./data/story/adventure.js').catch(error => {
                 _adventureModule = null;
                 throw error;
             });
             _adventureModule.then(module => module.mountAdventure(host, city, bridge)).then(mounted => {
-                if (!mounted && host._adventureRevision === revision) host._adventureView = null;
+                if (!mounted && host._adventureRevision === revision) {
+                    host._adventureView = null;
+                    loading.remove();
+                    if (!host.childElementCount) host.hidden = true;
+                }
             }).catch(error => {
-                if (host._adventureRevision === revision) host._adventureView = null;
+                if (host._adventureRevision === revision) {
+                    host._adventureView = null;
+                    if (loading.isConnected && isCurrent()) {
+                        const retry = document.createElement('button');
+                        retry.type = 'button';
+                        retry.textContent = 'Try opening the local story again';
+                        retry.onclick = () => {
+                            if (!isCurrent()) return;
+                            retry.remove();
+                            _renderAdventureChapter(host,city);
+                        };
+                        loading.replaceWith(retry);
+                    }
+                }
                 console.warn('[Story] Field chapter unavailable', error);
             });
         }
@@ -76966,7 +77012,9 @@
                 const [inscription, ...words] = _variantHallOfFameCard().lines;
                 const plaque = document.createElement('p');
                 plaque.className = 'story-hof-inscription';
-                const witness = hofRun.team?.find(slot => !slot?.isEgg && window.FieldJourney?.memory(hofRun.fieldJourney, slot));
+                const witness = hofRun.team?.find(slot => slot?.id && !slot.isEgg && Object.values(hofRun.fieldJourney?.visits || {})
+                    .some(stop=>stop.move && stop.partner===slot.id)) ||
+                    hofRun.team?.find(slot => !slot?.isEgg && window.FieldJourney?.memory(hofRun.fieldJourney, slot));
                 plaque.textContent = witness ? (witness.nickname || witness.name) + ' · ' + window.FieldJourney.memory(hofRun.fieldJourney, witness, true) : inscription;
                 lower.appendChild(plaque);
 

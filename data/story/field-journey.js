@@ -3,6 +3,44 @@
 (function (root) {
     'use strict';
     const version = 1;
+    // A trained move gives the party another way to approach a problem.
+    // Only the move owner gets credit, even when they travel behind the lead.
+    const jobs = [
+        null,
+        ['devotion','Light the steps','Flash|Dazzling Gleam|Light Screen|Spark|Aurora Beam|Ember|Charge Beam|Moonlight',
+            'A strip of light catches on the rope rail. Iona follows it up the steps.'],
+        ['discipline','Brace the lift','Strength|Rock Smash|Arm Thrust|Superpower|Heavy Slam|Iron Defense|Bulk Up|Seismic Toss',
+            'The chain holds. The keeper pulls a second harness through the gap. It’s still warm.'],
+        ['nurture','Stir the leaves','Gust|Air Slash|Tailwind|Whirlwind|Defog|Wing Attack|Fairy Wind|Razor Wind',
+            'One pile of husks stays put. Under the roots a brood is holding it down with tiny feet.'],
+        ['praise','Catch the patrol','Quick Attack|Extreme Speed|Agility|Trailblaze|Accelerock|Aqua Jet|Flame Charge|Mach Punch',
+            'Your partner reaches the truck first. Your rival waves it down. There’s a bell under the tarp, still swinging.'],
+        ['nurture','Reach the pen','Surf|Dive|Aqua Jet|Water Gun|Water Pulse|Bubble Beam|Whirlpool|Aqua Tail|Waterfall',
+            'A surge lifts the board. A small claw pushes a numbered tag through the gap. Bay Nine.'],
+        ['discipline','Free the latch','Cut|Metal Claw|X-Scissor|Slash|Fury Swipes|Bite|Crunch|Brick Break|Night Slash|Scratch',
+            'The tie snaps. The empty cages have price tags. On the occupied ones a clerk has written “returned”.'],
+        ['mimicry','Power the receiver','Thunder Shock|Thunderbolt|Thunder Wave|Charge|Spark|Discharge|Nuzzle|Shock Wave|Volt Switch',
+            'A voice comes through. It’s yours, counting down from three. At zero your partner touches the wire again.'],
+        ['devotion','Light a third flame','Ember|Flamethrower|Will-O-Wisp|Mystical Fire|Fire Spin|Flame Wheel|Sunny Day|Heat Wave|Fire Fang',
+            'Three flames above, three below. In the water you’re walking back toward the first town.'],
+        ['praise','Scout the last bend','Fly|Aerial Ace|Bounce|Brave Bird|Air Cutter|Sky Attack|Acrobatics|Dual Wingbeat|Wing Attack',
+            'Your rival unfolds a map under the circling shadow. From up there, all nine roads spell out one word. “Again.”'],
+    ];
+    function accepts(city,move) {
+        return typeof move==='string' && jobs[city]?.[2].split('|').includes(move);
+    }
+    function technique(city,team,allowed) {
+        if(!jobs[city])return null;
+        for(const slot of team || []){
+            if(!slot?.id||slot.isEgg||!Array.isArray(slot.build?.m))continue;
+            for(const raw of slot.build.m){
+                const move=String(raw).split(/\s*\/\s*/)[0];
+                if(accepts(city,move)&&allowed(move))return {slot,move,action:jobs[city][1],result:jobs[city][3]};
+            }
+        }
+        return null;
+    }
+    const bond=(city,choice)=>['help','scout'].includes(choice)?jobs[city]?.[0]||null:null;
     const marks = ['lantern', 'chalk', 'ridge'];
     function cleanEcho(value) {
         if (!marks.includes(value?.mark) || !['remember', 'forget'].includes(value.ending)) return null;
@@ -20,10 +58,14 @@
             clean.visits[i] = { choice: v.choice, solved: v.solved === true,
                 partner: typeof v.partner === 'string' ? v.partner.slice(0,128) : '',
                 returned: v.returned === true };
+            if(v.choice!=='pass'&&v.solved&&accepts(i,v.move))clean.visits[i].move=v.move;
         }
         const draft = f.approach;
-        if (!clean.visits[1] && ['map','signal','coast','groove','knot','help','scout'].includes(draft?.stage)
-            && [-1,0,1,2].includes(draft.aim)) clean.approach = {stage:draft.stage, aim:draft.aim};
+        if (!clean.visits[1] && ['map','signal','coast','groove','knot','help','scout','partner'].includes(draft?.stage)
+            && [-1,0,1,2].includes(draft.aim)) {
+            clean.approach = {stage:draft.stage, aim:draft.aim};
+            if (accepts(1,draft.move)) clean.approach.move=draft.move;
+        }
         if (typeof f.trail?.species === 'string') {
             clean.trail = { species: f.trail.species.slice(0,80), located: f.trail.located === true };
         }
@@ -79,8 +121,9 @@
     }
     function arrive(run, city, choice, puzzle, partner) {
         const f = run.fieldJourney;
-        const solved = !!puzzle.aligned;
+        const solved = choice!=='pass' && !!puzzle.aligned;
         const visit = { choice, solved, returned: false, partner: partner?.id || '' };
+        if(solved&&accepts(city,puzzle.move))visit.move=puzzle.move;
         const next = { ...f, visits: { ...f.visits, [city]: visit } };
         if (city === 1) delete next.approach;
         return next;
@@ -88,6 +131,10 @@
     function memory(f, slot, atHall = false) {
         if (!slot?.id || !f?.visits) return '';
         const match = city => f.visits[city]?.partner === slot.id;
+        if(atHall)for(let i=1;i<=9;i++){
+            const move=f.visits[i]?.move;
+            if(match(i)&&move)return 'You remember '+move+' on '+(root.WorldPresentation?.route(i)?.name || 'the road')+'. Nobody had to tell you what to do.';
+        }
         // Bring the two flashes from the pier back at the Hall of Fame.
         const signal = match(1) && f.visits[1].returned ? 'Two taps, just like the night you found the service steps together.' : '';
         if (atHall && signal) return signal;
@@ -121,7 +168,7 @@
         return '';
     }
     const prediction = multiplier => multiplier === 0 ? 0 : multiplier < 1 ? 1 : multiplier === 1 ? 2 : 3;
-    const expose = { start, restore, trace, echoLine, signal, quarry, catchRate, arrive, memory, firstGesture, lampHint, trailClue, prediction };
+    const expose = { start, restore, trace, echoLine, signal, quarry, catchRate, arrive, memory, firstGesture, lampHint, trailClue, prediction, technique, bond };
     const shortcuts = [
         null, 'Take the ridge', 'Ride the shift cage', 'Stay on the footpath', 'Keep to the patrol road',
         'Catch the ferry', 'Cross at the gantry', 'Climb with the hikers', 'Use the front steps', 'Climb to the League',
@@ -131,6 +178,7 @@
         const { run, city, place, title, destination, scene, companion, sprite, reward, clue, previous, revisit } = opts;
         const f = run.fieldJourney;
         const partner = companion || 'Your partner';
+        let helper = null;
         const dialog = document.createElement('div');
         dialog.className = 'field-road';
         dialog.setAttribute('role','dialog');
@@ -190,7 +238,9 @@
         let lastAim = -1;
         function rememberPosition() {
             if (!firstCrossing || !dialog.isConnected) return;
-            if (!opts.record({stage,aim:lastAim})) error.textContent = 'Could not save your position. The last saved step will be used if you leave.';
+            const draft={stage,aim:lastAim};
+            if(helper)draft.move=helper.move;
+            if (!opts.record(draft)) error.textContent = 'Could not save your position. The last saved step will be used if you leave.';
         }
         function button(key, label, fn, main = false, holder = controls) {
             const el = make(holder,'button',main ? 'field-primary' : '',label);
@@ -228,7 +278,7 @@
         function finish(choice) {
             if (busy) return;
             busy = true;
-            if (!opts.commit(choice,{ aligned, located })) {
+            if (!opts.commit(choice,{ aligned, located, move: helper?.move })) {
                 busy = false;
                 error.textContent = 'Could not save your crossing. Try again or reload your last save.';
                 return;
@@ -245,14 +295,40 @@
                 if (scene.habitat) say(opts.hasHabitat ? 'Search ' + scene.habitat.toLowerCase() + ' before entering town.' : 'You can search the grass before town.');
                 say(opts.tip);
             }
-            button('commit',helping ? 'Collect '+reward.label : 'Mark the trail',()=>finish(choice),true);
+            const confirm=button('commit',helping ? 'Collect '+reward.label : 'Mark the trail',()=>finish(choice),true);
+            const progress=opts.bondPreview?.(helper);
+            if(progress)make(confirm,'small','field-consequence',progress);
             goBack();
+        }
+        function useTechnique() {
+            const trick=opts.technique;
+            aligned=true;
+            stage='partner';
+            helper=trick;
+            show(trick.name+' used '+trick.move,trick.result);
+            if(mon){
+                mon.src=trick.sprite;
+                if(!root.__reduceGameMotion&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
+                    mon.animate?.([{translate:'0 0'},{translate:'12px -9px',offset:.45},{translate:'0 0'}],{duration:420,easing:'ease-out'});
+            }
+            if(city===1){
+                art.classList.add('is-lit');
+                make(art,'div','field-signal').dataset.bank=signal(f);
+            }
+            outcomes();
+        }
+        function tryTechnique() {
+            if(!opts.technique)return;
+            const trick=opts.technique;
+            const action=button('partner',trick.action,useTechnique);
+            make(action,'small','field-consequence',trick.name+' · '+trick.move);
         }
         const outcomes = () => {
             button('scout',scene.scout[0],()=>decide('scout'));
             if (city === 1) {
                 const escort = button('escort','Escort Iona across',()=>finish('help'));
-                make(escort,'small','field-consequence','Receive '+reward.label);
+                const progress=opts.bondPreview?.(helper);
+                make(escort,'small','field-consequence',reward.label+(progress?' · '+progress:''));
             } else button('help',scene.help[0],()=>decide('help'));
             goBack();
         };
@@ -293,6 +369,7 @@
             const knows = f.visits[1]?.returned || f.echo?.ending === 'remember';
             show('The counterweight','The keeper hangs an empty harness on the hook. The needle jumps to FULL. A draft comes through the back wall.');
             if (knows) say('Two taps at your elbow. The little brass arrow from the service steps is here too, almost hidden by soot.');
+            tryTechnique();
             function lower() {
                 aligned = true;
                 show('The other cage','One tooth down, a gap opens behind the dial. ' + partner + ' puts a nose to the warm air. White marks lead below.');
@@ -312,6 +389,7 @@
         }
         function canopy() {
             show('The missing sketch','A student drew a nest on an exposed branch. All the empty seed pods lie under a different tree.');
+            tryTechnique();
             button('pods','Look under the pods',()=>{
                 show('In the roots',partner+' lies flat. Through the roots you see a parent carrying food into a hollow.');
                 aligned = true;
@@ -325,6 +403,7 @@
         }
         function patrol() {
             show('Divide the search','Your rival unrolls the ranger’s map. “Pick a trail. I’ll cover the other one.”');
+            tryTechnique();
             button('ridge','Take the ridge',()=>{
                 show('A clear view','A truck turns away from an empty post. Your rival rings the bell in the thicket below.');
                 button('help','Warn the next patrol',()=>decide('help')); goBack();
@@ -338,6 +417,7 @@
         }
         function lake() {
             show('The lucky chair','Coins clatter upstairs. A regular lifts both feet off the floor. “There! It took another one.”');
+            tryTechnique();
             button('listen','Wait for the next payout',()=>{
                 show('Two different sounds','Coins strike the tray. A second knock comes from under your feet, just after the coins stop.',lake);
                 button('board','Lift the loose board',()=>{
@@ -353,6 +433,7 @@
             show('Bay Nine',rescued ? 'The number on the broken clasp matches the one on the side gate.'
                 : previous === 'listen' ? 'The weight on the slip and the weight on the manifest differ by one occupied pen.'
                     : 'An empty crate slides past. A food dish rolls into the corner.');
+            tryTechnique();
             button('gate',rescued ? 'Try the clasp in the gate' : 'Watch the next transfer',()=>{
                 show('The service entrance',rescued ? 'The pin fits. The latch lifts without waking the guard.' : 'A dispatcher unbolts the gate between shifts. You have time to slip inside.');
                 aligned = true;
@@ -362,6 +443,7 @@
         }
         function relay() {
             show('Two calls on one wire','The exercise repeats every three beats. One voice takes a breath in the middle of a word.');
+            tryTechnique();
             button('repeat','Tune to the steady call',()=>{
                 show('A practice tape','Three clicks. The same cough. Three clicks. There’s another call underneath.',relay);
                 button('retune','Retune the receiver',relay); goBack();
@@ -375,6 +457,7 @@
         }
         function mirror() {
             show('One extra lantern','Two flames hang over the stairs. In the water there are three. ' + partner + ' steps to the left. The third flame moves right.');
+            tryTechnique();
             button('reflect','Walk toward the reflection',()=>{
                 aligned = true;
                 show('Behind the glass','A wet handprint is drying on the inside. It matches yours, down to a nick you got this morning.');
@@ -385,6 +468,7 @@
         function overlook() {
             show('The last bench','Your rival has left a space beside a pair of worn boots. From here the first seven bends in the road are visible at once.');
             say(opts.memory);
+            tryTechnique();
             outcomes();
         }
         function tracks() {
@@ -460,6 +544,7 @@
             show('The unlit signal','The lamp is within reach. Below it, a stream of bubbles rises from a pipe under the road.');
             const lamp = () => signalBox(aligned ? signal(f) : -1);
             button('lamp','Inspect the lamp',lamp,true);
+            tryTechnique();
             button('culvert','Climb down to the culvert',coast);
             for (const [id,label,fn] of [['wick','Inspect the signal lamp',lamp],['pipe','Inspect the culvert',coast]]) {
                 const pin = button(id,'',fn,false,art);
@@ -470,6 +555,12 @@
             goBack();
         }
         function map() {
+            if(helper){
+                if(mon)mon.src=sprite;
+                helper=null;
+                aligned=false;
+            }
+            art.classList.remove('is-lit');
             stage = 'map';
             show(title,city === 1 ? 'A courier waves her lantern from the far side of the washout. The water is still rising.' : scene.lines[0],null);
             frame.classList.add('road-landing');
@@ -482,24 +573,29 @@
                 ['Split up with your rival',patrol],['Listen under the boardwalk',lake],['Inspect the freight yard',freight],
                 ['Tune the relay',relay],['Look in the water',mirror],['Sit at the overlook',overlook]][city];
             const info = root.JourneyGuide?.crossing(city,destination.replace(/^To /,''),opts.sign&&!located);
-            const onward = button('pass',info?.action||shortcuts[city],()=>finish('pass'),true);
-            if(info?.skip) make(onward,'small','field-consequence',info.skip);
-            button(city===1?'investigate':'inspect',detour[0],detour[1]);
-            if (city === 9 && opts.sign && !located) button('trail','Follow the ranger’s trail',tracks);
+            const tracksHere=city===9 && opts.sign && !located;
+            if(tracksHere)button('trail','Follow the ranger’s trail',tracks,true);
+            button(city===1?'investigate':'inspect',detour[0],detour[1],!tracksHere);
+            button('pass',info?.action||shortcuts[city],()=>finish('pass'));
             if (opts.walk) button('walk','Explore on foot',()=>walkRoad(city===1?
                 ['Inspect the lamp',()=>signalBox(aligned?signal(f):-1)]:detour));
         }
         dialog.__dismissNarrative = () => {
             if (back) { back(); rememberPosition(); }
             else if (revisit) opts.leave();
-            else frame.querySelector('[data-field-action="pass"]')?.focus();
+            else frame.querySelector('.field-primary')?.focus();
         };
         if (opts.lesson?.length) tryMove();
         else if (revisit) serviceSteps();
         else if (firstCrossing && f.approach) {
             lastAim = f.approach.aim;
             aligned = lastAim === signal(f);
-            const resume = {map, coast, groove, knot: f.echo ? knot : map, signal:()=>signalBox(lastAim),
+            if(f.approach.move && f.approach.move===opts.technique?.move){
+                helper=opts.technique;
+                aligned=true;
+                if(mon)mon.src=helper.sprite;
+            }
+            const resume = {map, partner: helper?useTechnique:map, coast, groove, knot: f.echo ? knot : map, signal:()=>signalBox(lastAim),
                 help: aligned ? ()=>decide('help') : map, scout: ()=>decide('scout')};
             (resume[f.approach.stage] || map)();
         } else map();

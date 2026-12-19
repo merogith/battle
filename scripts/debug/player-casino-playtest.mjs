@@ -91,6 +91,8 @@ try {
   page.setDefaultTimeout(7000);
   page.on('pageerror', error => report.findings.push({ severity: 'error', area: action, message: error.message }));
   await page.goto(fixture.href, { waitUntil: 'domcontentloaded' });
+  await forwardUntil('#scene-menu');
+  await click('#scene-menu');
   await forwardUntil('.story-hud-savequit');
   await page.evaluate(() => {
     const run = window.StoryMode.state;
@@ -102,6 +104,9 @@ try {
   await click('.story-hud-savequit');
   await click('#story-continue-btn');
   const casino = '.story-action-btn[data-action-key="casino"]';
+  await forwardUntil('#scene-town');
+  await click('#scene-town');
+  await click('[data-place-view="services"]');
   await forwardUntil(casino);
   await click(casino);
   await forwardUntil('#story-casino-flip-go');

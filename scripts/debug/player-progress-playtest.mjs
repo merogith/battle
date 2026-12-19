@@ -119,11 +119,11 @@ try {
   await (await reach('.story-city-objective')).click();
   await (await reach('#story-prof-rolled-card .prof-pick-choice')).click();
   await visible('#prof-accept-btn').click();
-  await (await reach('#screen-story-professor:has(#story-prof-rolled-card:empty) .story-shop-back-btn')).click();
   await reach('.story-city-objective');
   assert.equal((await state()).team.length, 1);
   await capture('Pallet after starter selection', { savedState: await state() });
   const early = await state();
+  await visible('#scene-menu').click();
   await button('Save and quit to Story menu').click();
   await visible('#screen-story-menu').waitFor({ state: 'visible' });
   await capture('Save and quit to story menu');
@@ -132,6 +132,7 @@ try {
   assert.deepEqual(await state(), early);
 
   current = 'City More and run rules';
+  await visible('#scene-menu').click();
   const cityMore = page.locator('#screen-story-city .story-hud-more');
   const moreToggle = cityMore.locator('summary');
   await moreToggle.click();

@@ -1,6 +1,23 @@
 // The action itself belongs to renderCityActions. Only explain the gate it chose.
 (function (root) {
     'use strict';
+    const arrivals=[
+        null,
+        ['Chalk from the culvert marks the Gym door.','Iona has left her lantern at the Gym for you.'],
+        ['Warm air from the mine rises through the square.','The keeper rings the shift bell as you arrive.'],
+        ['A student has drawn your hidden nest on the gate.','Your field notes are back on the school wall.'],
+        ['Your rival beats you here by one bell.','The wardens shut the gate behind the last truck.'],
+        ['Fresh reeds turn up in a cage on the quay.','Mara turns the tag over. “Bay Nine. Again.”'],
+        ['Warm tracks cross the freight yard wall.','A dispatcher has circled your name on the manifest.'],
+        ['Your rival’s call is still coming through the radio.','The lookout flashes a thank-you from the ridge.'],
+        ['Your reflection gets to the Gym a step ahead of you.','Behind you, the keeper lights the last stair.'],
+        ['Your rival’s pencil marks end at the League doors.','Someone saved you a seat by the League doors.'],
+    ];
+    function arrival(s) {
+        const visit=s.run?.fieldJourney?.visits?.[s.city];
+        const lines=arrivals[s.city];
+        return lines && (visit?.choice==='scout'||visit?.choice==='help') ? lines[visit.choice==='help'?1:0] : '';
+    }
     function explain(s) {
         const card=(goal,reason)=>({goal,reason});
         if(s.post)return card('After the League','Choose a challenge or return to the places you missed.');
@@ -13,19 +30,22 @@
         if(s.gate)return card('Before departure','Meet the staff here to open the next leg of your trip.');
         if(s.gym){
             const leader=s.visitor?s.visitor+'-type Gym Leader':'Gym Leader';
+            const opening=arrival(s);
+            if(opening)return card('Badge '+s.city+' of 8',opening+' '+(s.city===1?
+                'Beat the '+leader+' to make room for a third partner.':
+                'Face '+(s.city>4?'two trainers':'one trainer')+', then the '+leader+'.'));
             return card('Badge '+s.city+' of 8',s.city===1?
                 'Beat the '+leader+' to make room for a third partner.':
                 'Beat the '+(s.city>4?'two lobby trainers':'lobby trainer')+' to face the '+leader+'.');
         }
-        if(s.league)return card('Pokémon League','Beat the Elite Four and the Champion to enter the Hall of Fame.');
+        if(s.league)return card('Pokémon League',(arrival(s)+' Beat the Elite Four and the Champion to enter the Hall of Fame.').trim());
         if(s.victory || s.city===8)return card('Eight badges','Cross Victory Road to reach the Pokémon League.');
         if(s.rival)return card('Rival battle',s.city===0?'Your rival is waiting on the pier. Your team heals before every battle.':
             'Your rival is on the way to '+s.destination+'.');
         return card(s.road||'On the road',s.wild?'Wild Pokémon are up ahead. Check your Bag for balls before leaving.':'Follow the road to the next town. Stops along the way are optional.');
     }
     function crossing(city,destination,trail) {
-        const detour=['','the rescue','the lift','the notebook','the patrol','the boardwalk','the freight yard','the relay','the reflection','the overlook'];
-        return {action:'Continue toward '+destination,skip:'Skip '+detour[city]+' this run',detail:trail?
+        return {action:'Go straight to '+destination,detail:trail?
             'Optional stop · Check the spring for tracks before leaving.':
             city===9?'Optional stop · Inspect the register before leaving.':
             'Optional · Investigate before leaving. You can come back for letters.'};
