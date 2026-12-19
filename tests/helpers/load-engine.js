@@ -78,6 +78,8 @@ export async function loadEngine() {
       window.eval(readFileSync(join(ROOT, 'data/app/offline-worker.js'), 'utf8'));
       window.eval(readFileSync(join(ROOT, 'data/story/random.js'), 'utf8'));
       window.eval(readFileSync(join(ROOT, 'data/story/field-journey.js'), 'utf8'));
+      window.eval(readFileSync(join(ROOT, 'data/story/drowned-line.js'), 'utf8'));
+      window.eval(readFileSync(join(ROOT, 'data/story/drowned-view.js'), 'utf8'));
       // Mark the test harness so the bottom-of-script hook exposes window.__engine.
       window.__testHarness = true;
 

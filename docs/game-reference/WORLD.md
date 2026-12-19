@@ -61,6 +61,19 @@ Routes 3, 5 and 7 foreshadow the roaming encounter. On Victory Road, investigati
 
 At each road check fresh scene, all choices, already-resolved state, return to previous town, continued departure, arrivals and persistent receipt. Include No Items settings, no preferred eligible species, disabled discovery in older runs, and locked route/busy transition. Camp has seams at destination rows `1,8,15,20,21,27,34,41,42,49,57,58`. Check grass scouting, ordinary and rare fields, selected form/shiny, failed catch and flee, ball restrictions/full capacity, Camp return, permitted backtracking and placement after capture. Rare Victory Road sign/reveal data cover 52 potential species. The separate first-sighting notes for 26 species appear in the Pokédex after a qualifying field sighting. Check the ordinary and Shiny notes independently and distinguish a trainer sighting. [Road browser](../../tests/visual/story-north-road-world.mjs) · [Timeline playthrough](../../scripts/debug/story-playthrough.mjs) · [Roaming trigger](../../battle.html#L62869) · [Field note trigger](../../battle.html#L48613) · [Legendary browser](../../tests/visual/story-legendary-capture.mjs) · [Camp and capture](ACTIVITIES.md)
 
+### The Drowned Line
+
+The town world panel from Flintreach onward and the Crucible open a saved, optional exploration map. Travel connects underground stations only. Return goes to the same hub and leaves the campaign row alone. Use the arrow keys to walk and Enter to interact, tap a tile or choose a reachable landmark. Movement, puzzle states, decisions and adoption are committed to the current run. The map orientation and bell answer are seeded independently of battle draws.
+
+| Gate | Hidden passage | Payoff |
+| --- | --- | --- |
+| Flintreach | Hold the quarry brake with your partner. Take a fuse into the black shift and restore the breaker. | Wren’s signed account or anonymous payroll numbers. |
+| Glasswater | Drain at the near crank, cross and raise the raft at the far crank. Unlock the bonded store. | Mara’s shelter decision and an optional passenger sent to the PC. A full PC should allow a later visit. |
+| Vespergate | Read the bell order in reverse. Walk through the spiral in the negative room. | Nera’s film or the silent copy. |
+| Three records | Take the handcar to Platform Zero. | Ivo’s decision unlocks Midnight Express after the League. Remember and Forget leave different traces of the last ticket. |
+
+The casebook replays testimony without paying out again. Collect the four glints and bring the rescued passenger in your party to Platform Zero for an optional reunion. Identity follows the partner through evolution and renaming. [State and layouts](../../data/story/drowned-line.js) · [Map and encounter presentation](../../data/story/drowned-view.js) · [Layout and choice tests](../../tests/suites/drowned-line.test.js) · [Browser journey](../../tests/visual/story-drowned-line.mjs)
+
 ## story-narrative
 
 Content delivery layers include trainer and facility dialogue, local road/city scenes, formal main/faction/anomaly acts, Open Circle chapters, reactive follow-up occupations and battle cinematics. The inline `STORY_SCENES` is the base story. Loading applies the narrative revision first, followed by configured branches, minigame attachments and framing. Review the effective captions, named roles, choices, battle cues, and missing/muted fallbacks after those layers. `branches.json` has no active configured branches. The 207 revision keys cover 17 main, 110 faction and 80 anomaly keys. The case register enumerates the scene IDs. [Base scenes](../../battle.html#L41068) · [Narrative revision](../../data/story/narrative-revision.json) · [Framing](../../data/story/framing.json) · [Inactive branch schema](../../data/story/branches.json) · [Case register](../PLAYTEST_COVERAGE_REGISTER.csv)

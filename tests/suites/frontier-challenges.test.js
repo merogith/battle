@@ -10,6 +10,19 @@ const challenges = browser.FrontierChallenges;
 const matchup = { name: 'Bulbasaur', build: { m: ['Vine Whip'] } };
 const quarry = challenges.catalog[0];
 
+test('Midnight Express requires six eligible slots and has an independent career record', () => {
+    const train = challenges.find('frontier-midnight');
+    assert.equal(train.name, 'Midnight Express');
+    assert.deepEqual(train.themes, ['points','undertow','midnight']);
+    const source = {...attempt(), ...train};
+    assert.equal(challenges.normalize(source),null);
+    const six = Array(6).fill(matchup);
+    const loaded=challenges.normalize({...source,roster:six,opponents:[six,six,six]});
+    assert.equal(loaded?.id,train.id);
+    const final=challenges.advance({...loaded,status:'in-progress',round:3},'win','2026-12-19');
+    assert.equal(challenges.recordFor(final)['frontier-midnight/v1'].bestRound,3);
+});
+
 function attempt() {
     return {
         ...quarry, revision: challenges.revision, round: 1, status: 'ready', runGens: [1],
@@ -21,9 +34,10 @@ function attempt() {
 test('catalog IDs, seed revisions and round seeds stay stable', () => {
     assert.deepEqual(challenges.catalog.map(({ id, seed }) => [id, seed]), [
         ['frontier-quarry', 0x4e520101], ['frontier-lakeside', 0x4e520102], ['frontier-plateau', 0x4e520103],
+        ['frontier-midnight', 0x4e520104],
     ]);
     const seeds = challenges.catalog.flatMap(({ seed }) => Array.from({ length: 6 }, (_, i) => challenges.roundSeed(seed, i + 1)));
-    assert.equal(new Set(seeds).size, 18);
+    assert.equal(new Set(seeds).size, 24);
     assert.equal(challenges.roundSeed(quarry.seed, 3), seeds[2]);
     assert.equal(challenges.key(quarry.id), 'frontier-quarry/v1');
 });

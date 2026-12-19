@@ -10,6 +10,8 @@
             themes: Object.freeze(['mixed', 'sustain', 'weather']) }),
         Object.freeze({ id: 'frontier-plateau', name: 'Plateau Three', seed: 0x4e520103, reward: 'Plateau matchbook',
             themes: Object.freeze(['balanced', 'setup', 'ace']) }),
+        Object.freeze({ id: 'frontier-midnight', name: 'Midnight Express', seed: 0x4e520104, reward: 'Last conductor’s brass key',
+            themes: Object.freeze(['points', 'undertow', 'midnight']) }),
     ]);
     const find = id => catalog.find(entry => entry.id === id);
     const key = id => id + '/v' + revision;
@@ -51,7 +53,8 @@
             || runGens.length > 9 || new Set(runGens).size !== runGens.length
             || runGens.some(gen => !Number.isInteger(gen) || gen < 1 || gen > 9)
             || !mechanicKeys.every(id => typeof mechanics?.[id] === 'boolean')
-            || !validParty(roster) || !Array.isArray(opponents) || opponents.length !== rounds
+            || !validParty(roster) || (card.id === 'frontier-midnight' && roster.length !== 6)
+            || !Array.isArray(opponents) || opponents.length !== rounds
             || opponents.some(party => !validParty(party) || party.length !== roster.length)) return null;
         const terminal = status === 'cleared' || status === 'ended';
         const result = lastCommittedResult;

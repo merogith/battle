@@ -15,6 +15,7 @@ const context = await browser.newContext({ viewport: { width: 320, height: 620 }
 const errors = [];
 const page = await context.newPage();
 page.setDefaultTimeout(10000);
+page.setDefaultNavigationTimeout(90000);
 page.on('pageerror', error => errors.push(error.message));
 const frontier = page.locator('#screen-story-frontier');
 const confirm = page.locator('#modal-game-confirm');

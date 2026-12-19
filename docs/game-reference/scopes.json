@@ -111,9 +111,9 @@
       "scopes": ["city", "story", "mobile", "progression"],
       "views": [],
       "catalogs": {"roads": "*", "road-outcomes": "*", "road-scenes": "*"},
-      "checks": ["tests/visual/story-north-road-world.mjs", "tests/visual/story-field-journey.mjs", "tests/suites/field-journey.test.js", "tests/suites/field-evidence.test.js", "scripts/debug/story-playthrough.mjs"],
+      "checks": ["tests/visual/story-north-road-world.mjs", "tests/visual/story-field-journey.mjs", "tests/suites/field-journey.test.js", "tests/suites/field-evidence.test.js", "tests/suites/drowned-line.test.js", "tests/visual/story-drowned-line.mjs", "scripts/debug/story-playthrough.mjs"],
       "registerEntries": ["road", "routes-and-city-hubs", "route-retry", "late-road-or-gym", "J04"],
-      "register": ["roads"]
+      "register": ["roads", "drowned-line"]
     },
     {
       "id": "story-narrative",
@@ -394,7 +394,7 @@
       "scopes": ["city", "story", "mobile", "activities", "progression", "battles"],
       "views": ["battle.html#screen-story-crucible", "battle.html#screen-story-frontier"],
       "catalogs": {"frontier-challenges": "*", "crucible-actions": "*", "city-live-actions": ["crucible"]},
-      "checks": ["tests/visual/crucible-field-tools.mjs", "tests/visual/story-frontier-challenges.mjs", "scripts/debug/player-postgame-playtest.mjs"],
+      "checks": ["tests/visual/crucible-field-tools.mjs", "tests/visual/story-frontier-challenges.mjs", "tests/visual/story-drowned-line.mjs", "scripts/debug/midnight-balance.mjs", "scripts/debug/player-postgame-playtest.mjs"],
       "registerEntries": ["frontier-and-collection", "J15"],
       "register": ["repeat-challenges"],
       "cases": ["detail-closure.crucible-field-tools", "story-singles.frontier-kit"]

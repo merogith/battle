@@ -10424,7 +10424,10 @@
     <script src="data/story/adventure-progress.js"></script>
     <script src="data/story/random.js"></script>
     <script src="data/story/field-journey.js"></script>
+    <script src="data/story/drowned-line.js"></script>
+    <script src="data/story/drowned-view.js"></script>
     <script src="data/story/frontier-challenges.js"></script>
+    <script src="data/story/midnight.js"></script>
     <script src="game-upgrades.js"></script>
     <div id="text-tooltip" class="white-outline hidden" style="background:#111; border:1px solid #fff; padding:8px; font-size:12px; max-width:250px; color: #ffd700;"></div>
     <div id="toast-host" aria-live="polite"></div>
@@ -46350,19 +46353,98 @@
             return entries;
         }
 
+        function _drownedPassenger() {
+            const gens = storySettingsGens();
+            const pool = buildGradePool(gens, 4).filter(name => {
+                const b = baseStats[name];
+                return b && _storyEvoStageOf(name) <= _wildEvoStageCapForCity(5)
+                    && [b.t1,b.t2].some(type => ['Water','Bug','Electric'].includes(type));
+            }).sort();
+            return pool.length ? pool[(sm.runSeed >>> 0) % pool.length] : null;
+        }
+        function _drownedEntry(host, city) {
+            const line = window.DrownedLine;
+            if (!line || !window.DrownedView || city === 0 || !sm.active) return;
+            const reach = city === null ? 9 : city;
+            const run = sm;
+            const entry = document.createElement('button');
+            entry.type = 'button';
+            entry.className = 'rail-entry';
+            const update = () => {
+                const s = line.restore(run.drownedLine, run.runSeed, reach);
+                const name = document.createElement('span');
+                name.textContent = 'The Drowned Line · ' + line.seals(s) + '/3 tickets';
+                const lead = !run.drownedLine ? 'Follow the rail behind the quarry gate' :
+                    line.unlocked(s) ? 'Platform Zero · Read the casebook' :
+                    line.seals(s) === 3 ? 'Take the handcar to Platform Zero' :
+                    (reach >= 8 && !s.choices[2]) ? 'Take the handcar to Vespergate' :
+                    (reach >= 5 && !s.choices[1]) ? 'Look beneath the Glasswater intake' :
+                    'Continue at ' + line.maps[s.map][1];
+                entry.replaceChildren(name, document.createTextNode(lead));
+            };
+            entry.onclick = () => {
+                if (sm !== run || document.querySelector('.rail-world') || _narrationIsLive()) return;
+                const idx = run.eventIndex;
+                const lead = run.team.find(slot => slot && !slot.isEgg);
+                window.DrownedView.open({
+                    initial: line.restore(run.drownedLine,run.runSeed,reach), city: reach,
+                    partner: lead ? (lead.nickname || pokemonDisplayName(lead.name)) : 'your partner',
+                    sprite: lead && getSprite(spriteDisplayName(lead),!!lead.build?._isShiny),
+                    passenger: _drownedPassenger,
+                    homecoming(state) {
+                        const guest = line.homecoming(state,run.team);
+                        return guest ? guest.nickname || pokemonDisplayName(guest.name) : '';
+                    },
+                    save(next, species) {
+                        if (run !== sm || run.eventIndex !== idx) return 'This journey has moved on. Return to town.';
+                        const before = run.drownedLine, box = run.pcBox;
+                        let guest;
+                        if (species) {
+                            if (before?.recruited || species !== _drownedPassenger()) return 'This passenger is no longer available.';
+                            if ((box || []).length >= PC_BOX_CAP) return 'Your PC is full. Free a space and come back. Mara will wait here.';
+                            guest = _withEventSeededRng(715022, () => ({
+                                name: species, build: makeWildBuild(species), id: _newStoryMonId(),
+                            }));
+                            if (!guest.build) return 'The berth is locked. Come back later.';
+                            next.passengerId = guest.id;
+                            run.pcBox = [...(box || []), guest];
+                        }
+                        run.drownedLine = next;
+                        if (!save({ inlineError: true })) {
+                            run.drownedLine = before;
+                            run.pcBox = box;
+                            return window.__storySaveError || 'Unable to save. Your previous position is safe.';
+                        }
+                        if (guest) _publishStoryGift(guest);
+                        if (!before?.choices?.[3] && next.choices[3] && run.loopChoiceCommittedAt) {
+                            _recordLoopChoice(run.storyChoices?.['main.loop.remember'],run.loopChoiceCommittedAt);
+                        }
+                        return '';
+                    },
+                    leave() { update(); entry.focus({ preventScroll: true }); },
+                });
+            };
+            update();
+            host.hidden = false;
+            host.append(entry);
+        }
+
         function _renderStoryWorldContext(city) {
             const host = document.getElementById(city === null ? 'story-world-crucible' : 'story-world-city');
             if (!host) return;
             const notes = _storyWorldNotes(city);
             if (city !== null) _renderTownNoticeboard(notes);
-            const key = JSON.stringify([city, notes, !!sm.fieldJourney?.visits?.[1]]);
-            if (host._worldViewKey === key) return;
+            const key = JSON.stringify([city, notes, !!sm.fieldJourney?.visits?.[1], sm.runSeed, sm.drownedLine?.choices]);
+            // Replaying the same seed creates a fresh run and a new save target.
+            if (host._worldViewKey === key && host._worldRun === sm) return;
+            host._worldRun = sm;
             const wasOpen = host._worldCity === city && host.querySelector('details')?.open;
             const focused = host.contains(document.activeElement);
             host._worldViewKey = key;
             host._worldCity = city;
             host.hidden = !notes.length;
             host.replaceChildren();
+            _drownedEntry(host, city);
             if (!notes.length) return;
             const details = document.createElement('details');
             details.className = 'story-world-notes';
@@ -48697,6 +48779,7 @@
                         forget: obj.loopChoices?.forget === true || obj.lastLoopChoice === 'forget',
                     },
                     fieldEcho: obj.fieldEcho || null,
+                    drownedEcho: typeof obj.drownedEcho === 'string' ? obj.drownedEcho.slice(0,200) : '',
                 adventureArchive: obj.adventureArchive || null,
                     tipsShown: (obj.tipsShown && typeof obj.tipsShown === 'object') ? obj.tipsShown : {},
                     tutorialsSeen: (obj.tutorialsSeen && typeof obj.tutorialsSeen === 'object') ? obj.tutorialsSeen : {},
@@ -48754,6 +48837,11 @@
                 meta.lastLoopChoice = choice;
                 meta.lastLoopChoiceAt = committedAt;
                 meta.fieldEcho = window.FieldJourney?.trace(sm, choice) || null;
+                meta.drownedEcho = window.DrownedLine?.echo(sm.drownedLine, choice) || '';
+            } else if (committedAt > 0 && committedAt === meta.lastLoopChoiceAt && choice === meta.lastLoopChoice
+                    && !meta.drownedEcho && window.DrownedLine?.unlocked(sm.drownedLine)) {
+                meta.drownedEcho = window.DrownedLine.echo(sm.drownedLine, choice);
+                changed = true;
             }
             const rank = meta.loopChoices.remember && meta.loopChoices.forget
                 ? _storyAchievementSetProgress(meta, 'r_both_paths', 1) : 0;
@@ -49964,6 +50052,9 @@
                     ? d.storyEventHostRows : {};
                 sm.starterMemory = _normalizeStarterMemory(d.starterMemory);
                 sm.fieldJourney = window.FieldJourney?.restore(d.fieldJourney) || null;
+                sm.drownedLine = d.drownedLine && window.DrownedLine ? window.DrownedLine.restore(d.drownedLine,d.runSeed,
+                    d.atCrucible ? 9 : Math.max(d.badges|0,cityIndexFromEventIndex(d.eventIndex))) : null;
+                sm.drownedEcho = typeof d.drownedEcho === 'string' ? d.drownedEcho.slice(0,200) : '';
                 sm.loopChoiceCommittedAt = Number.isSafeInteger(d.loopChoiceCommittedAt) && d.loopChoiceCommittedAt > 0 ? d.loopChoiceCommittedAt : 0;
                 sm.storyChoices = d.storyChoices && typeof d.storyChoices === 'object' && !Array.isArray(d.storyChoices) ? d.storyChoices : {};
                 // The old Road 4 gift only existed in prose. Give the current
@@ -52952,6 +53043,8 @@
                     backdropKeyForScene: (k, beat) => _backdropKeyForScene(k, beat),
                     maybeShowRouteInterstitial: (ev, cb) => _maybeShowRouteInterstitial(ev, cb),
                     showFieldHall: () => showHallOfFame(),
+                    midnightTeams: gens => _rollSeededFrontierOpponents(window.FrontierChallenges.find(midnightCard), gens,
+                        {classicMode:true,megaOn:false,teraOn:false,dynaOn:false,zOn:false},6),
                     storyThreadObjectiveLine: () => _storyThreadObjectiveLine(),
                     // City-hub guidance (v30) test handles.
                     pickCityGuideQuote: (c, ctx) => _pickCityGuideQuote(c, ctx),
@@ -54801,7 +54894,9 @@
                 banterPersona: { id: 'wildcard', tier: 0 },
             };
             sm._strngState = null;
-            sm.fieldJourney = window.FieldJourney?.start(sm.runSeed, readStoryMeta().fieldEcho) || null;
+            const priorJourney = readStoryMeta();
+            sm.fieldJourney = window.FieldJourney?.start(sm.runSeed, priorJourney.fieldEcho) || null;
+            sm.drownedEcho = priorJourney.drownedEcho || '';
             // Roll the hidden story tracks after the new run and its seed are live.
             sm.tracks = { main: 'classic_v2', villain: _pickTrack(VILLAIN_TRACKS), extra: _newExtraTrack() };
             assignTrainers(enabledGens);
@@ -58246,6 +58341,11 @@
                             const line = document.createElement('p');
                             line.textContent = window.FieldJourney.echoLine(sm.fieldJourney.echo);
                             _coldOv.querySelector('button').before(line);
+                        }
+                        if (sm.drownedEcho) {
+                            const letter = document.createElement('p');
+                            letter.textContent = sm.drownedEcho;
+                            _coldOv.querySelector('button').before(letter);
                         }
                         const place = window.WorldPresentation?.city(0);
                         _paintWorldScene(_coldOv, place || { background: _storyCityBackgroundUrl(0) });
@@ -69868,7 +69968,66 @@
         let frontierDecision = false;
         let pendingFrontierResult = null;
         let pendingFrontierLadderResult = null;
+        const midnightCard = 'frontier-midnight';
+        function _midnightAvailable() {
+            return !!window.MidnightExpress && !!window.DrownedLine?.unlocked(sm.drownedLine);
+        }
+        function _midnightTeams(card, pools) {
+            const names = [...new Set(pools.flat())].filter(name => {
+                const species = getPssDex()?.species?.get(name);
+                return !species?.requiredItems?.length && !species?.battleOnly;
+            });
+            const cache = new Map(), earlier = new Set();
+            const tools = {
+                base: name => baseStats[name],
+                moves(name) {
+                    if (!cache.has(name)) cache.set(name, (_moveTagIndexResultFor(name)?.all || [])
+                        .filter(move => isMoveAllowed(move) && _storySinglesMoveHasPurpose(move)));
+                    return cache.get(name);
+                },
+                info: ensureMoveData,
+                attack: m => _storyHasReliableAttack(m) && ensureMoveData(m)?.pow > 0,
+                fits: _storyGeneratedMoveFits,
+                item: (name,build,item) => isItemAllowed(item) && _storyBuildHeldItemFits(name,build,item),
+            };
+            return card.themes.map((_,i) => {
+                const rng = StoryRandom.create(window.FrontierChallenges.roundSeed(card.seed,i+1));
+                return window.MidnightExpress.draft(i,names,tools,rng,earlier);
+            });
+        }
+        function _midnightBrief(challenge) {
+            if (challenge?.id !== midnightCard || !window.MidnightExpress) return '';
+            const shift = window.MidnightExpress.shifts[challenge.round-1];
+            if (challenge.status === 'cleared') {
+                const line = sm.drownedLine?.choices?.[3] === 'burn'
+                    ? 'Nobody checks their names at the barrier. Wren counts heads twice and signals the driver.'
+                    : 'A letter comes back from Pallet. In a child’s handwriting, someone has added a stop beside the shelter.';
+                return '<div class="rail-finale"><strong>First light at the coast</strong><p>' + line
+                    + ' Your partner hears the train long before you do. This time it is coming home.</p></div>';
+            }
+            const response = [
+                ['Rapid Spin','Defog','Court Change','Mortal Spin','Taunt'],
+                ['Taunt','Aromatherapy','Heal Bell','Facade','Substitute','Safeguard','Encore'],
+                ['Haze','Clear Smog','Encore','Roar','Whirlwind','Aqua Jet','Extreme Speed','Bullet Punch','Ice Shard','Mach Punch','Quick Attack'],
+            ][challenge.round-1];
+            const roster = challenge.roster || _frontierEligibleRoster(storySettingsGens());
+            let tip = '';
+            for (const slot of roster) {
+                const move = slot.build.m.find(name => response.includes(name));
+                if (!move) continue;
+                tip = '<p>On your team · ' + _esc(pokemonDisplayName(slot.name)) + ' knows ' + _esc(move) + '.</p>';
+                break;
+            }
+            const lineup = challenge.opponents[challenge.round-1].map(({name,build}) =>
+                '<li><b>' + _esc(pokemonDisplayName(name)) + '</b> · ' + _esc(build.i || 'No item')
+                    + '<br>' + _esc(build.m.join(' · ')) + '</li>').join('');
+            return '<div class="rail-brief"><strong>' + shift.name + '</strong><p>' + shift.hint
+                + '</p>' + tip + '<details><summary>Scout all six opponents</summary><ol>' + lineup + '</ol></details></div>';
+        }
         const frontierThemes = Object.freeze({
+            points: 'Wren · Clear hazards before switching',
+            undertow: 'Mara · Break recovery and status',
+            midnight: 'Ivo · Deny setup and keep priority in reserve',
             bulk: 'Break a bulky team',
             speed: 'Outplay fast leads and switches',
             balanced: 'Adapt to a balanced team',
@@ -69995,6 +70154,7 @@
             applyMechanicsToSettings(mechanics);
             Object.assign(settings, buildPrefs);
             try {
+                if (card.id === midnightCard) return _midnightTeams(card,pools);
                 return card.themes.map((theme, index) => {
                     const rng = StoryRandom.create(challenges.roundSeed(card.seed, index + 1));
                     window.storyRngNext = rng;
@@ -70038,6 +70198,7 @@
                 ${!active ? '<p>Three singles battles with the same party.</p>' : ''}
                 ${card ? `<div class="frontier-seed-current">
                     <h4>${card.name}</h4>
+                    ${_midnightBrief(challenge)}
                     ${pending || progressText ? `<p role="status">${pending ? _esc(pendingHelp || '') : progressText}</p>` : ''}
                     ${active && !pending ? `<p>Round ${active.round} of 3 · ${frontierThemes[card.themes[active.round - 1]]}</p>` : ''}
                     <div class="frontier-seed-actions">
@@ -70047,8 +70208,11 @@
                         ${active && !pending ? '<button type="button" onclick="window.StoryMode.frontierEndChallenge()">End challenge</button>' : ''}
                     </div>
                 </div>` : ''}
-                ${!active ? `<div class="frontier-seed-cards">${challenges.catalog.map(entry => {
+                ${!active ? `<div class="frontier-seed-cards">${challenges.catalog.filter(entry => entry.id !== midnightCard || _midnightAvailable()).map(entry => {
                     const best = records[challenges.key(entry.id)]?.bestRound || 0;
+                    if (entry.id === midnightCard) return `<article class="rail-ticket"><p>Midnight Express · Kaizo</p><p>Six partners. Three conductors. One loss ends the trip. ${best === 3 ? 'Brass key earned.' : best ? 'Best ' + best + '/3' : ''}</p>
+                        <details class="rail-scout"><summary>Scout the three teams before locking yours</summary><div></div></details>
+                        <button type="button" onclick="window.StoryMode.frontierChooseChallenge('frontier-midnight')">Choose Midnight Express</button></article>`;
                     return `<article><p>${best === 3 ? `${entry.reward} earned` : `${entry.reward}${best ? ` · Best ${best}/3` : ''}`}</p>
                         <button type="button" onclick="window.StoryMode.frontierChooseChallenge('${entry.id}')">Choose ${entry.name}</button></article>`;
                 }).join('')}</div>` : ''}
@@ -70058,7 +70222,7 @@
             if (!_frontierHubIsOpen() || frontierDecision || _activeFrontierChallenge()) return;
             const challenges = window.FrontierChallenges;
             const card = challenges.find(id);
-            if (!card || !_frontierCheckSeedData()) return;
+            if (!card || (id === midnightCard && !_midnightAvailable()) || !_frontierCheckSeedData()) return;
             if (!_recordFrontierChallenge()) {
                 window.showGameAlert('Your last result is saved. Free some storage to update your career record before starting another challenge.');
                 return;
@@ -70066,6 +70230,10 @@
             const run = sm;
             const runGens = storySettingsGens();
             const roster = _frontierEligibleRoster(runGens);
+            if (id === midnightCard && roster.length !== 6) {
+                window.showGameAlert('Midnight Express needs six non-Egg partners from your enabled generations. You can change your team at the Center.');
+                return;
+            }
             if (!roster.length) {
                 window.showGameAlert('Add a usable Pokémon from the enabled generations to your party at the PC, then return.');
                 return;
@@ -70074,7 +70242,7 @@
             mechanics.classicMode = sm.settings.classicMode !== false;
             frontierDecision = true;
             try {
-                const ok = await window.showGameConfirm(`${card.name} · ${challenges.key(card.id)}\n\n${_frontierRulesLabel(runGens, mechanics)}\n\n${card.themes.map(theme => frontierThemes[theme]).join('\n')}\n\nParty for all three rounds: ${roster.map(slot => slot.name).join(', ')}.\n\nWin all three to earn the ${card.reward}.`);
+                const ok = await window.showGameConfirm(`${card.name} · ${challenges.key(card.id)}\n\n${_frontierRulesLabel(runGens, mechanics)}\n\n${card.themes.map(theme => frontierThemes[theme]).join('\n')}\n\n${id === midnightCard ? 'Hard, then Very Hard twice. No Bag. Each round heals the team. A loss ends the trip. You can scout every move before boarding.\n\n' : ''}Party for all three rounds: ${roster.map(slot => slot.name).join(', ')}.\n\nWin all three to earn the ${card.reward}.`);
                 if (!ok || sm !== run || !_frontierHubIsOpen() || !_frontierCheckSeedData()) return;
                 const opponents = _rollSeededFrontierOpponents(card, runGens, mechanics, roster.length);
                 const next = challenges.normalize({
@@ -70082,7 +70250,8 @@
                     round: 1, status: 'ready', lastCommittedResult: null,
                 });
                 if (!next) {
-                    window.showGameAlert('This challenge could not fill a legal opponent team. Enable more generations or bring a smaller party.');
+                    window.showGameAlert(id === midnightCard ? 'Midnight Express could not fill every team under these rules. Your party is still unlocked.'
+                    : 'This challenge could not fill a legal opponent team. Enable more generations or bring a smaller party.');
                     return;
                 }
                 if (_storeFrontierChallenge(next)) _renderFrontierHub(true);
@@ -70121,6 +70290,14 @@
                 return;
             }
             if (challenge.status === 'ready') {
+                if (challenge.id === midnightCard && window.DrownedView) {
+                    frontierDecision = true;
+                    try {
+                        const board = await window.DrownedView.depart(window.MidnightExpress.shifts[challenge.round-1],
+                            challenge.round, sm.drownedLine?.choices || []);
+                        if (!board || challenge !== _activeFrontierChallenge() || !_frontierHubIsOpen()) return;
+                    } finally { frontierDecision = false; }
+                }
                 challenge = { ...challenge, status: 'in-progress' };
                 if (!_storeFrontierChallenge(challenge)) return;
             }
@@ -70130,7 +70307,8 @@
             state._storyBossProfile = null;
             state._aiLastSwitchTurn = null;
             const theme = window.FrontierChallenges.find(challenge.id).themes[challenge.round - 1];
-            state.frontierRules = {
+            const conductor = challenge.id === midnightCard && window.MidnightExpress?.shifts[challenge.round-1];
+            state.frontierRules = conductor ? {difficulty:conductor.difficulty,aiStyle:conductor.style} : {
                 difficulty: challenge.round === 1 ? 'normal' : 'hard',
                 aiStyle: ['bulk', 'sustain'].includes(theme) ? 'stall' : ['speed', 'setup', 'ace'].includes(theme) ? 'aggro' : 'balanced',
             };
@@ -70147,9 +70325,10 @@
             _hideGameViews();
             try {
                 await startBattle(null, {
-                    id: 'frontier-seed', location: 'Battle Frontier',
+                    id: 'frontier-seed', location: conductor ? conductor.name : 'Battle Frontier',
                     caption: `${window.FrontierChallenges.find(challenge.id).name} · Round ${challenge.round}`,
-                    image: 'sprites/backgrounds/story/recovery-crucible.webp', fallback: 'neutral',
+                    image: conductor ? 'sprites/backgrounds/story/' + ['mineshaft-pass','recovery-lake','victory-road'][challenge.round-1] + '.webp'
+                        : 'sprites/backgrounds/story/recovery-crucible.webp', fallback: 'neutral',
                 });
             } catch (error) {
                 if (frontierFight?.challenge !== challenge) return;
@@ -70258,6 +70437,21 @@
                 html += `</div>`;
             }
             body.innerHTML = html + '</details>';
+            const scout = body.querySelector('.rail-scout');
+            if (scout) scout.ontoggle = () => {
+                if (!scout.open || !scout.isConnected || scout.querySelector('.rail-brief')) return;
+                const host = scout.querySelector('div');
+                if (!_frontierCheckSeedData()) { scout.open = false; return; }
+                const card = window.FrontierChallenges.find(midnightCard);
+                const mechanics = Object.fromEntries(['megaOn','zOn','dynaOn','teraOn'].map(key => [key, !!sm.settings[key]]));
+                mechanics.classicMode = sm.settings.classicMode !== false;
+                const opponents = _rollSeededFrontierOpponents(card,storySettingsGens(),mechanics,6);
+                if (opponents.some(party => party.length !== 6)) {
+                    host.textContent = 'This selection cannot form three legal teams.';
+                    return;
+                }
+                host.innerHTML = opponents.map((_,i) => _midnightBrief({ id:card.id,round:i+1,opponents })).join('');
+            };
             if (focusChallenge) body.querySelector('.frontier-seed-current button')?.focus();
         }
         function frontierStartRun() {

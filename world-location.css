@@ -123,6 +123,114 @@
     .field-line, .field-line + .field-line { font-size: 14px; line-height: 1.25; margin: 5px 0; }
     .field-controls { margin-top: 6px; gap: 6px; }
 }
+.midnight-departure canvas { width:100%; display:block; image-rendering:pixelated; border-bottom:2px solid #d5a664; }
+.midnight-departure .rail-frame { width:min(680px,100%); }
+.midnight-departure .rail-panel { max-height:none; overflow:visible; }
+.midnight-departure .rail-title { width:100%; font:700 26px/1.15 Georgia,serif; color:#ffdda0; margin:0; text-align:left; }
+#screen-story-frontier .frontier-seed-cards .rail-ticket {
+    grid-column:1 / -1; border:1px solid #c69b62; background:linear-gradient(90deg,#0b2028fa,#1d353bc7),url("sprites/backgrounds/story/victory-road.webp") center / cover;
+}
+#screen-story-frontier .rail-ticket p:first-child { font:700 20px/1.2 Georgia,serif; color:#ffe19a; }
+#screen-story-frontier .rail-ticket button { font:700 16px system-ui,sans-serif !important; color:#12202b; background:#ffdf91; }
+.rail-brief, .rail-finale { padding:12px; margin:10px 0; background:#112731; border-radius:8px; color:#e4f2e7; }
+.rail-scout > summary { cursor:pointer; padding:12px 0; color:#b0f0d7; }
+.rail-scout { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+.rail-scout .rail-brief { text-align:left; }
+.rail-brief summary { color:#91e7cd; cursor:pointer; padding:6px; }
+.rail-brief li { margin-bottom:8px; }
+.rail-brief strong, .rail-finale strong { font:700 18px Georgia,serif; color:#ffd799; }
+.rail-finale { background:linear-gradient(90deg,#211f2cee,#15202be0),url("sprites/backgrounds/story/pallet-harbor.webp") center / cover; }
+@media (min-width:530px) and (max-height:520px) {
+    .midnight-departure .rail-frame { display:grid; grid-template-columns:45% 55%; align-items:center; }
+    .midnight-departure .rail-panel { max-height:calc(100dvh - 26px); overflow:auto; }
+}
+/* The Drowned Line */
+.rail-world, .rail-world * { box-sizing:border-box; }
+.rail-world {
+    position:fixed; inset:0; z-index:var(--sn-z-overlay,30000); display:flex; overflow:auto;
+    padding:max(9px,env(safe-area-inset-top)) 9px max(9px,env(safe-area-inset-bottom));
+    background:radial-gradient(ellipse at 50% 20%,#193737,#051218 75%);
+    color:#f3f0d7; overscroll-behavior:contain; font:16px/1.45 system-ui,sans-serif;
+    text-align:left; outline:none;
+}
+.rail-frame {
+    margin:auto; width:min(820px,100%); background:#10232b; flex:none;
+    border:1px solid #68837e; border-radius:14px; overflow:hidden; box-shadow:0 12px 70px #0007;
+}
+.rail-world .rail-head {
+    display:flex; align-items:center; gap:10px; padding:14px 18px; border-bottom:2px solid #c59c5b;
+    background:linear-gradient(115deg,#183c40,#10252c);
+}
+.rail-head>div { flex:1; min-width:0; }
+.rail-kicker, .rail-caption, .rail-stamp { font:700 11px/1.2 system-ui,sans-serif; text-transform:uppercase; letter-spacing:.12em; color:#98e6cd; }
+.rail-head .rail-title { font:700 clamp(19px,4vw,27px)/1.12 Georgia,serif; color:#fff1c8; margin:4px 0 0; overflow-wrap:anywhere; text-align:left; }
+.rail-stamp { white-space:nowrap; padding:7px; color:#ffd587; border:1px dashed #c59c5b; border-radius:4px; }
+.rail-stage { position:relative; background:#0b141b; align-self:center; width:100%; overflow:hidden; }
+.rail-board, .rail-film { width:100%; aspect-ratio:5 / 3; }
+.rail-stage .rail-board { image-rendering:pixelated; cursor:crosshair; vertical-align:middle; touch-action:manipulation; }
+.rail-film { position:relative; overflow:hidden; background:#020509; }
+.rail-memory { display:block; width:100%; height:100%; object-fit:cover; image-rendering:pixelated; }
+.rail-film:has(.rail-memory)::before { content:""; position:absolute; inset:6% 4%; border:6px solid #252331; border-radius:18px; box-shadow:0 0 0 100px #100f19,inset 0 0 0 3px #a07356; }
+.rail-film::after { content:""; position:absolute; inset:0; box-shadow:inset 0 0 50px #08111288; border-block:clamp(10px,2.4vw,22px) solid #030709; }
+.rail-plate { width:100%; height:100%; object-fit:cover; transform:scale(1.04); }
+.rail-film[data-shot="1"] .rail-plate { transform:scale(1.45); transform-origin:30% 65%; }
+.rail-film[data-shot="2"] .rail-plate { transform:scale(1.8); transform-origin:75% 54%; }
+.rail-caption { position:absolute; z-index:1; bottom:11%; left:5%; padding:6px 9px; color:#fff1cf; background:#081215db; }
+.rail-panel { padding:16px; display:flex; flex-wrap:wrap; gap:8px; align-content:center; min-width:0; }
+.rail-hint { display:flex; gap:12px; align-items:center; flex:1 0 100%; }
+.rail-hint img { width:58px; height:58px; object-fit:contain; image-rendering:pixelated; }
+.rail-panel p, .rail-error { font:500 16px/1.45 system-ui,sans-serif; margin:0; color:#f3f0d7; overflow-wrap:anywhere; }
+.rail-panel .rail-info { flex:1 0 100%; margin-bottom:5px; }
+.rail-nav, .rail-stops { width:100%; display:grid; gap:7px; grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr)); }
+.rail-nav { border-top:1px solid #47605f; padding-top:10px; grid-template-columns:repeat(3,minmax(0,1fr)); }
+.rail-world button, #story-world-city .rail-entry, #story-world-crucible .rail-entry {
+    cursor:pointer; padding:9px 10px; min-height:44px; font:650 15px/1.25 system-ui,sans-serif !important;
+    background:#20454c; border:1px solid #56887f; color:#f0fff2; border-radius:8px; white-space:normal;
+    overflow-wrap:anywhere; letter-spacing:normal; flex:1 1 auto;
+}
+.rail-world .rail-head button { flex:none; background:#10242c; }
+.rail-world button.rail-primary { background:#f6cb80; color:#1e2426; border-color:#ffe9ad; }
+.rail-world button:disabled { opacity:.58; cursor:default; }
+.rail-world button:enabled:hover { filter:brightness(1.18); }
+.rail-world button:focus-visible, .rail-entry:focus-visible { outline:3px solid white; outline-offset:2px; }
+.rail-world .rail-warning { width:100%; color:#ffce83; }
+.rail-error:not(:empty) { padding:12px 20px; color:#ffbfa7; }
+#story-world-city .rail-entry, #story-world-crucible .rail-entry {
+    display:block; text-align:left; width:100%; padding:14px 18px; min-height:72px; margin:8px auto;
+    border-color:#af955b; background:linear-gradient(95deg,#071819f5 15%,#0b212acf 57%,transparent),url("sprites/backgrounds/story/mineshaft-pass.webp") center 47% / cover;
+}
+.rail-entry span { display:block; color:#ffdb91; margin-bottom:4px; }
+@media (min-width:760px),(min-width:530px) and (max-height:520px) {
+    .rail-content { display:grid; grid-template-columns:55% 45%; align-items:center; }
+    .rail-frame { width:min(1020px,100%); }
+    .rail-panel { max-height:calc(100dvh - 116px); overflow:auto; align-content:flex-start; }
+}
+@media (max-width:480px),(max-height:520px) {
+    .rail-world .rail-head { padding:9px 11px; gap:6px; }
+    .rail-world .rail-panel { padding:11px; }
+    .rail-world .rail-panel p { font-size:15px; }
+    .rail-world button { padding:7px; font-size:14px !important; }
+    .rail-kicker { font-size:10px; }
+    .rail-hint img { width:42px; height:42px; }
+    .rail-stops { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .rail-head .rail-title { font-size:19px; }
+    .rail-world .rail-hint { gap:8px; }
+}
+@media (max-height:520px) and (min-width:530px) {
+    .rail-world .rail-head { padding:4px 10px; }
+    .rail-world .rail-frame { max-width:min(100%,165dvh + 200px); }
+    .rail-panel { max-height:calc(100dvh - 80px); }
+    .rail-stage { max-height:calc(100dvh - 80px); display:grid; place-items:center; }
+    .rail-stage .rail-board, .rail-stage .rail-film { max-width:calc((100dvh - 80px)*5/3); }
+    .rail-nav { grid-template-columns:1fr 1fr; }
+}
+@media (prefers-reduced-motion:no-preference) {
+    .rail-arrive .rail-board { animation:rail-wake .48s ease-out both; }
+    .rail-plate { animation:rail-wake .6s ease-out both; }
+    .rail-film::after { animation:rail-open .6s ease-out; }
+    @keyframes rail-wake { from { opacity:.05; filter:brightness(.5); } to { opacity:1; filter:brightness(1); } }
+    @keyframes rail-open { from { clip-path:inset(48% 0); } to { clip-path:inset(0); } }
+}
 /* Readable place frames for the town, road and Atlas. */
 #screen-story-menu {
     gap: 10px;
