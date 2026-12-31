@@ -2,6 +2,12 @@
 
 Use this reference when a task says “all battles,” “all modes,” “battle screen on mobile,” “generation rules,” or “enemy builds.” Include each appropriate entry path below, from the first decision to re-entry after the result. Story route placement and unlock timing live in the world reference. Party, Bag and Pokémon Summary have their own field tools reference. [WORLD.md](WORLD.md) · [FIELD_TOOLS.md](FIELD_TOOLS.md)
 
+## First badge matches
+
+[Combat](../../data/story/first-badge/combat.js) authors the sets, lead slots and decisions for three level-50 singles matches. It uses ClassicSimulation for legal requests, damage, switches, status, held items and snapshots. Seed and encounter fix the initial random stream. The opponent decides from the board before either command resolves. Story shows incoming moves, Normal uses full leader teams, Hard adds trained spreads and tactical switches, and Kaizo adds specialized spreads and items. Preview exposes the opponent’s sets. Team lets the player swap held items and the last move, change training or pick a lead for free.
+
+[Battle screen](../../data/story/first-badge/arena.js) shows type multipliers against the current target. Select an attack or press 1–4, or choose a switch. Inspect shows move effects. Retry returns to preview with full health and restored items. [Regression](../../tests/suites/first-badge.test.js) covers both Electric immunities, native restore and the jammed relay.
+
 ## Quick Battle, draft and other entry points
 
 | Entry | Player-facing states to cover | Runtime anchors |

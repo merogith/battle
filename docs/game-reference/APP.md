@@ -2,6 +2,10 @@
 
 Use this reference for title and entry flows, shared navigation, preferences, room forms, local data, installation and release changes. Runtime identifiers can be searched even when source line numbers move. For a full interface change, follow the linked feature checks as well as the shared controls in this document.
 
+## First badge entry
+
+**North Road** on the public title and **North Road · First badge** in the Story menu open [the rebuilt chapter](../../data/story/first-badge/index.html). Its title offers Continue or New run. The latter requires a separate Begin in Pallet action. The local browser key `pbs_north_road_first_badge_v1` stores the chapter, crossing memories and any in-progress simulator prompt on each action. The main campaign’s Continue and save tools apply to the main campaign only. The chapter has no save transfer to the League campaign. [Browser test](../../tests/visual/first-badge.mjs)
+
 ## App title
 
 | Surface | Player-facing states and controls | Source and checks |

@@ -18,7 +18,7 @@
       "scopes": ["app", "story", "mobile"],
       "views": ["index.html#title", "battle.html#screen-menu"],
       "catalogs": {"title-links": "*", "entry-handlers": "*", "app-title-ids": "*"},
-      "checks": ["tests/visual/deferred-startup.mjs", "tests/visual/navigation-unification.mjs"],
+      "checks": ["tests/visual/first-badge.mjs", "tests/visual/deferred-startup.mjs", "tests/visual/navigation-unification.mjs"],
       "registerEntries": ["any-public-exit"],
       "register": ["onboarding", "layout"]
     },
@@ -85,11 +85,11 @@
       "id": "story-opening",
       "title": "New adventure, trainer profile, Pallet and Professor",
       "guide": "WORLD.md",
-      "scopes": ["city", "story", "mobile", "progression"],
+      "scopes": ["city", "story", "mobile", "progression", "battles", "app"],
       "views": ["battle.html#screen-story-menu", "battle.html#screen-story-trainercreate", "battle.html#screen-story-professor"],
       "catalogs": {"city-live-actions": ["professor"], "tutorial-scenes": "*"},
-      "checks": ["tests/visual/story-onboarding.mjs", "tests/visual/story-first-crossing.mjs", "tests/visual/story-resume-notebook.mjs", "tests/suites/story-guidance-polish.test.js", "tests/visual/keyboard-navigation.mjs", "tests/visual/story-starter-parity.mjs", "tests/visual/navigation-unification.mjs"],
-      "registerEntries": ["story-run-configuration", "J01", "J02", "J19", "any-player-selected-route"],
+      "checks": ["tests/visual/first-badge.mjs", "tests/suites/first-badge.test.js", "tests/visual/story-onboarding.mjs", "tests/visual/story-first-crossing.mjs", "tests/visual/story-resume-notebook.mjs", "tests/suites/story-guidance-polish.test.js", "tests/visual/keyboard-navigation.mjs", "tests/visual/story-starter-parity.mjs", "tests/visual/navigation-unification.mjs"],
+      "registerEntries": ["first-badge-chapter", "story-run-configuration", "J01", "J02", "J19", "any-player-selected-route"],
       "register": ["onboarding"]
     },
     {

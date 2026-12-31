@@ -2,6 +2,12 @@
 
 A playable, noncommercial fan project with turn-based battles and a single-player story mode. [Play in your browser](https://merogith.github.io/battle/)
 
+## First badge playtest
+
+Run `npm start` and choose **North Road** on the title screen, or open [the chapter](http://localhost:5173/data/story/first-badge/index.html) on the local server. Pallet, Breakwater and Flintreach form one replayable chapter. It ends at the first badge. Normal and seed `1` give a reproducible first run. Try the other crossing with the same seed to compare routes. The main campaign below keeps its own save.
+
+[Chapter controls and checks](docs/game-reference/WORLD.md#story-opening) · [Battle rules](docs/game-reference/BATTLES.md#first-badge-matches)
+
 ## North Road campaign
 
 Travel from Pallet to the Pokémon League. A road decision can change the noticeboard, a local resident’s response, or a record you find in a later town. The Field Archive lets you revisit earlier accounts and inspect earned keepsakes. After the League, the Battle Frontier offers three optional offline seed challenges.

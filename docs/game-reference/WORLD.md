@@ -4,6 +4,19 @@ Use the stable row IDs and content keys here when changing Story. The timeline i
 
 ## story-opening
 
+### First badge playtest
+
+[North Road](../../data/story/first-badge/index.html) is an alternate opening on the title and Story menu. The chapter uses the first three seeded Overworld maps. Tap a labeled stop to walk and interact, tap the path to move, or use arrows/WASD and Enter. Gold markers show the next objective. Each exit closes the previous area.
+
+1. Choose a starter at the Pallet lab and answer the lamp. The keeper opens a side path to a Choice Scarf.
+2. On Breakwater, choose the rope bridge for Drilbur and a guaranteed Electric opener from the leader, or the spillway for Electrike, the payroll and a scarf. The gauge reveals a buoy radio that exposes two calls in each Gym match. The spar with Kit allows retries or a loss that advances the story.
+3. In Flintreach, the board opens the optional tunnel. Repeat the knock code to unlock Leftovers. Catch the third team member in the grass, beat Dena and challenge Mara. Each win advances one checkpoint.
+4. After the badge, broadcast or seal the register. A second clear via the other crossing unlocks a final line. New runs remember completed crossings and start with an empty party.
+
+Run `node --test tests/suites/first-badge.test.js` for state and battle checks. With `npm start` running, use `node tests/visual/first-badge.mjs` for desktop Normal, mobile-width Kaizo, a deliberate loss, team editing, battle restore, both endings and the shared clue. Set `CHROMIUM_PATH` to use an installed Chromium. [State](../../data/story/first-badge/journey.js) · [Scenes](../../data/story/first-badge/story.js) · [Maps](../../data/story/first-badge/map.js)
+
+### Main campaign
+
 | Surface | In-game sequence and conditions | Check |
 | --- | --- | --- |
 | Adventure entry | Story menu starts or continues the journey. New run rules, enabled generations and mechanics, seed and trainer create determine the pool. The trainer screen handles name, portrait and rival. | Start a fresh default run, restricted generation run, seeded replay, continue and abandon confirmation. Confirm that town resumes at the current objective and that Back from a facility still restores its launcher. Keep the player's name and actual portrait consistent across dialogue, battles and records. |
