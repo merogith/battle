@@ -40,6 +40,8 @@ function packageFiles(directory, payload) {
   for (const relative of ['ATTRIBUTION.md', 'LICENSE', '.nojekyll']) {
     if (fs.existsSync(path.join(root, relative))) fs.writeFileSync(path.join(directory, relative), '');
   }
+  fs.mkdirSync(path.join(directory, 'playtest'));
+  fs.copyFileSync(path.join(root, '.github/pages/playtest/index.html'), path.join(directory, 'playtest/index.html'));
   const listed = entries.map(([u, contents]) => ({
     u, h: hash(contents), b: Buffer.byteLength(contents), ...(u === 'sprites/compact-frames.bin' ? { p: 'compact' } : {}),
   }));
@@ -56,6 +58,7 @@ test('artifact verification rejects missing reachable CSS and artwork even with 
   try {
     const variants = [
       ['complete', null, null],
+      ['changed-playtest', null, 'Missing or changed playtest page'],
       ['missing-style', 'home-menu.css', 'Missing release dependency: index.html → home-menu.css'],
       ['missing-art', 'sprites/placeholder.svg', 'Missing release dependency: home-menu.css → sprites/placeholder.svg'],
     ];
@@ -64,8 +67,9 @@ test('artifact verification rejects missing reachable CSS and artwork even with 
       const payload = { ...files };
       if (omitted) delete payload[omitted];
       packageFiles(directory, payload);
+      if (kind === 'changed-playtest') fs.writeFileSync(path.join(directory, 'playtest/index.html'), 'changed');
       const result = spawnSync(process.execPath, [verify, '--verify', '--out-dir', directory], { encoding: 'utf8' });
-      assert.equal(result.status, omitted ? 1 : 0, result.stderr);
+      assert.equal(result.status, message ? 1 : 0, result.stderr);
       if (message) assert.ok(result.stderr.includes(message), result.stderr);
     }
   } finally {

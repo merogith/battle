@@ -50,6 +50,11 @@ if (!publishedFiles.has('sw.js') || !workerVersion || workerVersion !== manifest
 const reachable = verifyReleaseGraph(source, publishedFiles);
 const supplementalFiles = ['offline-assets.json', 'ATTRIBUTION.md', 'LICENSE', '.nojekyll'].filter(name =>
   fs.existsSync(path.join(root, name)));
+// The opt-in chapter stays outside the game's shell, asset manifest and save slot.
+// Built from merogith/battle@fc1f5646eb8be61778a44b8c796ead697af57db1.
+const playtest = 'playtest/index.html';
+const playtestSource = path.join(root, '.github/pages', playtest);
+const playtestTarget = path.join(out, playtest);
 if (verify) {
   const actual = JSON.parse(fs.readFileSync(path.join(out, 'release.json'), 'utf8'));
   if (Object.keys(metadata).some(key => actual[key] !== metadata[key])) {
@@ -58,7 +63,10 @@ if (verify) {
   for (const name of supplementalFiles) {
     if (!fs.existsSync(path.join(out, name))) throw new Error(`Missing release file: ${name}`);
   }
-  const expectedFiles = new Set([...publishedFiles, ...supplementalFiles, 'release.json']);
+  if (!fs.existsSync(playtestTarget) || !fs.readFileSync(playtestSource).equals(fs.readFileSync(playtestTarget))) {
+    throw new Error('Missing or changed playtest page');
+  }
+  const expectedFiles = new Set([...publishedFiles, ...supplementalFiles, 'release.json', playtest]);
   for (const relative of fs.readdirSync(out, { recursive: true })) {
     if (!fs.statSync(path.join(out, relative)).isDirectory() && !expectedFiles.has(relative.split(path.sep).join('/'))) {
       throw new Error(`Unexpected file in the tested artifact: ${relative}`);
@@ -75,6 +83,8 @@ if (verify) {
   for (const name of supplementalFiles) {
     fs.copyFileSync(path.join(root, name), path.join(out, name));
   }
+  fs.mkdirSync(path.dirname(playtestTarget), { recursive: true });
+  fs.copyFileSync(playtestSource, playtestTarget);
   fs.writeFileSync(path.join(out, 'release.json'), JSON.stringify(metadata, null, 2) + '\n');
 }
 console.log(`Verified ${manifest.fileCount} files and ${reachable.size} reachable paths; Pages artifact: ${path.relative(root, out)}/ (${manifest.version})`);
