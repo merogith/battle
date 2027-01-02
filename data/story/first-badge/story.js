@@ -38,7 +38,12 @@ export function scene(s,data) {
     case 'signal':return frame('Incoming dispatch • Iona','“There are people down there.”',
       'A voice crackles out of the lamp. “They took the mine lift off the grid. The Gym is the only thing still drawing power.” A wave cuts her off.<br><br>The road gate clicks open. The keeper is waving from the fork.',
       next,sprite(starter));
-    case 'keeper':return frame('Lightkeeper','The mail for tomorrow',
+    case 'keeper':
+      if(s.scarf)return frame('Lightkeeper','The knot in the wool',
+        'The keeper touches the fringe of the red scarf. “I taught Iona that knot. Can’t undo it with cold hands, though.” He turns his palms to the lamp.',next,person('Sailor'));
+      if(s.keeperReturn)return frame('Lightkeeper','A spare key',
+        '“Try the locker marked Lost mail. I’ll keep the light on for you.”',next,person('Sailor'));
+      return frame('Lightkeeper','The mail for tomorrow',
       '“I kept signing for her bag after the funeral. Seemed rude to stop.” He hands you a brass key. A trail of wet footprints leads away from the pier.<br><br>Look for <b>Lost mail</b> on the Pallet map. The key fits the locker there.',next,person('Sailor'));
     case 'letter':return frame('Lost mail • Choice Scarf','Postmarked tomorrow',
       'A scarf, still warm. A note sewn into the hem reads “If I miss the ferry, let my brother light the way.”<br><br>Equip the Choice Scarf in Team for extra Speed. It locks you into one move until you switch.',next);
@@ -118,7 +123,7 @@ export function scene(s,data) {
       (rope?'Iona leads the crew out through the culvert. She asks you to carry the only list of the survivors.':'You hide one copy inside Wren’s lunch tin. The second leaves town inside a red scarf.'))+
       (s.memories.length===2?'<br><br><b>Both crossings remembered.</b> Hold the payroll against the light. The next shift is in your handwriting, '+who+'. It starts tomorrow.':'<br><br>Try the other crossing to uncover the last line of the register.')+
       (s.stranger||s.bond?'<br><br>'+esc(sideEcho(s)):'')+'<br><br>Seed '+s.seed+' • '+s.steps+' steps • '+s.attempts.reduce((x,y)=>x+y,0)+' battles • '+s.last.turns+' turns against Mara',
-      primary('Continue to Mineshaft Pass','pass')+btn('New run','new')+btn('Read journal','journal'),badge);
+      primary('Continue to Mineshaft Pass','pass')+btn('Stay in Flintreach','map')+btn('New run','new')+btn('Read journal','journal'),badge);
     default:throw Error('Unknown chapter page');
   }
 }

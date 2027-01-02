@@ -104,3 +104,37 @@ test('The bakery has a retry checkpoint, two common departures and one token and
     assert.equal(s.departed,outcome);
   }
 });
+
+test('After the verdict the Gym becomes a lift. A missed token can be recovered without losing the badge or repeating the scales',()=>{
+  let s=oldEnding(1);
+  step(s,'map');
+  assert.equal(landmarks(s).find(l=>l.key==='gym').label,'Mine lift');
+  enter(s,'gym');
+  assert.equal(s.page,'lowerLift');
+  step(s,'pass');
+  enter(s,'tin');enter(s,'scales');step(s,'balance','assist');
+  enter(s,'lift');step(s,'raise');enter(s,'phone');
+  assert.ok(!landmarks(s).find(l=>l.key==='phone').done);
+  assert.ok(s.missedCall);
+  s=reload({...s,phone:true});
+  assert.ok(!s.phone);
+  step(s,'rewind');
+  assert.equal(s.zone,2);
+  assert.equal(goal(s)[0],'X');
+  enter(s,'raid');step(s,'challenge');complete(s,false,'try again',3);
+  step(s,'map');enter(s,'gym');step(s,'pass');
+  assert.equal(s.page,'phone');
+  assert.equal(s.zone,3);
+  step(s,'rewind');
+  enter(s,'raid');step(s,'challenge');complete(s,true,'',6);
+  assert.equal(goal(s)[0],'E');
+  step(s,'map');enter(s,'gym');step(s,'pass');
+  s=reload(s);
+  assert.equal(s.zone,3);
+  assert.equal(s.page,'phone');
+  assert.ok(s.phone&&s.raid&&s.lift&&s.balanced&&s.badge);
+  assert.equal(s.decision,'send');
+  assert.equal(s.log.filter(l=>l.startsWith('Dialed 11.')).length,1);
+  assert.equal(s.log.filter(l=>l.startsWith('Token 11 connected')).length,1);
+  step(s,'rewind');assert.equal(s.zone,3);
+});

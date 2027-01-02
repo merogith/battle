@@ -22,7 +22,7 @@ export function mapView(s) {
   const points=landmarks(s);
   const local=points.find(p=>p.pos===here(s));
   return `<section class="region chart">
-    <div class="chartHead"><h2>${name}</h2><span>${weather[s.zone]}</span><time>${s.zone===4&&s.baker?'01:01':hours[s.zone]}</time></div>
+    <div class="chartHead"><h2>${name}</h2><span>${weather[s.zone]}</span><time>${s.zone===4&&s.baker?'01:01':s.zone===2&&s.rewind?'00:41':hours[s.zone]}</time></div>
     <div class="map">
       <canvas width="544" height="343" aria-label="Walking map of ${name}"></canvas>
       ${points.map(({key,label,done,main,mark})=>`<button class="pin${main?' target':done?' visited':mark==='?'?' secret':''}" data-go="visit" data-v="${key}" aria-label="${esc(label)}${main?', current objective':done?', visited':''}"><span>${esc(label)}</span></button>`).join('')}

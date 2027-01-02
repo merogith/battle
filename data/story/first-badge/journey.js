@@ -13,7 +13,8 @@ export function start(name,seed,difficulty,previous) {
 export const places=['Pallet Town','Breakwater Road','Flintreach Town','Mineshaft Pass','Kettlestone'];
 export function goal(s) {
   if(s.zone>=3)return nightGoal(s);
-  if(s.badge)return ['E',s.decision?'Follow the lift to Mineshaft Pass.':'You earned the Relay Badge.'];
+  if(s.badge&&s.rewind&&!s.raid)return ['X','Win token 11 at the raid or take the Mine lift.'];
+  if(s.badge)return ['E',s.decision?'Take the Mine lift to Mineshaft Pass.':'You earned the Relay Badge.'];
   if(!s.party.length)return ['A','Meet your first partner at the lab.'];
   if(!s.lamp)return ['B','Answer the signal at the pier lamp.'];
   if(!s.zone)return ['E','Take the road gate to Breakwater Road.'];
@@ -38,7 +39,7 @@ export function landmarks(s) {
   const records=[
     [['A','Lab','lab',s.party.length>0],['B','Pier lamp','lamp',s.lamp],['W','Keeper','keeper',s.keeper],['?','Lost mail','letter',s.scarf],['X','Day Care','daycare',s.bond],['E','Road gate','gate']],
     [['A','Rope bridge','rescue',s.route==='rescue'],['B','Spillway','sluice',s.route==='sluice'],['W','Gauge','gauge',s.gauge],['?','Buoy','buoy',s.buoy],['X','Stranger','stranger',s.stranger],['E',s.rival?'Flintreach':'Kit','rival',s.rival]],
-    [['A','Shift board','board',s.board],['B','Tall grass','grass',s.party.length===3],['W','Clinic','clinic',s.clinic],['?','Tunnel','tunnel',s.rescued],['X','Raid','raid',s.raid],['E',s.trainer?'Leader':'Gym','gym']],
+    [['A','Shift board','board',s.board],['B','Tall grass','grass',s.party.length===3],['W','Clinic','clinic',s.clinic],['?','Tunnel','tunnel',s.rescued],['X','Raid','raid',s.raid],['E',s.decision?'Mine lift':s.trainer?'Leader':'Gym','gym']],
     [['A','Scales','scales',s.balanced],['B','Lift','lift',s.lift],['W','Lunch tin','tin',s.tin],['?','Phone','phone',s.phone],['E','Kettlestone','town']],
     [['A','Café','cafe',s.tea],['B','Baker','baker',s.baker],['W','Table','visitor',s.visitor],['?','Back stairs','stairs',s.pits],['E','Last train','train',s.departed]]
   ][s.zone];
@@ -69,6 +70,7 @@ export function enter(s,key){
   if(s.zone>=3)nightEnter(s,key,openPath);
   switch(key){
     case 'keeper':
+      if(s.keeper)s.keeperReturn=true;
       if(!s.keeper){s.keeper=true;openPath(s);s.log.push('The keeper marked Lost mail in Pallet. Use the key before leaving.');}
       break;
     case 'letter':
@@ -87,7 +89,10 @@ export function enter(s,key){
       }
       break;
     case 'clinic':s.clinic=true;break;
-    case 'gym':if(s.board&&s.party.length===3){s.fight=s.trainer?2:1;s.page='scout';}break;
+    case 'gym':
+      if(s.decision&&s.badge)s.page='lowerLift';
+      else if(s.board&&s.party.length===3){s.fight=s.trainer?2:1;s.page='scout';}
+      break;
     case 'rival':if(s.route&&!s.rival){s.fight=0;s.page='scout';}break;
   }
 }
@@ -195,6 +200,8 @@ export function loadState(raw){
     (p.item&&!kit(s).includes(p.item))))throw Error('Unknown team in chapter save');
   if(!Array.isArray(s.attempts)||!Number.isInteger(s.lead)||s.lead<0||s.lead>=Math.max(1,s.party.length))throw Error('Unreadable chapter team');
   s.attempts=Array.from({length:6},(_,i)=>Number.isInteger(s.attempts[i])?s.attempts[i]:0);
+  // Earlier snapshots marked the phone as complete even without the token.
+  if(s.phone&&!s.raid){delete s.phone;s.missedCall=true;}
   s.walk=world.restore(s.walk,s.seed);
   return s;
 }

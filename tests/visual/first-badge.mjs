@@ -58,6 +58,9 @@ async function run(rope){
   await press('map','visit.keeper','map','visit.letter','map','visit.lab','starter.Tepig','map');
   await checkMap();
   await shot('starter');
+  await press('visit.keeper');
+  assert.match(await visible(),/knot in the wool/i);
+  await press('map');
   if(rope){
     await press('visit.daycare','side:nest','side:heat.0');
     await reload();
@@ -121,7 +124,7 @@ async function run(rope){
   await reload();
   await shot('end');
   if(rope){
-    await press('pass','map','visit.tin','map');
+    await press('map','visit.gym','pass','map','visit.tin','map');
     await checkMap();
     await shot('pass');
     await press('visit.phone','map','visit.scales','crate.0','crate.2','balance','map','visit.lift','raise','map','visit.town','town','map','visit.cafe','pour.asa','map');
@@ -140,8 +143,18 @@ async function run(rope){
     assert.match(await visible(),/Postage paid/);
     await reload();
     await shot('credits');
+  }else{
+    await press('pass','map','visit.tin','map','visit.scales','balance.assist','map','visit.phone','rewind');
+    await checkMap();
+    await reload();
+    await press('visit.raid','challenge','battle','m.1','m.1','m.0','m.0','s.0','m.0','m.0','s.2','m.1','m.1','map','visit.gym','pass');
+    assert.match(await visible(),/A call from tomorrow/);
+    await press('map','visit.lift','raise','map','visit.town','town','map','visit.cafe','pour.wren','map','visit.baker');
+    await press('lead.0','team','train.solid','edit.1','train.solid','edit.2','train.solid','close','battle');
+    await press('m.1','m.1','m.1','m.1','m.0','m.0','m.0','s.1','m.2','s.2','m.0','map','visit.train','depart.crew');
+    assert.match(await visible(),/Twelve seats/);
   }
-  console.log(rope?'Normal, bridge, loss, retry, raid, Day Care and mail train passed':'Kaizo, spillway and second ending passed');
+  console.log(rope?'Normal, bridge, loss, retry, raid, Day Care and mail train passed':'Kaizo, spillway, rewind, recovered raid and crew train passed');
 }
 try{
   await p.goto(base);

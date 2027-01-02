@@ -22,8 +22,13 @@ export function nightEnter(s,key,openPath){
     s.log.push('Wren ordered two teas every night. Find the Phone on the Mineshaft Pass map before crossing to Kettlestone.');
   }
   if(key==='phone'&&!s.phone){
-    s.phone=true;
-    s.log.push(s.raid?'Token 11 connected a call from tomorrow. The workers ride in the mail car.':'A recorded message asks for token 11. The line goes dead.');
+    if(s.raid){
+      s.phone=true;
+      s.log.push('Token 11 connected a call from tomorrow. The workers ride in the mail car.');
+    }else if(!s.missedCall){
+      s.missedCall=true;
+      s.log.push('Dial 11 on the phone in the Pass to return to the quarry raid. The lift brings you back.');
+    }
   }
   if(key==='cafe'&&!s.cafe){
     s.cafe=true;openPath(s);
@@ -32,10 +37,21 @@ export function nightEnter(s,key,openPath){
 }
 export function nightStep(s,action,value){
   switch(action){
+    case 'rewind':
+      if(s.page==='phone'&&s.zone===3&&s.missedCall&&!s.raid&&s.badge&&s.decision){
+        if(!s.rewind)s.log.push('Dialed 11. Back at the quarry, eleven minutes earlier. The badge is still in my pocket.');
+        s.rewind=true;s.zone=2;s.page='map';delete s.trail;
+      }
+      break;
     case 'pass':
-      if(s.page==='ending'&&s.badge&&s.decision){
-        s.zone=3;s.page='nightfall';delete s.trail;
-        s.log.push('The lift clock is eleven minutes slow.');
+      if(['ending','lowerLift'].includes(s.page)&&s.zone===2&&s.badge&&s.decision){
+        s.zone=3;delete s.trail;
+        if(s.rewind){
+          s.page='phone';nightEnter(s,'phone');
+        }else{
+          s.page='nightfall';
+          s.log.push('The lift clock is eleven minutes slow.');
+        }
       }
       break;
     case 'crate':{
@@ -96,6 +112,10 @@ export function nightScene(s,frame,echo){
     case 'raidOut':return frame('Raid cleared • Token 11','It was holding the line',
       'When the siren cuts out, the balloon drifts up. The far end of its cord is tied around a miner’s wrist. He lets go. “Clever little thing. Kept the whole line above water.”<br><br>Keep the token for a payphone beyond the Gym.',
       next,sprite('Drifloon'));
+    case 'lowerLift':return frame('Flintreach • Lower lift',s.rewind?'Eleven minutes to spare':'Doors closing',
+      s.rewind?(s.raid?'The brass token is warm in your hand. The phone is ringing at the bottom of the shaft.':'The call can wait. Take the lift back to the Pass or try the raid for token 11.'):
+        'Kit holds the door. “Ready? Wren says he can get us to the station.”',
+      primary(s.rewind?'Return to the phone':'Descend to the Pass','pass')+back,person('Backpacker'));
     case 'nightfall':return frame('Episode 02 • Mineshaft Pass','Eleven missing minutes',
       'The lift descends. Wren checks his watch. “Three minutes past one.” The station clock reads 00:52.<br><br>He presses a single ticket into your palm. “At one the baker starts this shift over. We’ve been missing that train for six years.”',
       primary('Follow the tracks','map'),person('Worker'));
@@ -115,13 +135,14 @@ export function nightScene(s,frame,echo){
       (s.raid?' Your brass token fits the slot.':''),next);
     case 'phone':return frame('Service phone',s.raid?'A call from tomorrow':'Please deposit token 11',
       s.raid?'Your own voice. Out of breath. “Listen. The guard checks tickets at the front. I got twelve people into the mail car. Tell them to lie down.” The line clicks. You hear yourself dial.':
-      'A metallic voice repeats “Eleven” until you hang up. A balloon is scratched into the coin slot. Someone in the quarry must know what it means.',next);
+      'A voice repeats “Eleven.” You turn the dial. In the receiver you hear the quarry siren, eleven minutes ago.<br><br><b>Dial 11</b> to return to Flintreach for the Drifloon raid. Your badge and puzzle progress stay with you. Take the Mine lift back. The call is optional.',
+      s.raid?next:primary('Dial 11 • Go back','rewind')+btn('Stay in the Pass','map'));
     case 'lift':return frame('Lift cage',s.lift?'One ticket, twice':'An empty cage',
       s.lift?'As the cage rises, a second ticket floats out. Same number. Same little crescent where Wren bit the corner. The footbridge swings down.':
         s.balanced?'The weight holds. A time card in the cage bears today’s date and a six-year streak of perfect attendance.':'The brake is on. Balance the scales on the other side of the shaft.',
       s.balanced&&!s.lift?primary('Raise the cage','raise')+back:next);
     case 'town':return frame('Footbridge','Kettlestone, one mile',
-      s.lift?'You smell fresh bread. The bridge will swing shut when you cross.'+(s.tin&&!s.phone?' You haven’t tried the phone in the Pass yet.':''):'The bridge is still up. Raise the lift first.',
+      s.lift?'You smell fresh bread. The bridge will swing shut when you cross.'+(s.tin&&!s.phone&&!s.missedCall?' You haven’t tried the phone in the Pass yet.':''):'The bridge is still up. Raise the lift first.',
       s.lift?primary('Cross over','town')+back:next);
     case 'counter':return frame('Kettlestone • 00:52','The usual?',
       'A woman in a floury apron shouts from the bakery. “Tell Wren his tea’s getting cold.”<br><br>On the platform a conductor tears a ticket in half, sticks the halves together and tears it again.',
