@@ -67,7 +67,7 @@ Gauntlet scores opens a shared modal with loading, empty and service unavailable
 
 ## App delivery
 
-The separate [first badge playtest](../../.github/pages/playtest/index.html) is a standalone snapshot of [the rebuild branch at fc1f564](https://github.com/merogith/battle/tree/fc1f5646eb8be61778a44b8c796ead697af57db1/data/story/first-badge). The Pages builder copies it to `playtest/index.html` and verifies the bytes separately from the main release. It uses `pbs_north_road_first_badge_v1` for saves. The main menu, service worker, offline manifest and campaign saves do not change when the snapshot is replaced. Run `node --test tests/suites/release-graph.test.js` to check packaging.
+The separate [two-episode North Road playtest](../../.github/pages/playtest/index.html) is a standalone snapshot of [the rebuild branch at 43dad46](https://github.com/merogith/battle/tree/43dad46f1fcaf68f54abdff3a22adac89455fcf3/data/story/first-badge). The Pages builder copies it to `playtest/index.html` and verifies the bytes separately from the main release. It uses `pbs_north_road_first_badge_v1` for saves and `pbs_north_road_first_badge_v1_effects` for the sound preference. The main menu, service worker, offline manifest and campaign saves do not change when the snapshot is replaced. Run `node --test tests/suites/release-graph.test.js` to check packaging.
 
 | Surface or layer | Review coverage |
 | --- | --- |

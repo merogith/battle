@@ -51,7 +51,7 @@ const reachable = verifyReleaseGraph(source, publishedFiles);
 const supplementalFiles = ['offline-assets.json', 'ATTRIBUTION.md', 'LICENSE', '.nojekyll'].filter(name =>
   fs.existsSync(path.join(root, name)));
 // The opt-in chapter stays outside the game's shell, asset manifest and save slot.
-// Built from merogith/battle@fc1f5646eb8be61778a44b8c796ead697af57db1.
+// Built from merogith/battle@43dad46f1fcaf68f54abdff3a22adac89455fcf3.
 const playtest = 'playtest/index.html';
 const playtestSource = path.join(root, '.github/pages', playtest);
 const playtestTarget = path.join(out, playtest);
