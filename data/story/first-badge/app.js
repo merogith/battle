@@ -1,3 +1,6 @@
+import {harbor} from './harbor.js';
+import {sound} from './sounds.js';
+import {sideStep} from './side.js';
 import {slot,start,loadState,goal,places,enter,step,complete,walkTo,knocks,equip} from './journey.js';
 import {difficulty,levels,createBattle,restoreBattle,resolve,coaching,starters} from './combat.js';
 import {esc,btn,primary,sprite,backdrop,placesArt} from './ui.js';
@@ -15,8 +18,10 @@ const [species,moves,chart,campaign]=await Promise.all(
   ['../../species.json','../../moves.json','../../type-chart.json','../campaign.json'].map(read)
 );
 const data={species:species[9],moves:moves[9],chart,campaign};
+let audioOn=false;
 let s=null,title=true,busy=false,current=0,mode='',raw=null,broken=false;
 try{
+  audioOn=localStorage.getItem(slot+'_effects')==='1';
   raw=localStorage.getItem(slot);
   s=loadState(raw);
 }catch{broken=true;}
@@ -27,39 +32,49 @@ function save(next) {
   raw=serialized;
   s=next;
 }
+function effects(){
+  const wave=audioOn?'<path d="M15 7q5 5 0 10M18 4q8 8 0 16"/>':'<path d="m16 9 6 6m-6 0 6-6"/>';
+  return `<button class="audio" data-go="audio" aria-label="Sound effects" title="Sound effects" aria-pressed="${audioOn}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M2 9h4l6-5v16l-6-5H2Z"/>${wave}</svg></button>`;
+}
 function titleView(){
-  const resume=s?primary(s.badge&&s.page==='ending'?'View ending':'Continue','resume'):'';
+  const offered=s?.party.length?s.party.map(p=>p.name):starters(5);
   return `<section class="pane cover">
     <div class="coverArt">
-      <div class="micro">Pokémon Arena • Chapter 01</div>
-      <h1>North Road</h1>
-      <p>The missing shift</p>
+      <canvas id="harbor" aria-hidden="true"></canvas>
+      <div class="mast"><div class="micro">Pallet • 23:17</div>
+        <h1>North<span>Road</span></h1>
+        <p>The missing shift</p>
+      </div>
+      <div class="partners">${offered.map(n=>sprite(n)).join('')}</div>
     </div>
     <div class="launch">
-      <div class="partners">${(s?.party.length?s.party.map(p=>p.name):starters(5)).map(n=>sprite(n)).join('')}</div>
-      <div class="micro">Pallet &nbsp; → &nbsp; Flintreach</div>
-      <h2>${s?esc(s.name)+' • '+places[s.zone]:'The first badge'}</h2>
-      <p>${s?difficulty[s.difficulty]+' • Seed '+s.seed+'<br>'+goal(s)[1]:'A distress signal from a sunken ferry. Two crossings. One night to bring the missing crew home.'}</p>
-      <div class="actions">${resume}${btn(s?'New run':'Start the journey','new','',s?'':'gold')}</div>
-      <small>${broken?'This chapter save could not be read. You can start over.':'Autosaves on this device. Your main Story save stays separate.'}</small>
+      <div class="actions">${s?primary('Continue','resume'):''}${btn(s?'New run':'Start the journey','new','',s?'':'gold')}</div>
+      ${s?`<p><b>${esc(s.name)}</b> &nbsp; / &nbsp; ${places[s.zone]} &nbsp; / &nbsp; ${difficulty[s.difficulty]}</p><small>${goal(s)[1]}</small>`:
+        '<p>A light flashes twice from a ferry that sank six years ago.</p>'}
+      <small>${broken?'The chapter save could not be read. New run will replace it.':'Separate save • Autosaves on this device'}</small>
     </div>
     <a class="exit" href="../../../index.html">‹ Arena menu</a>
+    ${effects()}
   </section>`;
 }
 function header(){
-  const team=!s.party.length||s.page==='fight'?'':btn('Team '+s.party.length,'team');
-  return `<header class="spread"><div><div class="micro">North Road</div>
-      <small>${esc(s.name)} • ${difficulty[s.difficulty]}</small></div>
-    <nav class="actions">${team}${btn('Journal','journal')}${btn('Title','title')}</nav></header>`;
+  const team=!s.party.length||s.page==='fight'?'':btn('Team','team');
+  return `<header class="spread"><div><div class="micro">${s.zone>2?'Night shift':'North Road'}</div>
+      <small>${esc(s.name)} · ${difficulty[s.difficulty]}${s.bond?' ♥':''}</small></div>
+    <nav class="actions">${team}${btn('Journal','journal')}${btn('Title','title')}${effects()}</nav></header>`;
 }
 function render(reset=true){
   notice.textContent='';
   document.body.style.setProperty('--vista',backdrop(placesArt[title?0:s.zone]));
   root.innerHTML=title?titleView():header()+(s.page==='map'?mapView(s):
     s.page==='scout'?scout(s,data):s.page==='fight'?arena(s,data):scene(s,data));
+  if(title)harbor(document.querySelector('#harbor'));
   if(!title&&s.page==='map'){
     paint(s);
-    document.querySelector('.map canvas').onclick=e=>act('walk',tileAt(e));
+    document.querySelector('.map canvas').onclick=e=>{
+      const target=tileAt(e);
+      act(typeof target==='string'?'visit':'walk',target);
+    };
   }
   if(reset)window.scrollTo(0,0);
 }
@@ -75,7 +90,8 @@ function newRun(){
       ${difficulty.map((name,i)=>`<label class="rating"><input type="radio" name="level" value="${i}" ${(s?.difficulty??1)===i?'checked':''}><span>${name}<small>${levels[i]}</small></span></label>`).join('')}
     </fieldset>
     <label>Run seed <input type="number" name="seed" placeholder="Random" min="0" max="4294967295" step="1"></label>
-    <small>Same seed, same offers and battle rolls. A fresh seed changes recruits, opponents and paths.</small>
+    <small>Same seed, same starters, encounters and rolls. Leave blank for a fresh route.</small>
+    ${s?'<button type="button" data-go="same-seed">Use last seed · '+s.seed+'</button>':''}
     ${s||broken?'<p>Starting again replaces the North Road save. Completed crossings are remembered.</p>':''}
     <button class="gold" type="submit">Begin in Pallet</button>
   </form>`,'new');
@@ -88,12 +104,14 @@ function edit(){
 function journal(){
   modal('Field journal',`<p>Seed ${s.seed} • ${difficulty[s.difficulty]} • ${s.steps} steps</p>
     <p class="objective">${goal(s)[1]}</p>
+    ${s.party.length?'<div class="row">'+sprite(s.party[0].name)+'<div><b>'+s.party[0].name+'</b><small>'+(s.bond?'♥ Learned your private signal at Day Care.':'Your first partner. Answers the pier signal.')+'</small></div></div>':''}
     ${s.board&&!s.rescued?'<p>Tunnel code • '+knocks(s).join(' → ')+'</p>':''}
-    <ol>${s.log.map(line=>'<li>'+esc(line)+'</li>').join('')}</ol>
+    <ol>${[...s.log].reverse().map(line=>'<li>'+esc(line)+'</li>').join('')}</ol>
     <small>Crossings cleared • ${s.memories.length}/2</small>
     ${s.lastLog?'<details><summary>Last match</summary>'+journalEvents(s.lastLog)+'</details>':''}`);
 }
 function command(n,action,value){
+  if(action.startsWith('side:')){sideStep(n,action,value);return;}
   switch(action){
     case 'visit':enter(n,value);break;
     case 'walk':walkTo(n,value);break;
@@ -132,11 +150,18 @@ async function act(action,value=''){
   if(busy)return;
   busy=true;
   try{
+    if(action==='audio'){
+      audioOn=!audioOn;localStorage.setItem(slot+'_effects',audioOn?'1':'0');
+      document.querySelector('.audio').outerHTML=effects();
+      sound(action,audioOn);return;
+    }
+    if(action!=='walk')sound(action,audioOn);
     switch(action){
       case 'close':panel.close();return;
       case 'title':title=true;render();return;
       case 'resume':title=false;render();return;
       case 'new':newRun();return;
+      case 'same-seed':panel.querySelector('[name=seed]').value=s.seed;return;
       case 'journal':journal();return;
       case 'edit':current=Number(value);edit();return;
       case 'team':current=s.lead;edit();return;
@@ -162,6 +187,9 @@ async function act(action,value=''){
     if(panel.open&&mode==='team'){edit();return;}
     if(panel.open)panel.close();
     render(!same);
+    if(action==='side:heat'||action==='crate'){
+      document.querySelector('[data-go="'+action+'"][data-v="'+Number(value)+'"]')?.focus({preventScroll:true});
+    }
   }catch(e){warn(e);}finally{root.inert=false;busy=false;}
 }
 

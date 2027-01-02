@@ -1,3 +1,5 @@
+import {nightScene} from './night.js';
+import {sideEcho,sideScene} from './side.js';
 import {starters,recruits,trainers,partners} from './combat.js';
 import {knocks,places} from './journey.js';
 import {esc,btn,primary,sprite,person,backdrop,placesArt,choices} from './ui.js';
@@ -16,6 +18,8 @@ export function scene(s,data) {
     <div class="picture" style="--art:${backdrop(pic)}">${cast}</div>
     <div class="dialogue"><div class="micro">${label}</div><h2>${title}</h2><p>${copy}</p>
     <div class="actions">${actions}</div></div></section>`;
+  const extra=sideScene(s)||nightScene(s,frame,sideEcho(s));
+  if(extra)return extra;
   switch(s.page){
     case 'intro':return frame('Pallet Town • 23:17','Two flashes out at sea',
       'The night ferry sank six years ago. Every anniversary, Pallet goes dark for a minute. Tonight, halfway through the silence, a lamp answers from the wreck.<br><br>Kit is already pulling on a coat. “That’s my brother’s signal. Get a partner from the lab. I’ll meet you at the sea wall.”',
@@ -26,7 +30,7 @@ export function scene(s,data) {
         '“The road is under water. Pick one who’ll get you home.”<br>Each partner starts at level 50 with four moves. You can change their training for free.',
         choices(starters(s.seed),'starter',data)+back,person('Oak'),'evolution-lab');
     case 'joined':return frame('Partner registered',starter+' chose you, too',
-      'Two knocks on the lab window. '+starter+' is already answering the light. Oak slips a Sitrus Berry into your pack and points to the pier.',
+      'Two knocks on the lab window. '+starter+' is already answering the light. Oak slips you a Sitrus Berry. “Nell at Day Care will spar with you, if you want to practice.”',
       primary('Head outside','map'),sprite(starter));
     case 'lamp':return frame('Pallet pier','The signal lever',
       !starter?'The lever is stuck. Find a partner at the lab to help.':s.lamp?'Two short flashes. The red lens points along Breakwater Road.':'The tide is up to your knees. '+starter+' braces against the lever. You can just make out a woman in a postal coat.',
@@ -35,11 +39,11 @@ export function scene(s,data) {
       'A voice crackles out of the lamp. “They took the mine lift off the grid. The Gym is the only thing still drawing power.” A wave cuts her off.<br><br>The road gate clicks open. The keeper is waving from the fork.',
       next,sprite(starter));
     case 'keeper':return frame('Lightkeeper','The mail for tomorrow',
-      '“I kept signing for her bag after the funeral. Seemed rude to stop.” He hands you a key to the lost mail locker. A trail of wet footprints leads away from the pier.',next,person('Sailor'));
+      '“I kept signing for her bag after the funeral. Seemed rude to stop.” He hands you a brass key. A trail of wet footprints leads away from the pier.<br><br>Look for <b>Lost mail</b> on the Pallet map. The key fits the locker there.',next,person('Sailor'));
     case 'letter':return frame('Lost mail • Choice Scarf','Postmarked tomorrow',
       'A scarf, still warm. A note sewn into the hem reads “If I miss the ferry, let my brother light the way.”<br><br>Equip the Choice Scarf in Team for extra Speed. It locks you into one move until you switch.',next);
     case 'gate':return frame('Pallet Town','Northbound',
-      s.lamp?'The road is disappearing under the tide. Once you leave, the gate will close behind you.':'The sluice is locked. The keeper points you to the pier lamp.',
+      s.lamp?'The road is disappearing under the tide. Once you leave, the gate will close behind you.'+(s.keeper&&!s.scarf?'<br><br>You still have the key to <b>Lost mail</b>.':''):'The sluice is locked. The keeper points you to the pier lamp.',
       s.lamp?primary('Leave Pallet','travel')+back:next);
     case 'arrival':return arrived?
       frame(places[1],'One rope left',
@@ -71,7 +75,7 @@ export function scene(s,data) {
     case 'caught':{
       const p=s.party.at(-1);
       return frame('Caught • Level 50',p.name+' joined your team',
-        partners[p.name].role+'. Equipped with '+p.item+'. '+(s.zone===1?'Kit is waiting at the sea wall. Try switching into the first Electric move.':'The Gym gates are open. Listen at the tunnel wall before you go in for an extra item.'),next,sprite(p.name));
+        partners[p.name].role+'. Equipped with '+p.item+'. '+(s.zone===1?'Kit is waiting at the sea wall. Try switching into the first Electric move.':'The Gym gates are open. A balloon tugs at a line by the quarry. There’s time for a raid if you want one.'),next,sprite(p.name));
     }
     case 'rival':return s.rival?
       frame('Sea wall','Last train to Flintreach','Kit holds the door. You can still follow the side paths before you board.',primary('Board the train','travel')+back,person('Backpacker')):
@@ -104,7 +108,7 @@ export function scene(s,data) {
       primary('Scout Mara','scout')+back,person('Veteran~F'));
     case 'loss':return frame('Defeat • '+trainers[s.fight].name,'One adjustment',
       esc(s.last.reason)+'<br><br>Full health, items restored. The same seed gives you another shot.',
-      primary('Change plan','scout')+btn('Retry now','battle')+(s.fight===0?btn('Continue with Kit','forward'):'')+back,person(trainers[s.fight].sprite));
+      primary('Change plan','scout')+btn('Retry now','battle')+(s.fight===0?btn('Continue with Kit','forward'):'')+back,s.fight===4?sprite('Drifloon'):person(trainers[s.fight].sprite));
     case 'verdict':return frame('Gym cleared • Flintreach','Relay Badge earned',
       'The lift opens. Kit grabs Wren before he can step out. '+(s.rescued?'He asks if you liked his lunch.':'He blinks at the streetlights.')+' Behind him stand eleven more people whose funerals you attended.<br><br>'+
       (rope?'Iona has only her memory and the names on the shift board.':'You have both copies of the payroll. One carries the League seal.')+' Send the names now and the whole region will hear. The company will hear, too.',
@@ -113,8 +117,8 @@ export function scene(s,data) {
       (s.decision==='send'?(rope?'Half the town comes to the station to identify the survivors. The company calls it a hoax.':'By morning the payroll is on every door in town. A company van waits outside Kit’s house.'):
       (rope?'Iona leads the crew out through the culvert. She asks you to carry the only list of the survivors.':'You hide one copy inside Wren’s lunch tin. The second leaves town inside a red scarf.'))+
       (s.memories.length===2?'<br><br><b>Both crossings remembered.</b> Hold the payroll against the light. The next shift is in your handwriting, '+who+'. It starts tomorrow.':'<br><br>Try the other crossing to uncover the last line of the register.')+
-      '<br><br>Seed '+s.seed+' • '+s.steps+' steps • '+s.attempts.reduce((x,y)=>x+y,0)+' battles • '+s.last.turns+' turns against Mara',
-      primary('New run','new')+btn('Read journal','journal')+btn('Chapter title','title'),badge);
+      (s.stranger||s.bond?'<br><br>'+esc(sideEcho(s)):'')+'<br><br>Seed '+s.seed+' • '+s.steps+' steps • '+s.attempts.reduce((x,y)=>x+y,0)+' battles • '+s.last.turns+' turns against Mara',
+      primary('Continue to Mineshaft Pass','pass')+btn('New run','new')+btn('Read journal','journal'),badge);
     default:throw Error('Unknown chapter page');
   }
 }

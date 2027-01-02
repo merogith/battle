@@ -28,9 +28,9 @@ function crossing(seed,path,difficulty=1){
 test('Both map orientations keep side paths, gates and rewards reachable once',()=>{
   for(let seed=0;seed<8;seed++){
     const s=crossing(seed,seed&1?'rescue':'sluice');
-    assert.equal(landmarks(s).length,4);
+    assert.deepEqual(landmarks(s).map(l=>l.key),['rescue','sluice','gauge','stranger','rival']);
     enter(s,'gauge');
-    assert.equal(landmarks(reload(s)).length,5);
+    assert.deepEqual(landmarks(reload(s)).map(l=>l.key),['rescue','sluice','gauge','buoy','stranger','rival']);
     enter(s,'buoy');
     enter(s,'buoy');
     assert.equal(s.log.filter(line=>line.includes('Gym channel')).length,1);

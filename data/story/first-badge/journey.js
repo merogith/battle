@@ -1,4 +1,5 @@
 import '../overworld.js';
+import {nightGoal,nightStep,nightEnter} from './night.js';
 import {starters, recruits, kit} from './combat.js';
 
 const world=globalThis.Overworld;
@@ -6,12 +7,13 @@ export const slot='pbs_north_road_first_badge_v1';
 export function start(name,seed,difficulty,previous) {
   return {version:1,name:name.trim().slice(0,14)||'Rey',seed,difficulty,
     zone:0,walk:world.restore(null,seed),page:'intro',party:[],lead:0,route:null,
-    log:[],memories:[...(previous?.memories||[])],attempts:[0,0,0],steps:0};
+    log:[],memories:[...(previous?.memories||[])],attempts:[0,0,0,0,0,0],steps:0};
 }
 
-export const places=['Pallet Town','Breakwater Road','Flintreach Town'];
+export const places=['Pallet Town','Breakwater Road','Flintreach Town','Mineshaft Pass','Kettlestone'];
 export function goal(s) {
-  if(s.badge)return ['E','You earned the Relay Badge.'];
+  if(s.zone>=3)return nightGoal(s);
+  if(s.badge)return ['E',s.decision?'Follow the lift to Mineshaft Pass.':'You earned the Relay Badge.'];
   if(!s.party.length)return ['A','Meet your first partner at the lab.'];
   if(!s.lamp)return ['B','Answer the signal at the pier lamp.'];
   if(!s.zone)return ['E','Take the road gate to Breakwater Road.'];
@@ -24,12 +26,21 @@ export function goal(s) {
   return ['E','Defeat Mara for the Relay Badge.'];
 }
 export function landmarks(s) {
-  const pos=mark=>mark==='W'?world.waypoint(s.walk,s.zone):world.point(s.walk,s.zone,mark);
+  const extra=[[3,4],[4,5],[12,4]][s.zone];
+  const pos=mark=>{
+    if(mark==='X'){
+      const [x,y]=extra;
+      return (world.point(s.walk,s.zone,'S')%17>8?16-x:x)+17*y;
+    }
+    return mark==='W'?world.waypoint(s.walk,s.zone):world.point(s.walk,s.zone,mark);
+  };
   const target=goal(s)[0];
   const records=[
-    [['A','Lab','lab',s.party.length>0],['B','Pier lamp','lamp',s.lamp],['W','Keeper','keeper',s.keeper],['?','Lost mail','letter',s.scarf],['E','Road gate','gate']],
-    [['A','Rope bridge','rescue',s.route==='rescue'],['B','Spillway','sluice',s.route==='sluice'],['W','Gauge','gauge',s.gauge],['?','Buoy','buoy',s.buoy],['E',s.rival?'Flintreach':'Kit','rival',s.rival]],
-    [['A','Shift board','board',s.board],['B','Tall grass','grass',s.party.length===3],['W','Clinic','clinic',s.clinic],['?','Tunnel','tunnel',s.rescued],['E',s.trainer?'Leader':'Gym','gym']]
+    [['A','Lab','lab',s.party.length>0],['B','Pier lamp','lamp',s.lamp],['W','Keeper','keeper',s.keeper],['?','Lost mail','letter',s.scarf],['X','Day Care','daycare',s.bond],['E','Road gate','gate']],
+    [['A','Rope bridge','rescue',s.route==='rescue'],['B','Spillway','sluice',s.route==='sluice'],['W','Gauge','gauge',s.gauge],['?','Buoy','buoy',s.buoy],['X','Stranger','stranger',s.stranger],['E',s.rival?'Flintreach':'Kit','rival',s.rival]],
+    [['A','Shift board','board',s.board],['B','Tall grass','grass',s.party.length===3],['W','Clinic','clinic',s.clinic],['?','Tunnel','tunnel',s.rescued],['X','Raid','raid',s.raid],['E',s.trainer?'Leader':'Gym','gym']],
+    [['A','Scales','scales',s.balanced],['B','Lift','lift',s.lift],['W','Lunch tin','tin',s.tin],['?','Phone','phone',s.phone],['E','Kettlestone','town']],
+    [['A','Café','cafe',s.tea],['B','Baker','baker',s.baker],['W','Table','visitor',s.visitor],['?','Back stairs','stairs',s.pits],['E','Last train','train',s.departed]]
   ][s.zone];
   return records.filter(([mark])=>world.walkable(s.walk,s.zone,pos(mark))).map(([mark,label,key,done])=>({
     mark,pos:pos(mark),key,label,done:!!done,main:target===mark||(!s.route&&s.zone===1&&mark==='B')
@@ -53,10 +64,12 @@ export function walkTo(s,pos) {
 export function enter(s,key){
   const node=landmarks(s).find(l=>l.key===key);
   if(!node||!walkTo(s,node.pos))return;
+  delete s.sideView;
   s.page=key;
+  if(s.zone>=3)nightEnter(s,key,openPath);
   switch(key){
     case 'keeper':
-      if(!s.keeper){s.keeper=true;openPath(s);s.log.push('The keeper marked a locker beyond the lamp.');}
+      if(!s.keeper){s.keeper=true;openPath(s);s.log.push('The keeper marked Lost mail in Pallet. Use the key before leaving.');}
       break;
     case 'letter':
       if(!s.scarf){s.scarf=true;s.log.push('Iona’s red scarf was inside tomorrow’s mail. Choice Scarf unlocked.');}
@@ -80,8 +93,15 @@ export function enter(s,key){
 }
 export function step(s,action,value){
   const page=s.page;
+  if(nightStep(s,action,value))return;
   switch(action){
-    case 'map':s.page='map';break;
+    case 'map':delete s.sideView;delete s.justPracticed;s.page='map';break;
+    case 'practice':
+      if(page==='daycare'&&s.party.length){delete s.sideView;s.fight=3;s.page='scout';}
+      break;
+    case 'challenge':
+      if(page==='raid'&&s.party.length===3){s.fight=4;s.page='scout';}
+      break;
     case 'starter':
       if(page!=='lab'||s.party.length||!starters(s.seed).includes(value))return;
       s.party.push(member(value,'Sitrus Berry'));
@@ -124,7 +144,7 @@ export function step(s,action,value){
     case 'forward':
       if(page!=='loss'||s.fight!==0)return;
       s.rival=true;s.log.push('Kit won the spar and handed over the training kit.');s.page='rivalOut';break;
-    case 'scout':if(['loss','trainerOut','scout'].includes(page)){s.page='scout';s.fight=s.trainer?2:s.fight;}break;
+    case 'scout':if(['loss','trainerOut','scout'].includes(page)){s.page='scout';if(page==='trainerOut')s.fight=2;}break;
     case 'verdict':
       if(page!=='verdict'||!['send','hide'].includes(value))return;
       s.decision=value;s.page='ending';
@@ -137,7 +157,16 @@ export function complete(s,won,reason,turns){
   delete s.battle;
   s.last={won,reason,turns};
   if(!won){s.page='loss';return;}
-  if(s.fight===0){
+  if(s.fight===3){
+    if(!s.practice)s.log.push('Nell stamped the Day Care sparring card. '+s.party[s.lead].name+' wants a rematch.');
+    s.practice=true;s.justPracticed=true;delete s.sideView;s.page='daycare';
+  }else if(s.fight===4){
+    if(!s.raid)s.log.push('The quarry Drifloon carried a brass token stamped 11. It fits a payphone.');
+    s.raid=true;s.page='raidOut';
+  }else if(s.fight===5){
+    if(!s.baker)s.log.push('Asa stopped the kitchen clock. A train appeared on the empty platform.');
+    s.baker=true;s.page='bakerOut';
+  }else if(s.fight===0){
     s.rival=true;s.log.push('Won the sea wall spar. Kit gave you Eviolite and an Expert Belt.');s.page='rivalOut';
   }else if(s.fight===1){
     s.trainer=true;s.log.push('Reset the quarry pump. The leader’s circuit is live.');s.page='trainerOut';
@@ -159,11 +188,13 @@ export function loadState(raw){
   if(!raw)return null;
   const s=JSON.parse(raw);
   if(s.version!==1||!Number.isInteger(s.seed)||s.seed<0||s.seed>0xffffffff||
-    ![0,1,2].includes(s.zone)||![0,1,2,3].includes(s.difficulty)||!Array.isArray(s.party)||
+    ![0,1,2,3,4].includes(s.zone)||![0,1,2,3].includes(s.difficulty)||!Array.isArray(s.party)||
     s.party.length>3||!Array.isArray(s.log)||!Array.isArray(s.memories)||typeof s.name!=='string')throw Error('Unreadable chapter save');
   const possible=[starters(s.seed),['Drilbur','Electrike'],recruits(s.seed)];
   if(s.party.some((p,i)=>!possible[i].includes(p.name)||!['solid','swift'].includes(p.style)||
     (p.item&&!kit(s).includes(p.item))))throw Error('Unknown team in chapter save');
+  if(!Array.isArray(s.attempts)||!Number.isInteger(s.lead)||s.lead<0||s.lead>=Math.max(1,s.party.length))throw Error('Unreadable chapter team');
+  s.attempts=Array.from({length:6},(_,i)=>Number.isInteger(s.attempts[i])?s.attempts[i]:0);
   s.walk=world.restore(s.walk,s.seed);
   return s;
 }

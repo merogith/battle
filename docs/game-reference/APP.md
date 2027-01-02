@@ -4,7 +4,7 @@ Use this reference for title and entry flows, shared navigation, preferences, ro
 
 ## First badge entry
 
-**North Road** on the public title and **North Road · First badge** in the Story menu open [the rebuilt chapter](../../data/story/first-badge/index.html). Its title offers Continue or New run. The latter requires a separate Begin in Pallet action. The local browser key `pbs_north_road_first_badge_v1` stores the chapter, crossing memories and any in-progress simulator prompt on each action. The main campaign’s Continue and save tools apply to the main campaign only. The chapter has no save transfer to the League campaign. [Browser test](../../tests/visual/first-badge.mjs)
+**North Road** on the public title and **North Road · The missing shift** in the Story menu open [the two-episode adventure](../../data/story/first-badge/index.html). Its title offers Start the journey on a fresh profile and Continue or New run after saving. Sound effects default to off. The sound button uses a separate preference key `pbs_north_road_first_badge_v1_effects`. New run requires a separate Begin in Pallet action. Use last seed copies the prior seed into the form. The local browser key `pbs_north_road_first_badge_v1` stores the chapter, crossing memories and any in-progress simulator prompt on each action. The main campaign’s Continue and save tools apply to the main campaign only. The chapter has no save transfer to the League campaign. [Browser test](../../tests/visual/first-badge.mjs)
 
 ## App title
 

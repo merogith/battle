@@ -6,7 +6,7 @@ import path from 'node:path';
 const {chromium}=createRequire(import.meta.url)('playwright');
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
 const base=process.env.BASE_URL||'http://localhost:5173/';
-const p=await browser.newPage({viewport:{width:1240,height:840},reducedMotion:'reduce',serviceWorkers:'block'});
+const p=await browser.newPage({hasTouch:!!process.env.TOUCH,isMobile:!!process.env.TOUCH,viewport:{width:1240,height:840},reducedMotion:'reduce',serviceWorkers:'block'});
 const problems=[];
 p.setDefaultTimeout(5000);
 p.on('pageerror',err=>problems.push(err.message));
@@ -21,7 +21,8 @@ async function press(...list) {
     const [key,v]=item.split('.');
     const action=key==='m'?'move':key==='s'?'switch':key;
     const target=p.locator('button[data-go="'+action+'"]'+(v?'[data-v="'+v+'"]':'')).first();
-    await target.click();
+    if(process.env.TOUCH)await target.tap();
+    else await target.click();
     await p.waitForSelector('main:not([inert])');
     assert.equal(await p.locator('#notice').innerText(),'');
     assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false,item);
@@ -45,14 +46,25 @@ async function reload(){
 async function run(rope){
   await press('new');
   await p.fill('input[name=name]','Lee');
-  await p.fill('input[name=seed]','1');
+  if(rope)await p.fill('input[name=seed]','1');
+  else{
+    await press('same-seed');
+    assert.equal(await p.inputValue('input[name=seed]'),'1');
+  }
   await p.check('input[value="'+(rope?1:3)+'"][name=level]');
-  await p.click('form button');
+  await p.click('form button[type=submit]');
   await press('map','visit.gate');
   assert.match(await visible(),/locked/);
   await press('map','visit.keeper','map','visit.letter','map','visit.lab','starter.Tepig','map');
   await checkMap();
   await shot('starter');
+  if(rope){
+    await press('visit.daycare','side:nest','side:heat.0');
+    await reload();
+    await press('side:heat.3','side:heat.5','practice','battle','m.0','m.0','m.0');
+    await shot('practice');
+    await press('map');
+  }
   await press('team','train.solid','alternate');
   await p.selectOption('select','Choice Scarf');
   assert.match(await visible(),/until switching/);
@@ -60,6 +72,7 @@ async function run(rope){
   await press('train.swift','alternate','close','visit.lamp','answer','map','visit.gate','travel','map','visit.gauge','map');
   await checkMap();
   await shot('road');
+  if(rope)await press('visit.stranger','side:reply.follow','map');
   await press('visit.buoy','map',rope?'visit.rescue':'visit.sluice','choose','catch','map','visit.rival','battle','s.1');
   await reload();
   await press('log','close','retry','retreat','lead.1','battle');
@@ -72,6 +85,14 @@ async function run(rope){
   await press('map','visit.grass','catch.Mankey','map');
   await checkMap();
   await shot('quarry');
+  if(rope){
+    await press('visit.raid','challenge','battle','m.1');
+    await shot('raid');
+    await reload();
+    await press('m.1','m.1','s.0','m.0','m.0','m.0','s.2','m.1');
+    assert.match(await visible(),/Token 11/i);
+    await press('map');
+  }
   await press('visit.gym','battle');
   assert.match(await visible(),/Incoming/);
   await press(...(rope?['m.0','m.1','m.1','s.0','m.0']:['m.2','m.2','m.2','m.2','s.0','m.1','m.0','s.2','m.0','m.0']));
@@ -99,12 +120,38 @@ async function run(rope){
   assert.match(await visible(),rope?/town answers/:/Both crossings remembered/);
   await reload();
   await shot('end');
-  console.log(rope?'Normal, bridge, loss and retry passed':'Kaizo, spillway and second ending passed');
+  if(rope){
+    await press('pass','map','visit.tin','map');
+    await checkMap();
+    await shot('pass');
+    await press('visit.phone','map','visit.scales','crate.0','crate.2','balance','map','visit.lift','raise','map','visit.town','town','map','visit.cafe','pour.asa','map');
+    await checkMap();
+    await shot('kettlestone');
+    await press('team');
+    await p.selectOption('select','Air Balloon');
+    assert.match(await visible(),/Float above Ground moves/);
+    await p.selectOption('select','Focus Sash');
+    await press('close');
+    await press('visit.visitor','side:sit');
+    assert.match(await visible(),/Starly/);
+    await press('map','visit.stairs','side:knock','side:knock','side:wait','side:pit.bell','map','visit.baker','battle');
+    await shot('bakery');
+    await press('m.0','m.0','m.0','m.0','s.0','m.0','m.0','m.0','s.2','m.0','map','visit.train','depart.mail');
+    assert.match(await visible(),/Postage paid/);
+    await reload();
+    await shot('credits');
+  }
+  console.log(rope?'Normal, bridge, loss, retry, raid, Day Care and mail train passed':'Kaizo, spillway and second ending passed');
 }
 try{
   await p.goto(base);
-  await p.click('#title-north-road');
-  await p.emulateMedia({reducedMotion:'no-preference'});
+  if(process.env.STANDALONE)assert.equal(await p.locator('.exit').count(),0);
+  if(!process.env.STANDALONE)await p.click('#title-north-road');
+  if(!process.env.QUICK)await p.emulateMedia({reducedMotion:'no-preference'});
+  if(process.env.PHONE)await p.setViewportSize({width:360,height:740});
+  await press('audio');
+  assert.equal(await p.getByRole('button',{name:'Sound effects'}).getAttribute('aria-pressed'),'true');
+  await press('audio');
   await run(true);
   await p.emulateMedia({reducedMotion:'reduce'});
   await p.setViewportSize({width:375,height:812});

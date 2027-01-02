@@ -34,11 +34,16 @@ export const supplies = {
   'Expert Belt':'Boost super-effective attacks by 20%.',
   'Choice Scarf':'Gain 50% Speed but lock the first move until switching.',
   'Leftovers':'Recover a little HP every turn.',
+  'Macho Brace':'Halve Speed. Slower partners move first during Trick Room.',
+  'Air Balloon':'Float above Ground moves until hit by a damaging move.',
 };
 export const trainers = [
   {name:'Kit',sprite:'Backpacker',title:'Sea wall • Rival',plan:'Kit leads with an Electric attack. Your new partner can take it for free. Watch for a second attacker.'},
   {name:'Dena Pike',sprite:'Worker',title:'Relay floor • Gym trainer',plan:'Dena pairs an Electric opener with Grass coverage. Save a Fire or Flying attack for the second half.'},
-  {name:'Mara Venn',sprite:'Veteran~F',title:'Quarry switchyard • Gym Leader',plan:'Magnemite can survive a knockout from full HP with Sturdy. Break it first. Save a physical answer to Luxio or use special moves to ignore Intimidate.'}
+  {name:'Mara Venn',sprite:'Veteran~F',title:'Quarry switchyard • Gym Leader',plan:'Magnemite can survive a knockout from full HP with Sturdy. Luxio drops your Attack on entry. Special moves ignore that drop.'},
+  {name:'Nell',sprite:'Nurse',title:'Day Care • Practice duel',plan:'Only your lead enters. Tail Whip lowers Defense. Use the free turn to attack, boost or set a shield. Watch for Quick Attack at low HP.'},
+  {name:'Drifloon',sprite:'Veteran~F',title:'Solo raid • The last anchor',plan:'Ground, Normal and Fighting attacks pass right through. Try Rock, Electric or Dark. The first hit makes Drifloon guard that damage category next turn.'},
+  {name:'Asa Pell',sprite:'Baker',title:'Kettlestone • After hours',plan:'Bronzor sets Trick Room. Slower partners move first for the next four turns. Priority still works. Train for HP or use Eviolite to outlast the clock.'}
 ];
 
 export const starters = seed => [
@@ -47,7 +52,8 @@ export const starters = seed => [
 export const recruits = seed => [seed&8?'Starly':'Taillow',seed&16?'Croagunk':'Mankey'];
 export function kit(run) {
   return ['Sitrus Berry','Focus Sash',...(run.rival?['Eviolite','Expert Belt']:[]),
-    ...(run.scarf?['Choice Scarf']:[]), ...(run.rescued?['Leftovers']:[])];
+    ...(run.scarf?['Choice Scarf']:[]), ...(run.rescued?['Leftovers']:[]),
+    ...(run.tea==='wren'?['Macho Brace']:run.tea==='asa'?['Air Balloon']:[])];
 }
 
 export function team(run) {
@@ -60,6 +66,19 @@ export function team(run) {
 function foe(name,ability,moves,item=''){
   return {name,ability,moves:moves.split('|'),item};
 }
+// Adapt the Drifloon anomaly from the original boss catalog. The simulator
+// queues each tell, applies the ward and serializes the phase on reload.
+function raidRules(difficulty) {
+  const phases=[
+    {id:'tailwindTell',trigger:{kind:'turn',completed:1},
+      effect:{kind:'move',moves:['tailwind']},cue:'THE STRING LIFTS'},
+    {id:'mirror',trigger:{kind:'firstHit'},
+      effect:{kind:'categoryWard',fallbackCategory:'Physical',completedTurns:1,reductionPercent:[25,50,60,65][difficulty]},cue:'KNOT IN THE LINE'},
+    {id:'anchor',trigger:{kind:'turn',completed:2},
+      effect:{kind:'move',moves:['shadowball']},cue:'THE LAST ANCHOR'}
+  ];
+  return {boss:{profile:{schema:1,sceneKey:'northRoad.drifloon',revision:1,foeSlot:0,phases}}};
+}
 export function lineUp(run, fight) {
   const d=run.difficulty, hard=d>=2, expert=d===3;
   if(fight===0)return [
@@ -68,12 +87,23 @@ export function lineUp(run, fight) {
       foe('Starly','Keen Eye','Wing Attack|Quick Attack|Growl')
   ];
   if(fight===1)return [
-    foe('Voltorb','Soundproof',hard?'Shock Wave|Swift|Light Screen|Charge Beam':'Thunder Shock|Swift|Charge'),
+    foe('Voltorb','Soundproof',hard?'Shock Wave|Swift|Light Screen|Charge Beam':'Thunder Shock|Swift|Charge',hard&&(run.seed&128)?'Air Balloon':''),
     ...(d===0?[]:[foe('Nuzleaf','Chlorophyll',hard?'Fake Out|Razor Leaf|Feint Attack|Rock Tomb':'Razor Leaf|Feint Attack|Growth',expert?'Focus Sash':'')])
   ];
+  if(fight===3)return [foe('Eevee','Run Away','Tail Whip|Tackle|Quick Attack')];
+  if(fight===4)return [{
+    ...foe('Drifloon','Aftermath',hard?'Air Cutter|Shadow Ball|Tailwind|Clear Smog':'Gust|Shadow Ball|Tailwind|Clear Smog'),
+    maxHp:[285,575,605,630][d]
+  }];
+  if(fight===5)return [
+    foe('Bronzor','Heatproof','Trick Room|Gyro Ball|Psybeam|Reflect'),
+    ...(d===0?[]:[foe('Foongus','Regenerator',hard?'Giga Drain|Sludge Bomb|Clear Smog':'Mega Drain|Clear Smog')]),
+    foe('Cubone','Rock Head',hard?'Bonemerang|Rock Tomb|Brick Break':'Bulldoze|Rock Tomb|Headbutt',expert?'Thick Club':'')
+  ];
+  const berry=d===1?'Occa Berry':'';
   const cover=run.seed&64
-    ? foe('Roselia','Natural Cure',hard?'Giga Drain|Sludge Bomb|Stun Spore':'Mega Drain|Poison Sting|Growth',expert?'Eviolite':'')
-    : foe('Grovyle','Overgrow',hard?'Leaf Blade|Quick Attack|Rock Tomb|Swords Dance':'Mega Drain|Quick Attack|Pound',expert?'Focus Sash':'');
+    ? foe('Roselia','Natural Cure',hard?'Giga Drain|Sludge Bomb|Stun Spore':'Mega Drain|Poison Sting|Growth',expert?'Eviolite':berry)
+    : foe('Grovyle','Overgrow',hard?'Leaf Blade|Quick Attack|Rock Tomb|Swords Dance':'Mega Drain|Quick Attack|Pound',expert?'Focus Sash':berry);
   return [
     foe('Magnemite','Sturdy',hard?'Thunderbolt|Flash Cannon|Light Screen|Thunder Wave':'Shock Wave|Mirror Shot|Tackle',expert?'Berry Juice':''),
     ...(d===0?[]:[cover]),
@@ -82,23 +112,37 @@ export function lineUp(run, fight) {
 }
 function slot(set, species, style){
   const stats=species[id(set.name)].baseStats;
-  const physical=stats.atk>=stats.spa;
+  const physical=stats.atk>=stats.spa&&set.name!=='Foongus';
   const power=physical?'atk':'spa';
   const builds={
     normal:{n:'Hardy',evs:{}},
     trained:{n:'Hardy',evs:{[power]:172,hp:84,spe:100}},
     swift:{n:physical?'Jolly':'Timid',evs:{[power]:252,spe:252,hp:4}},
-    solid:{n:physical?'Adamant':'Modest',evs:{[power]:252,hp:252,spd:4}}
+    solid:{n:physical?'Adamant':'Modest',evs:{[power]:252,hp:252,spd:4}},
+    // Thick Club already doubles Attack. Keep the low Speed that rewards Trick Room.
+    club:{n:'Brave',evs:{},ivs:{spe:0}},
+    slow:{n:physical?'Brave':'Quiet',evs:{[power]:252,hp:252,spd:4},ivs:{spe:0}}
   };
   return {...set,level:50,buildData:builds[style],moves:set.moves.map(name=>({name}))};
 }
 export function createBattle(run, fight, data) {
   const types=['normal','normal','trained','swift'];
+  const style=set=>{
+    if(fight===3)return 'normal';
+    if(fight===4&&run.difficulty===1)return 'trained';
+    if(fight===5&&run.difficulty===3&&set.name==='Cubone')return 'club';
+    if(fight===5&&run.difficulty===3&&set.name==='Foongus')return 'slow';
+    if(fight===5&&run.difficulty>=2)return 'trained';
+    if(run.difficulty===3&&['Luxio','Magnemite','Roselia'].includes(set.name))return 'solid';
+    return types[run.difficulty];
+  };
+  const party=team(run).map((set,i)=>slot(set,data.species,run.party[i].style));
   return new ClassicSimulation({
-    seed:StoryRandom.encounterSeed(run.seed,[68,4,5][fight]),
-    playerParty:team(run).map((set,i)=>slot(set,data.species,run.party[i].style)),
-    foeParty:lineUp(run,fight).map(set=>slot(set,data.species,run.difficulty===3&&['Luxio','Magnemite','Roselia'].includes(set.name)?'solid':types[run.difficulty])),
-    leadSlots:[run.lead,0]
+    seed:StoryRandom.encounterSeed(run.seed,[68,4,5,71,72,73][fight]),
+    playerParty:fight===3?[party[run.lead]]:party,
+    foeParty:lineUp(run,fight).map(set=>slot(set,data.species,style(set))),
+    leadSlots:[fight===3?0:run.lead,0],
+    rules:fight===4?raidRules(run.difficulty):{}
   });
 }
 export const restoreBattle = saved => ClassicSimulation.fromSnapshot(saved);
@@ -107,12 +151,14 @@ export function multiplier(move, mon, data){
   if(move.category==='Status')return 1;
   if(move.type==='Electric' && mon.ability==='Lightning Rod')return 0;
   if(move.type==='Water' && mon.ability==='Dry Skin')return 0;
+  if(move.type==='Ground'&&mon.item==='Air Balloon')return 0;
+  if(move.type==='Fire'&&mon.ability==='Heatproof')return 1;
   return mon.types.reduce((x,t)=>x*(data.chart[move.type]?.[t]??1),1);
 }
 export function speed(mon, side){
   const n=mon.stages.spe;
   const value=Math.floor(mon.stats.spe*(n>=0?(2+n)/2:2/(2-n)));
-  return Math.floor(value*(mon.status==='PAR'?.5:1)*(mon.item==='Choice Scarf'?1.5:1)*(side.tailwind?2:1));
+  return Math.floor(value*(mon.status==='PAR'?.5:1)*(mon.item==='Choice Scarf'?1.5:mon.item==='Macho Brace'?0.5:1)*(side.tailwind?2:1));
 }
 
 function score(move, attacker, target, data) {
@@ -135,7 +181,28 @@ export function plan(view,run,fight,data) {
   const moves=req.moves.filter(m=>!m.disabled);
   if(!self||!other||!moves.length)throw Error('Missing combatant or legal move');
   const choose=m=>({kind:'move',slot:m.slot,name:m.name});
-  if(view.turn===1 && (fight===0 || run.difficulty<=1 || (run.route==='rescue' && fight===2)))return choose(moves[0]);
+  const byId=id=>moves.find(m=>m.id===id);
+  const announced=view.boss?.phases.find(p=>p.kind==='move'&&p.status==='pending');
+  if(announced&&byId(announced.moveId))return choose(byId(announced.moveId));
+  if(fight===3){
+    const move=byId(view.turn===1?'tailwhip':other.hp<other.maxHp*.25?'quickattack':'tackle');
+    return choose(move||moves[0]);
+  }
+  if(fight===5&&self.name==='Bronzor'){
+    if(!view.field.trickRoom&&byId('trickroom'))return choose(byId('trickroom'));
+    if(run.difficulty>=2&&!view.sides.p2.reflect&&other.stats.atk>=other.stats.spa&&byId('reflect'))return choose(byId('reflect'));
+  }
+  if(fight===4){
+    const wind=byId('gust')||byId('aircutter');
+    if(view.turn===1&&wind)return choose(wind);
+    if((other.stages.atk>1||other.stages.spa>1)&&byId('clearsmog'))return choose(byId('clearsmog'));
+    if(view.turn<=2&&wind)return choose(wind);
+  }
+  // Kit demonstrates the immunity. At the Gym, a safe switch into Electric
+  // earns the boost. Leading with a visible immunity draws coverage instead.
+  const jammed=run.route==='rescue'&&fight===2;
+  const telegraph=run.difficulty===1&&(![1,2].includes(fight)||multiplier(moves[0],other,data)>0);
+  if(view.turn===1&&(fight===0||run.difficulty===0||jammed||telegraph))return choose(moves[0]);
   const ranked=moves.slice().sort((a,b)=>score(b,self,other,data)-score(a,self,other,data));
   if(run.difficulty>=2 && fight===2 && self.name==='Magnemite' && other.name==='Drilbur' && view.turn>1){
     const grass=req.switches.find(i=>view.foe[i].types.includes('Grass'));
@@ -165,6 +232,9 @@ export function coaching(view,run){
   const attack=view.events.slice(0,first).reverse().find(e=>e.tag==='move'&&e.side==='p2');
   if(!ko||!attack)return 'Review the opposing sets. Try changing your lead or moving the Focus Sash.';
   const label=ko.subject+' fell after '+attack.subject+' used '+attack.detail+'. ';
+  if(run.fight===3)return label+'Train for HP, keep a Sitrus Berry on your lead and use the free opening turn.';
+  if(run.fight===4)return label+'Use a support move while the guard is up. Snarl softens attacks. A Normal type ignores Shadow Ball.';
+  if(run.fight===5)return label+'Try Eviolite and HP training. Save a Water or Grass attack for Cubone.';
   const receive=run.route==='rescue'?'Drilbur':'Electrike';
   if(['Shock Wave','Thunderbolt','Spark','Thunder Shock'].includes(attack.detail))
     return label+'Try switching '+receive+' into the Electric move before it lands.';
